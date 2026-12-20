@@ -34,13 +34,35 @@ class HyperOsIslandPayloadTests {
     }
 
     @Test
-    fun fromSnapshot_usesMagnitudeArrows() {
-        assertEquals("↗", arrowForRate(1.5f))
-        assertEquals("↑", arrowForRate(2.5f))
-        assertEquals("↑↑", arrowForRate(3.5f))
-        assertEquals("↘", arrowForRate(-1.5f))
-        assertEquals("↓", arrowForRate(-2.5f))
-        assertEquals("↓↓", arrowForRate(-3.5f))
+    fun fromSnapshot_usesHomeMagnitudeArrows() {
+        assertEquals("→", arrowForRate(0.4f))
+        assertEquals("↗", arrowForRate(0.6f))
+        assertEquals("↑", arrowForRate(1.1f))
+        assertEquals("↑↑", arrowForRate(2.1f))
+        assertEquals("↘", arrowForRate(-0.6f))
+        assertEquals("↓", arrowForRate(-1.1f))
+        assertEquals("↓↓", arrowForRate(-2.1f))
+        val slowFall = HyperOsIslandPayload.fromSnapshot(
+            mmolSnapshot(rate = -0.6f),
+            locale = Locale.SIMPLIFIED_CHINESE,
+            nowMillis = 1_700_000_000_000L,
+        )
+        assertEquals("↘", slowFall!!.arrow)
+        assertEquals(9f, slowFall.arrowRotation, 0.001f)
+        assertTrue(slowFall.expandSub.contains("缓慢下降"))
+        assertTrue(slowFall.focusParamJson.contains(HyperOsIslandPayload.PIC_ARROW))
+    }
+
+    @Test
+    fun fromSnapshot_usesHomeArrowAngles() {
+        assertEquals(0f, rotationForRate(0.4f), 0.001f)
+        assertEquals(-9f, rotationForRate(0.6f), 0.001f)
+        assertEquals(9f, rotationForRate(-0.6f), 0.001f)
+        assertEquals(-27f, rotationForRate(0.8f), 0.001f)
+        assertEquals(27f, rotationForRate(-0.8f), 0.001f)
+        assertEquals(-45f, rotationForRate(1.0f), 0.001f)
+        assertEquals(-67.5f, rotationForRate(1.5f), 0.001f)
+        assertEquals(-90f, rotationForRate(2.0f), 0.001f)
     }
 
     @Test
@@ -81,6 +103,51 @@ class HyperOsIslandPayloadTests {
     }
 
     @Test
+    fun contentKey_staysPutWhenReadingUnchangedAndMovesWhenValueOrTimeChanges() {
+        val first = HyperOsIslandPayload.fromSnapshot(
+            mmolSnapshot(rate = 0.2f),
+            locale = Locale.SIMPLIFIED_CHINESE,
+            nowMillis = 1_700_000_000_000L,
+        )!!
+        val same = HyperOsIslandPayload.fromSnapshot(
+            mmolSnapshot(rate = 0.2f),
+            locale = Locale.SIMPLIFIED_CHINESE,
+            nowMillis = 1_700_000_000_000L,
+        )!!
+        val later = HyperOsIslandPayload.fromSnapshot(
+            mmolSnapshot(rate = 0.2f, time = 1_700_000_300_000L),
+            locale = Locale.SIMPLIFIED_CHINESE,
+            nowMillis = 1_700_000_300_000L,
+        )!!
+        val higher = HyperOsIslandPayload.fromSnapshot(
+            GlucoseUiSnapshot(
+                current = sampleCurrent(mgdl = 126, rate = 0.2f, time = 1_700_000_000_000L, isMmol = true),
+                isMmol = true,
+                unitLabel = "mmol/L",
+                targetLow = 3.9f,
+                targetHigh = 10f,
+                veryLow = 3.0f,
+                veryHigh = 13.9f,
+            ),
+            locale = Locale.SIMPLIFIED_CHINESE,
+            nowMillis = 1_700_000_000_000L,
+        )!!
+        val aged = HyperOsIslandPayload.fromSnapshot(
+            mmolSnapshot(rate = 0.2f),
+            locale = Locale.SIMPLIFIED_CHINESE,
+            nowMillis = 1_700_000_000_000L + 3 * 60_000L,
+        )!!
+        assertEquals(first.contentKey, same.contentKey)
+        assertEquals(first.contentKey, aged.contentKey)
+        assertTrue(first.expandSub != aged.expandSub)
+        assertTrue(first.contentKey != later.contentKey)
+        assertTrue(first.contentKey != higher.contentKey)
+        assertEquals("6.0", first.valueText)
+        assertEquals(first.valueText, later.valueText)
+        assertEquals("7.0", higher.valueText)
+    }
+
+    @Test
     fun islandJson_putsValueLeftAndArrowRightWithoutLogo() {
         val frame = HyperOsIslandPayload.fromSnapshot(
             mmolSnapshot(rate = 0.2f),
@@ -88,10 +155,13 @@ class HyperOsIslandPayloadTests {
             nowMillis = 1_700_000_000_000L,
         )
         assertEquals("6.0 →", frame!!.title)
-        assertEquals("hyperos_island_v6", HyperOsIslandPayload.CHANNEL_ID)
+        assertEquals("hyperos_island_v15", HyperOsIslandPayload.CHANNEL_ID)
         val json = frame.focusParamJson
         assertTrue(json.contains("\"title\":\"6.0\""))
-        assertTrue(json.contains("\"title\":\"→\""))
+        assertTrue(json.contains("\"pic\":\"${HyperOsIslandPayload.PIC_VALUE}\""))
+        assertTrue(json.contains(HyperOsIslandPayload.PIC_ARROW))
+        assertTrue(json.contains("\"pic\":\"${HyperOsIslandPayload.PIC_ARROW}\""))
+        assertTrue(!json.contains("\"imageTextInfoLeft\":{\"type\":1,\"textInfo\""))
         assertTrue(!json.contains("narrowFont"))
         assertEquals("6.3", HyperOsIslandPayload.islandNumber("6,3"))
         assertEquals("6.3", HyperOsIslandPayload.islandNumber("6:3"))
@@ -107,9 +177,17 @@ class HyperOsIslandPayloadTests {
         return frame!!.arrow
     }
 
-    private fun mmolSnapshot(rate: Float): GlucoseUiSnapshot =
+    private fun rotationForRate(rate: Float): Float {
+        val frame = HyperOsIslandPayload.fromSnapshot(mmolSnapshot(rate = rate))
+        return frame!!.arrowRotation
+    }
+
+    private fun mmolSnapshot(
+        rate: Float,
+        time: Long = 1_700_000_000_000L,
+    ): GlucoseUiSnapshot =
         GlucoseUiSnapshot(
-            current = sampleCurrent(mgdl = 108, rate = rate, time = 1_700_000_000_000L, isMmol = true),
+            current = sampleCurrent(mgdl = 108, rate = rate, time = time, isMmol = true),
             isMmol = true,
             unitLabel = "mmol/L",
             targetLow = 3.9f,

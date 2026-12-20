@@ -9,7 +9,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.drawable.Icon
+import com.zkcarl.zhitang.TrendArrowAngle
+import kotlin.math.abs
 import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
@@ -51,10 +55,21 @@ class HyperOsIslandPush private constructor() {
         "hyperos_island_v3",
         "hyperos_island_v4",
         "hyperos_island_v5",
+        "hyperos_island_v6",
+        "hyperos_island_v7",
+        "hyperos_island_v8",
+        "hyperos_island_v9",
+        "hyperos_island_v10",
+        "hyperos_island_v11",
+        "hyperos_island_v12",
+        "hyperos_island_v13",
+        "hyperos_island_v14",
         "hyperos_island_chart",
         "hyperos_island_chart_v2",
     )
     private const val CHANNEL_ID = HyperOsIslandPayload.CHANNEL_ID
+    /** Shared island ink for digits and the trend arrow. */
+    private const val ISLAND_INK = 0xFFC8C8C8.toInt()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val postMutex = Mutex()
@@ -63,6 +78,12 @@ class HyperOsIslandPush private constructor() {
     @Volatile private var lastContentKey: String = ""
     @Volatile private var lastStatus: String = ""
     @Volatile private var postedOnce: Boolean = false
+    @Volatile private var legacyCleared: Boolean = false
+    @Volatile private var legacyChannelsDeleted: Boolean = false
+    @Volatile private var cachedValueBitmap: Bitmap? = null
+    @Volatile private var cachedValueBitmapText: String = ""
+    @Volatile private var cachedArrowBitmap: Bitmap? = null
+    @Volatile private var cachedArrowKey: String = ""
     private val statusFlow = MutableStateFlow("")
 
     fun lastStatus(): String = lastStatus
@@ -82,7 +103,19 @@ class HyperOsIslandPush private constructor() {
         if (collectJob?.isActive == true) return
         collectJob = scope.launch {
             GlucoseUiSnapshotStore.snapshot
-                .distinctUntilChangedBy { it.revision }
+                .distinctUntilChangedBy { snap ->
+                    listOf(
+                        snap.readingTimeMillis,
+                        snap.primaryText,
+                        snap.rate,
+                        snap.unitLabel,
+                        snap.isMmol,
+                        snap.targetLow,
+                        snap.targetHigh,
+                        snap.veryLow,
+                        snap.veryHigh,
+                    )
+                }
                 .collectLatest { snap ->
                     if (!HyperOsIslandSettings.isEnabled(app)) return@collectLatest
                     publish(app, snap, force = false)
@@ -157,10 +190,12 @@ class HyperOsIslandPush private constructor() {
         force: Boolean,
     ): Boolean {
         ensureChannel(context)
-        val cap = HyperOsIslandCapability.current(context, force = true)
+        // Enable / republish already invalidate the probe cache. Routine posts
+        // reuse it, and only refresh Shizuku / Live Update bits that can change.
+        val cap = HyperOsIslandCapability.current(context, force = force)
         val hideShade = HyperOsIslandSettings.hideShade(context)
         val rebuild = force || !postedOnce
-        clearLegacy(context)
+        clearLegacyOnce(context)
 
         if (!cap.xiaomiDevice) {
             setStatus("unsupported ${frame.title}")
@@ -182,7 +217,7 @@ class HyperOsIslandPush private constructor() {
                     buildString {
                         append(if (gate.gated) "FOCUS ok gate=${gate.detail}" else "FOCUS no-gate ${gate.detail}")
                         append(if (hideShade) " shade=hide" else " shade=show")
-                        append(' ').append(frame.valueText).append(' ').append(frame.arrow)
+                        append(' ').append(frame.valueText).append(' ').append(frame.arrowRotation)
                     },
                 )
                 if (!gate.gated && cap.aospPromotedReady) {
@@ -358,41 +393,163 @@ class HyperOsIslandPush private constructor() {
                 HyperOsIslandPayload.PIC_VALUE,
                 Icon.createWithBitmap(valueBitmap(frame.valueText)),
             )
+            putParcelable(
+                HyperOsIslandPayload.PIC_ARROW,
+                Icon.createWithBitmap(arrowBitmap(frame.rate)),
+            )
         }
 
     /** Square digits for the small island, so that slot does not fall back to the app logo. */
     private fun valueBitmap(valueText: String): Bitmap {
+        // Keep the previous bitmap alive: a posted notification may still hold it.
+        val cached = cachedValueBitmap
+        if (cached != null && !cached.isRecycled && cachedValueBitmapText == valueText) {
+            return cached
+        }
+        val bmp = drawValueBitmap(valueText)
+        cachedValueBitmap = bmp
+        cachedValueBitmapText = valueText
+        return bmp
+    }
+
+    private fun drawValueBitmap(valueText: String): Bitmap {
         val size = 192
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFFFFF.toInt()
+            // Same gray as the arrow, so the left reading is not brighter than the right icon.
+            color = ISLAND_INK
             textAlign = Paint.Align.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            textSize = if (valueText.length >= 4) 64f else 78f
+            typeface = islandDigitTypeface()
+            textSize = 176f
+            // Slightly narrower cells pull the reading in, so the island can sit tighter.
+            textScaleX = 0.92f
+            style = Paint.Style.FILL_AND_STROKE
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+            isFakeBoldText = Build.VERSION.SDK_INT < 28
         }
-        val y = size / 2f - (paint.descent() + paint.ascent()) / 2f
-        val dot = valueText.indexOf('.')
-        if (dot <= 0 || dot == valueText.lastIndex) {
-            canvas.drawText(valueText, size / 2f, y, paint)
-            return bmp
+        val bounds = Rect()
+        // Keep digit height, and leave a little side room after the heavier stroke.
+        val maxWidth = size * 0.90f
+        val maxHeight = size * 0.76f
+        while (paint.textSize > 40f) {
+            paint.strokeWidth = paint.textSize * 0.028f
+            paint.getTextBounds("8", 0, 1, bounds)
+            val inkWidth = tabularWidth(valueText, paint) + paint.strokeWidth
+            val inkHeight = bounds.height() + paint.strokeWidth
+            if (inkWidth <= maxWidth && inkHeight <= maxHeight) {
+                break
+            }
+            paint.textSize -= 2f
         }
-        // Draw the decimal as a baseline dot. Some island fonts turn '.' into ':'.
-        val left = valueText.substring(0, dot)
-        val right = valueText.substring(dot + 1)
-        val leftW = paint.measureText(left)
-        val rightW = paint.measureText(right)
-        val gap = paint.textSize * 0.18f
-        val radius = paint.textSize * 0.07f
-        val total = leftW + gap + radius * 2f + gap + rightW
+        paint.strokeWidth = paint.textSize * 0.028f
+        paint.getTextBounds("8", 0, 1, bounds)
+        val y = size / 2f - (bounds.top + bounds.bottom) / 2f
+        val digitW = digitCellWidth(paint)
+        val dotW = paint.textSize * 0.22f
+        val total = tabularWidth(valueText, paint)
         var x = size / 2f - total / 2f
-        paint.textAlign = Paint.Align.LEFT
-        canvas.drawText(left, x, y, paint)
-        x += leftW + gap
-        canvas.drawCircle(x + radius, y - radius, radius, paint)
-        x += radius * 2f + gap
-        canvas.drawText(right, x, y, paint)
+        for (ch in valueText) {
+            if (ch == '.') {
+                val radius = paint.textSize * 0.078f
+                canvas.drawCircle(x + dotW / 2f, y + bounds.bottom - radius, radius, paint)
+                x += dotW
+            } else {
+                canvas.drawText(ch.toString(), x + digitW / 2f, y, paint)
+                x += digitW
+            }
+        }
         return bmp
+    }
+
+    /** Weight 800 on API 28+, otherwise the platform bold face. */
+    private fun islandDigitTypeface(): android.graphics.Typeface =
+        if (Build.VERSION.SDK_INT >= 28) {
+            android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, 800, false)
+        } else {
+            android.graphics.Typeface.DEFAULT_BOLD
+        }
+
+    private fun tabularWidth(valueText: String, paint: Paint): Float {
+        val digitW = digitCellWidth(paint)
+        val dotW = paint.textSize * 0.22f
+        var width = 0f
+        for (ch in valueText) {
+            width += if (ch == '.') dotW else digitW
+        }
+        return width
+    }
+
+    private fun digitCellWidth(paint: Paint): Float {
+        var widest = 0f
+        for (digit in '0'..'9') {
+            widest = maxOf(widest, paint.measureText(digit.toString()))
+        }
+        return widest
+    }
+
+    /** Same continuous angle as the home arrow: about 9° at 0.6, 45° at 1.0, vertical at 2.0. */
+    private fun arrowBitmap(rate: Float): Bitmap {
+        val key = "${TrendArrowAngle.rotationDegrees(rate)}|${abs(rate) > 2f}"
+        val cached = cachedArrowBitmap
+        if (cached != null && !cached.isRecycled && cachedArrowKey == key) {
+            return cached
+        }
+        val bmp = drawArrowBitmap(rate)
+        cachedArrowBitmap = bmp
+        cachedArrowKey = key
+        return bmp
+    }
+
+    private fun drawArrowBitmap(rate: Float): Bitmap {
+        val size = 192
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ISLAND_INK
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = size * 0.09f
+        }
+        val cx = size / 2f
+        val cy = size / 2f
+        val speed = abs(rate)
+        val showDouble = speed > 2f
+        val headSpan = size * 0.55f
+        val headDepth = headSpan / 2f
+        val gap = headDepth * 0.5f
+        val arrowLen = size * if (showDouble) 0.35f else 0.6f
+        val totalLen = if (showDouble) arrowLen + gap + headDepth else arrowLen
+        canvas.save()
+        canvas.rotate(TrendArrowAngle.rotationDegrees(rate), cx, cy)
+        val startX = cx - totalLen / 2f
+        val tipX = startX + arrowLen
+        val wingX = tipX - headDepth
+        val path = Path().apply {
+            moveTo(startX, cy)
+            lineTo(tipX, cy)
+            moveTo(wingX, cy - headSpan / 2f)
+            lineTo(tipX, cy)
+            lineTo(wingX, cy + headSpan / 2f)
+            if (showDouble) {
+                val secondTipX = tipX + gap + headDepth
+                val secondWingX = secondTipX - headDepth
+                moveTo(secondWingX, cy - headSpan / 2f)
+                lineTo(secondTipX, cy)
+                lineTo(secondWingX, cy + headSpan / 2f)
+            }
+        }
+        canvas.drawPath(path, paint)
+        canvas.restore()
+        return bmp
+    }
+
+    private fun clearLegacyOnce(context: Context) {
+        if (legacyCleared) return
+        clearLegacy(context)
+        legacyCleared = true
     }
 
     private fun clearLegacy(context: Context) {
@@ -416,8 +573,11 @@ class HyperOsIslandPush private constructor() {
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        for (legacy in LEGACY_CHANNEL_IDS) {
-            runCatching { manager.deleteNotificationChannel(legacy) }
+        if (!legacyChannelsDeleted) {
+            for (legacy in LEGACY_CHANNEL_IDS) {
+                runCatching { manager.deleteNotificationChannel(legacy) }
+            }
+            legacyChannelsDeleted = true
         }
         val existing = manager.getNotificationChannel(CHANNEL_ID)
         if (existing == null || existing.importance < NotificationManager.IMPORTANCE_DEFAULT) {

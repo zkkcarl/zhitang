@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 preview-*.png
+build/
+dist/
+*.spec.bak

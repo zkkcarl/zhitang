@@ -62,7 +62,10 @@ object HyperOsIslandCapability {
     }
 
     fun current(context: Context, force: Boolean = false): Snapshot {
-        if (!force) cached?.let { return it }
+        val existing = cached
+        if (!force && existing != null) {
+            return refreshLiveBits(context, existing)
+        }
         val xiaomi = isXiaomiDevice()
         val snap = Snapshot(
             xiaomiDevice = xiaomi,
@@ -80,6 +83,24 @@ object HyperOsIslandCapability {
                 "canPost=${snap.canPostPromoted} shizuku=${snap.shizukuReady} → ${snap.mode}",
         )
         return snap
+    }
+
+    /**
+     * System properties stay put, but Shizuku and Live Updates can change
+     * after the first probe. Refresh those two bits without re-reading props.
+     */
+    private fun refreshLiveBits(context: Context, existing: Snapshot): Snapshot {
+        val shizukuReady = ShizukuAccess.isReady()
+        val canPost = canPostPromoted(context)
+        if (shizukuReady == existing.shizukuReady && canPost == existing.canPostPromoted) {
+            return existing
+        }
+        val updated = existing.copy(
+            canPostPromoted = canPost,
+            shizukuReady = shizukuReady,
+        )
+        cached = updated
+        return updated
     }
 
     fun diagnosticLine(context: Context): String {

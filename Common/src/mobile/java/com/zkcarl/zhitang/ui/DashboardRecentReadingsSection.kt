@@ -69,6 +69,7 @@ internal fun DashboardRecentReadingsSection(
             journalPresetsById = journalPresetsById,
             journalChipExpanded = false,
             onJournalEntryClick = onJournalEntryClick,
+            highlightLeadRow = false,
             showLeadingAction = journalEnabled,
             leadingActionEmphasis = if (index == 0) 1f else 0.38f,
             onLeadingActionClick = if (journalEnabled) {

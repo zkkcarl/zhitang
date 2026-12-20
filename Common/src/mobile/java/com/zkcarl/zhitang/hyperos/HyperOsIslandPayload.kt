@@ -2,6 +2,7 @@ package com.zkcarl.zhitang.hyperos
 
 import com.zkcarl.zhitang.ExchangeTrend
 import com.zkcarl.zhitang.data.GlucoseUiSnapshot
+import com.zkcarl.zhitang.logic.TrendEngine
 import com.zkcarl.zhitang.ui.util.GlucoseFormatter
 import org.json.JSONObject
 import java.text.DateFormat
@@ -19,7 +20,7 @@ object HyperOsIslandPayload {
      * Fresh channel so installs coming from later Focus experiments drop a
      * sticky HIGH / silent channel. Importance stays DEFAULT, same as 1.2.110.
      */
-    const val CHANNEL_ID = "hyperos_island_v6"
+    const val CHANNEL_ID = "hyperos_island_v15"
     const val EXTRA_MARKER = "com.zkcarl.zhitang.island"
     const val EXTRA_VALUE = "com.zkcarl.zhitang.island.value"
     const val EXTRA_ARROW = "com.zkcarl.zhitang.island.arrow"
@@ -28,14 +29,20 @@ object HyperOsIslandPayload {
     const val FOCUS_PICS = "miui.focus.pics"
     /** Icon key kept for the foreground-service hide path. */
     const val PIC_GLUCOSE = "miui.focus.pic_glucose"
-    /** Digit picture for the small island, so that slot does not fall back to the app logo. */
+    /** Digit picture for the small island and the big-island left reading. */
     const val PIC_VALUE = "miui.focus.pic_value"
+    /** Rotated trend arrow for the big island, matching the home-page angle. */
+    const val PIC_ARROW = "miui.focus.pic_arrow"
     const val GROUP_KEY = "com.zkcarl.zhitang.hyperos_island"
     const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
 
     data class Frame(
         val valueText: String,
         val arrow: String,
+        /** Snapshot rate in mg/dL per minute, the same input the home arrow uses. */
+        val rate: Float,
+        /** [TrendArrowAngle] rotation: negative rises, positive falls, 0 is flat. */
+        val arrowRotation: Float,
         val unitLabel: String,
         /** Compact pill line: `6.0 →`. */
         val title: String,
@@ -67,15 +74,24 @@ object HyperOsIslandPayload {
             },
         )
         if (valueText.isBlank() || valueText == "---") return null
-        val trend = ExchangeTrend.resolve(current.sensorId, current.timeMillis, current.rate)
-        val arrow = trend.arrow.ifBlank { "→" }
+        // Home hero classifies the snapshot rate with TrendEngine, including the
+        // ±0.5 mg/dL/min flat band. Island used ExchangeTrend, whose flat band is
+        // ±1.0 and whose native trend byte can flatten a slow rise or fall.
+        val trendState = if (current.rate.isFinite()) {
+            TrendEngine.stateFor(current.rate)
+        } else {
+            TrendEngine.TrendState.Unknown
+        }
+        val arrow = arrowFor(trendState)
+        val rate = if (current.rate.isFinite()) current.rate else 0f
+        val arrowRotation = com.zkcarl.zhitang.TrendArrowAngle.rotationDegrees(rate)
         val unit = snapshot.unitLabel.ifBlank {
             if (snapshot.isMmol) "mmol/L" else "mg/dL"
         }
         val title = "$valueText $arrow"
         val expandSub = expandSubtitle(
             arrow = arrow,
-            trendIndex = trend.index,
+            trendIndex = trendIndex(trendState),
             value = current.primaryValue,
             snapshot = snapshot,
             readingMillis = current.timeMillis,
@@ -85,6 +101,8 @@ object HyperOsIslandPayload {
         return Frame(
             valueText = valueText,
             arrow = arrow,
+            rate = rate,
+            arrowRotation = arrowRotation,
             unitLabel = unit,
             title = title,
             text = unit,
@@ -101,11 +119,15 @@ object HyperOsIslandPayload {
             contentKey = listOf(
                 valueText,
                 arrow,
+                arrowRotation,
                 unit,
                 current.timeMillis,
                 snapshot.isMmol,
                 showInShade,
-                expandSub,
+                snapshot.targetLow,
+                snapshot.targetHigh,
+                snapshot.veryLow,
+                snapshot.veryHigh,
             ).joinToString("|"),
             displayValue = current.primaryValue,
             targetLow = snapshot.targetLow,
@@ -118,7 +140,7 @@ object HyperOsIslandPayload {
 
     /**
      * Official `param_v2` from the 1.2.110 Focus island, with the logo removed.
-     * Left area is the glucose number, right area is the arrow.
+     * Left area is the glucose number picture, right area is the rotated arrow picture.
      * [showInShade]=false → `isShowNotification:false`.
      */
     fun buildFocusParam(
@@ -144,12 +166,14 @@ object HyperOsIslandPayload {
                         "imageTextInfoLeft",
                         JSONObject()
                             .put("type", 1)
-                            .put(
-                                "textInfo",
-                                JSONObject().put("title", valueText),
-                            ),
+                            .put("picInfo", valuePic),
                     )
-                    .put("textInfo", JSONObject().put("title", arrow)),
+                    .put(
+                        "picInfo",
+                        JSONObject()
+                            .put("type", 1)
+                            .put("pic", PIC_ARROW),
+                    ),
             )
         val iconText = JSONObject()
             .put("title", valueText)
@@ -197,6 +221,29 @@ object HyperOsIslandPayload {
         rangeLabel(value, snapshot, locale)?.let { parts += it }
         readingAge(readingMillis, locale, nowMillis)?.let { parts += it }
         return parts.joinToString(" · ")
+    }
+
+    /** Same seven arrows the home hero uses for each [TrendEngine.TrendState]. */
+    fun arrowFor(state: TrendEngine.TrendState): String = when (state) {
+        TrendEngine.TrendState.DoubleUp -> "↑↑"
+        TrendEngine.TrendState.SingleUp -> "↑"
+        TrendEngine.TrendState.FortyFiveUp -> "↗"
+        TrendEngine.TrendState.Flat -> "→"
+        TrendEngine.TrendState.FortyFiveDown -> "↘"
+        TrendEngine.TrendState.SingleDown -> "↓"
+        TrendEngine.TrendState.DoubleDown -> "↓↓"
+        TrendEngine.TrendState.Unknown -> "→"
+    }
+
+    fun trendIndex(state: TrendEngine.TrendState): Int = when (state) {
+        TrendEngine.TrendState.DoubleUp -> ExchangeTrend.DOUBLE_UP
+        TrendEngine.TrendState.SingleUp -> ExchangeTrend.SINGLE_UP
+        TrendEngine.TrendState.FortyFiveUp -> ExchangeTrend.FORTY_FIVE_UP
+        TrendEngine.TrendState.Flat -> ExchangeTrend.FLAT
+        TrendEngine.TrendState.FortyFiveDown -> ExchangeTrend.FORTY_FIVE_DOWN
+        TrendEngine.TrendState.SingleDown -> ExchangeTrend.SINGLE_DOWN
+        TrendEngine.TrendState.DoubleDown -> ExchangeTrend.DOUBLE_DOWN
+        TrendEngine.TrendState.Unknown -> ExchangeTrend.UNKNOWN
     }
 
     fun trendLabel(trendIndex: Int, locale: Locale = Locale.getDefault()): String {

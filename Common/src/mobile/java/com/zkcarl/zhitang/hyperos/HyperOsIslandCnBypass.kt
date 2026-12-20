@@ -5,9 +5,11 @@ import android.os.IBinder
 import com.zkcarl.zhitang.Log
 import com.zkcarl.zhitang.shizuku.ShizukuAccess
 import com.zkcarl.zhitang.shizuku.ShizukuShell
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import rikka.shizuku.ShizukuBinderWrapper
 import rikka.shizuku.SystemServiceHelper
 import java.util.concurrent.ConcurrentHashMap
@@ -62,15 +64,18 @@ object HyperOsIslandCnBypass {
                 value to gate
             } finally {
                 if (gate.gated) {
-                    delay(RESTORE_AFTER_MS)
-                    runCatching {
-                        if (gate.detail.startsWith("shell-")) {
-                            shellGateXmsf(enabled = true)
-                        } else {
-                            setUidNetworking(uid, enabled = true)
-                        }
-                    }.onFailure { Log.w(LOG_ID, "XMSF restore failed: ${it.message}") }
-                        .onSuccess { Log.i(LOG_ID, "XMSF networking restored uid=$uid") }
+                    // Restore even if the posting coroutine is cancelled.
+                    withContext(NonCancellable) {
+                        delay(RESTORE_AFTER_MS)
+                        runCatching {
+                            if (gate.detail.startsWith("shell-")) {
+                                shellGateXmsf(enabled = true)
+                            } else {
+                                setUidNetworking(uid, enabled = true)
+                            }
+                        }.onFailure { Log.w(LOG_ID, "XMSF restore failed: ${it.message}") }
+                            .onSuccess { Log.i(LOG_ID, "XMSF networking restored uid=$uid") }
+                    }
                 }
             }
         }

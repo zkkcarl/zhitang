@@ -1606,6 +1606,21 @@
     <string name="journal_metric_carbs_today">今日碳水</string>
 
     <string name="journal_metric_insulin_today">今日胰岛素</string>
+    <string name="journal_metric_insulin_today_trailing">今日 %1$s</string>
+    <string name="journal_home_estimate_carb_short">碳水</string>
+    <string name="journal_home_estimate_sensitivity_short">敏感</string>
+    <string name="journal_home_estimate_basal_short">基础</string>
+    <string name="journal_home_estimate_title">近两周估算</string>
+    <string name="journal_home_estimate_basal">基础率</string>
+    <string name="journal_home_estimate_basal_profile">当前基础率</string>
+    <string name="journal_home_estimate_missing">—</string>
+    <string name="journal_home_estimate_waiting">近两周至少记下 3 天胰岛素，并结合餐食和长效，才能估算碳水系数、敏感度和基础率。</string>
+    <string name="journal_home_estimate_waiting_ratios">近两周的胰岛素和餐食记录还不够，暂时估不出碳水系数和敏感度。</string>
+    <string name="journal_home_estimate_waiting_carb">近两周的餐食和胰岛素记录还不够，暂时估不出碳水系数。</string>
+    <string name="journal_home_estimate_waiting_sensitivity">近两周的血糖和胰岛素记录还不够，暂时估不出敏感度。</string>
+    <string name="journal_home_estimate_basal_daily">约 %1$s U/天</string>
+    <string name="journal_home_estimate_split">速效 %1$s U/天 · 长效 %2$s U/天</string>
+    <string name="journal_home_estimate_rate">%1$s U/小时</string>
 
     <string name="journal_metric_activity_today">今日活动</string>
 

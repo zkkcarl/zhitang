@@ -54,6 +54,7 @@ import com.zkcarl.zhitang.data.prediction.AdaptiveHistory
 import com.zkcarl.zhitang.data.prediction.BasalProfile
 import com.zkcarl.zhitang.data.prediction.BasalProfileStore
 import com.zkcarl.zhitang.data.prediction.DoseTarget
+import com.zkcarl.zhitang.data.prediction.HomeTherapyEstimate
 import com.zkcarl.zhitang.data.prediction.PredictionCoefficientFitter
 import com.zkcarl.zhitang.data.prediction.PredictionModelEstimator
 import com.zkcarl.zhitang.data.prediction.PredictionModelProfile
@@ -584,6 +585,22 @@ class DashboardViewModel(
     private val _predictionModelEstimate = MutableStateFlow<PredictionModelEstimator.Result?>(null)
     val predictionModelEstimate = _predictionModelEstimate.asStateFlow()
 
+    private val _homeTherapyEstimate = MutableStateFlow(HomeTherapyEstimate())
+    val homeTherapyEstimate = _homeTherapyEstimate.asStateFlow()
+    private var homeTherapyEstimateJob: Job? = null
+    private var cachedHomeEstimateResult: PredictionModelEstimator.Result? = null
+    private var cachedHomeEstimateInputs: HomeEstimateInputs? = null
+    private var cachedHomeEstimateHistorySize: Int = 0
+    private var cachedHomeEstimateGlucoseBucket: Long = 0L
+
+    private data class HomeEstimateInputs(
+        val journalStamp: Long,
+        val presetStamp: Long,
+        val profile: PredictionModelProfile,
+        val basalSaved: Boolean,
+        val basalDaily: Float,
+    )
+
     private val _journalEntries = MutableStateFlow<List<JournalEntry>>(emptyList())
     val journalEntries = _journalEntries.asStateFlow()
 
@@ -755,7 +772,9 @@ class DashboardViewModel(
         }
         val serial = preferredDashboardSensorId()?.takeIf { it.isNotBlank() }
         val historyStartTimeMs = activeHistoryStartTimeMs
-        val current = resolveCurrentForHistoryRecovery(serial)
+        val current = withContext(Dispatchers.IO) {
+            resolveCurrentForHistoryRecovery(serial)
+        }
         // Decide from the store, not the retained tail: the retained list
         // predates the hide, so its hours-old timestamps would read as "sensor
         // behind" and fire a BLE history pull plus chunked backfill replay on
@@ -818,10 +837,13 @@ class DashboardViewModel(
         currentReadingJob = viewModelScope.launch {
             glucoseRepository.getCurrentReading().collect { point ->
                 val preferredSensorId = preferredDashboardSensorId()
-                val resolved = CurrentDisplaySource.resolveCurrent(
-                    maxAgeMillis = Notify.glucosetimeout,
-                    preferredSensorId = preferredSensorId
-                )
+                // Room history for the live reading stays off the main thread.
+                val resolved = withContext(Dispatchers.IO) {
+                    CurrentDisplaySource.resolveCurrent(
+                        maxAgeMillis = Notify.glucosetimeout,
+                        preferredSensorId = preferredSensorId
+                    )
+                }
                 if (resolved != null) {
                     _currentGlucose.value = resolved.primaryStr
                     _currentRate.value = resolved.rate.takeIf { it.isFinite() } ?: 0f
@@ -1135,10 +1157,8 @@ class DashboardViewModel(
     }
 
     private fun refreshCurrentDisplaySnapshot() {
-        CurrentDisplaySource.resolveCurrent(
-            maxAgeMillis = Notify.glucosetimeout,
-            preferredSensorId = preferredDashboardSensorId()
-        )?.let { resolved ->
+        // refreshDashboardSettings already rebuilt this frame on IO.
+        GlucoseUiSnapshotStore.snapshot.value.current?.let { resolved ->
             _currentGlucose.value = resolved.primaryStr
             _currentRate.value = resolved.rate.takeIf { it.isFinite() } ?: 0f
         }
@@ -1375,7 +1395,9 @@ class DashboardViewModel(
                 _currentSensorLatestReading.value = tail.lastOrNull()?.inDisplayUnit(_unit.value)
 
                 val preferredSerial = preferredDashboardSensorId()?.takeIf { it.isNotBlank() }
-                val current = resolveCurrentForHistoryRecovery(preferredSerial)
+                val current = withContext(Dispatchers.IO) {
+                    resolveCurrentForHistoryRecovery(preferredSerial)
+                }
                 // Deliberately still 0: shouldRequestHistoryRecovery treats a
                 // non-zero start as "history must reach back this far", and the
                 // tail window is a display bound, not a coverage requirement.
@@ -2112,6 +2134,7 @@ class DashboardViewModel(
         _predictionInsulinSensitivityMgDlPerUnit.value = first.insulinSensitivityMgDlPerUnit
         _predictionCarbAbsorptionGramsPerHour.value = first.carbAbsorptionGramsPerHour
         refreshNotificationPredictionSurfaces(context)
+        refreshHomeTherapyEstimate()
     }
 
     fun addBasalProfileBlock(startMinuteOfDay: Int) {
@@ -2147,6 +2170,7 @@ class DashboardViewModel(
         _basalProfile.value = profile
         _basalProfileSaved.value = true
         refreshNotificationPredictionSurfaces(context)
+        refreshHomeTherapyEstimate()
     }
 
     fun importBasalProfileFromJson(raw: String): Boolean {
@@ -2164,6 +2188,7 @@ class DashboardViewModel(
         )
         _basalProfile.value = BasalProfileStore.load(prefs)
         _basalProfileSaved.value = BasalProfileStore.isSaved(prefs)
+        refreshHomeTherapyEstimate()
     }
 
     fun importBasalProfileFromNightscoutFollower(onResult: (Boolean) -> Unit) {
@@ -2195,58 +2220,135 @@ class DashboardViewModel(
 
     fun estimatePredictionModelFromJournal() {
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val start = now - PredictionModelEstimator.LOOKBACK_DAYS * 24L * 60L * 60L * 1000L
-            val current = _predictionModelProfile.value
-            val basalConfigured = _basalProfileSaved.value
-            val basalDaily = if (basalConfigured) {
-                _basalProfile.value.dailyTotalUnits()
-            } else {
-                0f
-            }
-            val (entries, presets, points) = withContext(Dispatchers.IO) {
-                Triple(
-                    journalRepository.getEntriesBetweenSnapshot(start, now),
-                    journalRepository.getInsulinPresetsSnapshot().associateBy { it.id },
-                    historyRepository.getDisplayHistory(SensorIdentity.resolveMainSensor(), start)
+            val result = computeJournalPredictionEstimate()
+            _predictionModelEstimate.value = result
+            publishHomeTherapyEstimate(result)
+        }
+    }
+
+    /** Recent carb ratio, sensitivity and basal rate for the home strip. */
+    fun refreshHomeTherapyEstimate() {
+        homeTherapyEstimateJob?.cancel()
+        homeTherapyEstimateJob = viewModelScope.launch {
+            delay(350)
+            val inputs = currentHomeEstimateInputs()
+            val glucoseBucket = HomeTherapyEstimate.glucoseFitBucket(
+                _glucoseHistory.value.lastOrNull()?.timestamp ?: 0L,
+            )
+            val cached = cachedHomeEstimateResult
+            if (!HomeTherapyEstimate.needsFullRecompute(
+                    hasCachedResult = cached != null,
+                    inputsChanged = cachedHomeEstimateInputs != inputs,
+                    cachedHistorySize = cachedHomeEstimateHistorySize,
+                    previousGlucoseBucket = cachedHomeEstimateGlucoseBucket,
+                    glucoseBucket = glucoseBucket,
                 )
+            ) {
+                cached?.let(::publishHomeTherapyEstimate)
+                return@launch
             }
-            val insulin = entries.mapNotNull { entry ->
-                if (entry.type != JournalEntryType.INSULIN) return@mapNotNull null
-                val units = entry.amount?.takeIf { it.isFinite() && it > 0f } ?: return@mapNotNull null
-                val preset = entry.insulinPresetId?.let(presets::get)
-                val countsAsBolus = preset == null || JournalDosePresetPolicy.participatesInBolusIob(preset)
-                PredictionModelEstimator.InsulinLog(entry.timestamp, units, countsAsBolus)
+            publishHomeTherapyEstimate(computeJournalPredictionEstimate())
+        }
+    }
+
+    private fun currentHomeEstimateInputs(): HomeEstimateInputs {
+        fun stamp(entries: List<JournalEntry>): Long =
+            entries.fold(entries.size.toLong()) { acc, entry ->
+                var next = acc * 31 + entry.id
+                next = next * 31 + entry.timestamp
+                next = next * 31 + entry.type.ordinal
+                next = next * 31 + (entry.amount?.toBits() ?: 0)
+                next = next * 31 + (entry.durationMinutes ?: 0)
+                next = next * 31 + (entry.insulinPresetId ?: 0L)
+                next * 31 + entry.updatedAt
             }
-            val carbs = entries.mapNotNull { entry ->
-                if (entry.type != JournalEntryType.CARBS) return@mapNotNull null
-                val grams = entry.amount?.takeIf { it.isFinite() && it > 0f } ?: return@mapNotNull null
-                PredictionModelEstimator.CarbLog(entry.timestamp, grams, entry.durationMinutes)
+        val presetStamp = _journalInsulinPresets.value.fold(_journalInsulinPresets.value.size.toLong()) { acc, preset ->
+            var next = acc * 31 + preset.id
+            next = next * 31 + preset.onsetMinutes
+            next = next * 31 + preset.durationMinutes
+            next = next * 31 + preset.curveJson.hashCode()
+            next = next * 31 + if (preset.countsTowardIob) 1 else 0
+            next = next * 31 + if (preset.useForCalculation) 1 else 0
+            next * 31 + if (preset.isArchived) 1 else 0
+        }
+        return HomeEstimateInputs(
+            journalStamp = stamp(_journalEntries.value) * 31 + stamp(_journalTempBasals.value),
+            presetStamp = presetStamp,
+            profile = _predictionModelProfile.value,
+            basalSaved = _basalProfileSaved.value,
+            basalDaily = if (_basalProfileSaved.value) _basalProfile.value.dailyTotalUnits() else 0f,
+        )
+    }
+
+    private fun publishHomeTherapyEstimate(result: PredictionModelEstimator.Result) {
+        val now = System.currentTimeMillis()
+        _homeTherapyEstimate.value = HomeTherapyEstimate.from(
+            result = result,
+            minuteOfDay = HomeTherapyEstimate.minuteOfDay(now),
+            basalProfile = _basalProfile.value.takeIf { _basalProfileSaved.value },
+        )
+    }
+
+    private suspend fun computeJournalPredictionEstimate(): PredictionModelEstimator.Result {
+        val now = System.currentTimeMillis()
+        val start = now - PredictionModelEstimator.LOOKBACK_DAYS * 24L * 60L * 60L * 1000L
+        val current = _predictionModelProfile.value
+        val basalConfigured = _basalProfileSaved.value
+        val basalDaily = if (basalConfigured) {
+            _basalProfile.value.dailyTotalUnits()
+        } else {
+            0f
+        }
+        val (entries, presets, points) = withContext(Dispatchers.IO) {
+            Triple(
+                journalRepository.getEntriesBetweenSnapshot(start, now),
+                journalRepository.getInsulinPresetsSnapshot().associateBy { it.id },
+                historyRepository.getDisplayHistory(SensorIdentity.resolveMainSensor(), start)
+            )
+        }
+        val insulin = entries.mapNotNull { entry ->
+            if (entry.type != JournalEntryType.INSULIN) return@mapNotNull null
+            val units = entry.amount?.takeIf { it.isFinite() && it > 0f } ?: return@mapNotNull null
+            val preset = entry.insulinPresetId?.let(presets::get)
+            val countsAsBolus = preset == null || JournalDosePresetPolicy.participatesInBolusIob(preset)
+            PredictionModelEstimator.InsulinLog(entry.timestamp, units, countsAsBolus)
+        }
+        val carbs = entries.mapNotNull { entry ->
+            if (entry.type != JournalEntryType.CARBS) return@mapNotNull null
+            val grams = entry.amount?.takeIf { it.isFinite() && it > 0f } ?: return@mapNotNull null
+            PredictionModelEstimator.CarbLog(entry.timestamp, grams, entry.durationMinutes)
+        }
+        return withContext(Dispatchers.Default) {
+            val tdd = PredictionModelEstimator.estimate(
+                nowMillis = now,
+                insulin = insulin,
+                carbs = carbs,
+                current = current,
+                basalProfileDailyUnits = basalDaily
+            )
+            val sorted = points.filter { it.timestamp in 1..now }.sortedBy { it.timestamp }
+            val history = AdaptiveHistory.of(
+                LongArray(sorted.size) { sorted[it].timestamp },
+                FloatArray(sorted.size) { sorted[it].value },
+                sorted.map { it.sensorSerial },
+            )
+            val doses = JournalIobCalculator.dosesFromModels(entries, presets).map { dose ->
+                IobDose(dose.timestampMillis, dose.amountUnits, dose.curvePoints)
             }
-            _predictionModelEstimate.value = withContext(Dispatchers.Default) {
-                val tdd = PredictionModelEstimator.estimate(
-                    nowMillis = now,
-                    insulin = insulin,
-                    carbs = carbs,
-                    current = current,
-                    basalProfileDailyUnits = basalDaily
-                )
-                val sorted = points.filter { it.timestamp in 1..now }.sortedBy { it.timestamp }
-                val history = AdaptiveHistory.of(
-                    LongArray(sorted.size) { sorted[it].timestamp },
-                    FloatArray(sorted.size) { sorted[it].value },
-                    sorted.map { it.sensorSerial },
-                )
-                val doses = JournalIobCalculator.dosesFromModels(entries, presets).map { dose ->
-                    IobDose(dose.timestampMillis, dose.amountUnits, dose.curvePoints)
-                }
-                val carbEntries = carbs.map { CarbEntry(it.timestampMillis, it.grams, it.durationMinutes?.toFloat()) }
-                val absorption = current.blocks.first().carbAbsorptionGramsPerHour
-                val glucoseFit = PredictionCoefficientFitter.fit(
-                    history, now, doses, carbEntries, absorption
-                )
-                PredictionModelEstimator.overlayGlucoseFit(tdd, glucoseFit, current)
-            }
+            val carbEntries = carbs.map { CarbEntry(it.timestampMillis, it.grams, it.durationMinutes?.toFloat()) }
+            val absorption = current.parametersAt(now).carbAbsorptionGramsPerHour
+            val glucoseFit = PredictionCoefficientFitter.fit(
+                history, now, doses, carbEntries, absorption
+            )
+            PredictionModelEstimator.overlayGlucoseFit(tdd, glucoseFit, current)
+        }.also { result ->
+            cachedHomeEstimateResult = result
+            cachedHomeEstimateInputs = currentHomeEstimateInputs()
+            val usablePoints = points.filter { it.timestamp in 1..now }
+            cachedHomeEstimateHistorySize = usablePoints.size
+            cachedHomeEstimateGlucoseBucket = HomeTherapyEstimate.glucoseFitBucket(
+                usablePoints.maxOfOrNull { it.timestamp } ?: 0L,
+            )
         }
     }
 

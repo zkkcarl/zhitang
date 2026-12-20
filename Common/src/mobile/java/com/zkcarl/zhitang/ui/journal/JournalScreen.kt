@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -94,6 +95,7 @@ import com.zkcarl.zhitang.data.journal.JournalInsulinPreset
 import com.zkcarl.zhitang.data.journal.JournalActiveInsulinSummary
 import com.zkcarl.zhitang.data.journal.JournalIobCalculator
 import com.zkcarl.zhitang.data.journal.MealGlucoseReview
+import com.zkcarl.zhitang.data.prediction.HomeTherapyEstimate
 import com.zkcarl.zhitang.ui.UndoSnackbar
 import com.zkcarl.zhitang.ui.ChartViewportSnapshot
 import com.zkcarl.zhitang.ui.DashboardHomeTileMinHeight
@@ -638,6 +640,8 @@ internal fun JournalMetricsPanel(
     /** Entries for IOB (include temp basal). Defaults to [entries]. */
     iobEntries: List<JournalEntry>? = null,
     basalIob: JournalIobCalculator.BasalIobInput? = null,
+    /** Home strip: recent carb ratio, sensitivity and basal-rate estimate. */
+    homeTherapyEstimate: HomeTherapyEstimate? = null,
 ) {
     // Tick the clock so IOB/eIOB keep decaying while the screen stays open
     // (mirrors the dashboard's journalNow ticker).
@@ -748,7 +752,9 @@ internal fun JournalMetricsPanel(
             .filter { it.type == JournalEntryType.CARBS }
             .maxByOrNull { it.timestamp }
             ?.let { meal ->
-                MealGlucoseReview.fromHistory(meal.timestamp, glucoseHistory, isMmol, nowMillis)
+                val fromMs = meal.timestamp - MealGlucoseReview.SAMPLE_SLACK_MS
+                val mealHistory = glucoseHistory.dropWhile { it.timestamp < fromMs }
+                MealGlucoseReview.fromHistory(meal.timestamp, mealHistory, isMmol, nowMillis)
             }
     }
     val toggleChartType = onToggleChartType
@@ -799,6 +805,8 @@ internal fun JournalMetricsPanel(
     val cobGrams = rememberJournalCob(nowMillis, entries)
     val tileCompact = compact || auxiliaryStrip
     val stripGap = if (auxiliaryStrip || paperCards) AppSpace.tile else AppSpace.cardGap
+    // Home keeps IOB and today's insulin on one tile; the journal page still splits them.
+    val combineTodayInsulin = auxiliaryStrip || homeGlucose != null
     val iobCard: @Composable RowScope.() -> Unit = {
         JournalMetricCard(
             title = stringResource(R.string.journal_metric_iob),
@@ -808,14 +816,18 @@ internal fun JournalMetricsPanel(
                 stringResource(R.string.unit_insulin_value, formatJournalIob(iobUnits))
             },
             detail = if (tileCompact) "" else activeInsulinDetail,
-            // Same single-column + icon layout as food / fingerstick; eIOB sits as trailing meta.
-            trailingMeta = if (tileCompact && showEiob) {
-                stringResource(
+            // Same icon + value layout as food / fingerstick. Today's insulin sits where
+            // those tiles put the clock; eIOB stays on the journal page tile.
+            trailingMeta = when {
+                combineTodayInsulin && tileCompact -> stringResource(
+                    R.string.journal_metric_insulin_today_trailing,
+                    formatJournalDose(insulinToday)
+                )
+                tileCompact && showEiob -> stringResource(
                     R.string.journal_metric_eiob_trailing,
                     formatJournalIob(eiobUnits)
                 )
-            } else {
-                ""
+                else -> ""
             },
             icon = Symbols.VaccinesFilled,
             type = JournalEntryType.INSULIN,
@@ -823,8 +835,10 @@ internal fun JournalMetricsPanel(
             quiet = auxiliaryStrip,
             edged = !paperCards,
             modifier = Modifier.weight(1f),
+            chartVisible = !combineTodayInsulin || JournalEntryType.INSULIN !in hiddenChartTypes,
             expanded = shownPanel == JournalMetricPanel.IOB,
             onClick = { toggleMetricPanel(JournalMetricPanel.IOB) },
+            onLongClick = if (combineTodayInsulin) tileLongClick(JournalEntryType.INSULIN) else null,
         )
     }
     val foodCard: @Composable RowScope.() -> Unit = {
@@ -922,6 +936,19 @@ internal fun JournalMetricsPanel(
             onLongClick = tileLongClick(JournalEntryType.INSULIN)
         )
     }
+    val estimateCard: @Composable RowScope.() -> Unit = {
+        JournalHomeTherapyEstimateTile(
+            estimate = homeTherapyEstimate ?: HomeTherapyEstimate(),
+            isMmol = isMmol,
+            expanded = shownPanel == JournalMetricPanel.ESTIMATE,
+            quiet = auxiliaryStrip,
+            edged = !paperCards,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            onClick = { toggleMetricPanel(JournalMetricPanel.ESTIMATE) },
+        )
+    }
     val activityCard: @Composable RowScope.() -> Unit = {
         JournalMetricCard(
             title = stringResource(R.string.journal_metric_activity_today),
@@ -947,35 +974,56 @@ internal fun JournalMetricsPanel(
             // Home under-chart strip: same 2×2 rhythm as the old tiles, without
             // activity (noise for most users) and without embedding glucose.
             auxiliaryStrip -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(stripGap)) {
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(stripGap),
+                ) {
                     iobCard()
                     foodCard()
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(stripGap)) {
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(stripGap),
+                ) {
                     fingerstickCard()
-                    insulinCard()
+                    estimateCard()
                 }
             }
             homeGlucose != null -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(stripGap)) {
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(stripGap),
+                ) {
                     homeGlucose()
                     iobCard()
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(stripGap)) {
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(stripGap),
+                ) {
                     fingerstickCard()
                     foodCard()
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(stripGap)) {
-                    insulinCard()
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(stripGap),
+                ) {
+                    estimateCard()
                     activityCard()
                 }
             }
             else -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(stripGap)) {
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(stripGap),
+                ) {
                     iobCard()
                     foodCard()
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(stripGap)) {
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(stripGap),
+                ) {
                     insulinCard()
                     activityCard()
                 }
@@ -1079,6 +1127,14 @@ internal fun JournalMetricsPanel(
                                         )
                                     }
                                 }
+                                Text(
+                                    text = stringResource(
+                                        R.string.journal_insulin_today_amount,
+                                        formatJournalDose(insulinToday)
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 JournalTodayMetricRows(
                                     rows = todaysInsulin.map { entry ->
                                         val name = presetsById[entry.insulinPresetId]?.displayName
@@ -1246,6 +1302,12 @@ internal fun JournalMetricsPanel(
                                 }
                             )
                         }
+                        JournalMetricPanel.ESTIMATE -> {
+                            JournalHomeTherapyEstimatePanel(
+                                estimate = homeTherapyEstimate ?: HomeTherapyEstimate(),
+                                isMmol = isMmol,
+                            )
+                        }
                     }
                 }
             }
@@ -1253,7 +1315,7 @@ internal fun JournalMetricsPanel(
     }
 }
 
-private enum class JournalMetricPanel { IOB, FOOD, FINGERSTICK, INSULIN }
+private enum class JournalMetricPanel { IOB, FOOD, FINGERSTICK, INSULIN, ESTIMATE }
 
 private data class JournalTodayMetricRow(
     val time: String,
@@ -1409,15 +1471,24 @@ private fun JournalMetricCard(
         animationSpec = if (reduceMotion) snap() else ExpressiveMotion.defaultEffects(),
         label = "journalMetricCardBorder",
     )
-    // Quiet strip keeps the old equal tile height so the 2×2 still reads as the
-    // home grid — only the wash/chrome is demoted.
+    // Compact tiles keep a minimum height, then grow with the text so large
+    // fonts do not clip the value. The row uses IntrinsicSize.Min so a taller
+    // neighbour stretches the pair together.
     val tileHeight = when {
         quiet || compact -> DashboardHomeTileMinHeight
         else -> null
     }
     Surface(
         modifier = modifier
-            .then(if (tileHeight != null) Modifier.height(tileHeight) else Modifier)
+            .then(
+                if (tileHeight != null) {
+                    Modifier
+                        .heightIn(min = tileHeight)
+                        .fillMaxHeight()
+                } else {
+                    Modifier
+                }
+            )
             .then(if (v3QuietGlass) Modifier.v3GlassChrome(tileShape) else Modifier)
             .clip(tileShape)
             .combinedClickable(
@@ -1436,7 +1507,7 @@ private fun JournalMetricCard(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {
-        Box(modifier = if (compact || quiet) Modifier.fillMaxSize() else Modifier) {
+        Box(modifier = if (compact || quiet) Modifier.fillMaxWidth() else Modifier) {
             if (showChartToggle) {
                 Box(
                     modifier = Modifier

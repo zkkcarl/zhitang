@@ -323,12 +323,12 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.interac
     
             // --- HIT TEST (Hit Logic reused) ---
             val width = size.width.toFloat()
-            val rightPaddingPx = if (env.currentHasPredictionOverlay) 0f else (16.dp.toPx() * env.currentSafeExpandedProgress)
+            val rightPaddingPx = if (env.currentHasPredictionOverlay) 0f else (ChartExpandedRightPadding.toPx() * env.currentSafeExpandedProgress)
             val usefulWidth = (width - rightPaddingPx).coerceAtLeast(1f)
             val contentHeight =
                 (size.height.toFloat() - env.chartUnderlayBottomPx - env.previewWindowReservedPx).coerceAtLeast(1f)
             val chartHeight =
-                (contentHeight - 32.dp.toPx() - env.chartPlotBottomGapPx).coerceAtLeast(
+                (contentHeight - ChartBottomAxisHeight.toPx() - env.chartPlotBottomGapPx).coerceAtLeast(
                     1f
                 )
             val downDuration = env.visibleDuration
@@ -645,7 +645,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.interac
                             ) {
                                 val delta = this.value - lastVal
                                 val rightPaddingPx =
-                                    if (env.currentHasPredictionOverlay) 0f else (16.dp.toPx() * env.currentSafeExpandedProgress)
+                                    if (env.currentHasPredictionOverlay) 0f else (ChartExpandedRightPadding.toPx() * env.currentSafeExpandedProgress)
                                 val usefulWidth =
                                     (size.width.toFloat() - rightPaddingPx).coerceAtLeast(
                                         1f

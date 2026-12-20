@@ -1299,6 +1299,21 @@
     <string name="journal_metric_carbs_today">Carbs today</string>
 
     <string name="journal_metric_insulin_today">Insulin today</string>
+    <string name="journal_metric_insulin_today_trailing">Today %1$s</string>
+    <string name="journal_home_estimate_carb_short">Carbs</string>
+    <string name="journal_home_estimate_sensitivity_short">ISF</string>
+    <string name="journal_home_estimate_basal_short">Basal</string>
+    <string name="journal_home_estimate_title">14-day estimate</string>
+    <string name="journal_home_estimate_basal">Basal rate</string>
+    <string name="journal_home_estimate_basal_profile">Current basal</string>
+    <string name="journal_home_estimate_missing">—</string>
+    <string name="journal_home_estimate_waiting">Log insulin on at least 3 days in the last 2 weeks, plus meals and long-acting doses, to estimate carb ratio, sensitivity and basal rate.</string>
+    <string name="journal_home_estimate_waiting_ratios">Carb ratio and sensitivity still need more insulin and meal records from the last 2 weeks.</string>
+    <string name="journal_home_estimate_waiting_carb">Carb ratio still needs more meal and insulin records from the last 2 weeks.</string>
+    <string name="journal_home_estimate_waiting_sensitivity">Sensitivity still needs more glucose and insulin records from the last 2 weeks.</string>
+    <string name="journal_home_estimate_basal_daily">About %1$s U/day</string>
+    <string name="journal_home_estimate_split">Rapid %1$s U/day · long-acting %2$s U/day</string>
+    <string name="journal_home_estimate_rate">%1$s U/h</string>
 
     <string name="journal_metric_activity_today">Activity today</string>
 

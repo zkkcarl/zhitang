@@ -58,11 +58,11 @@ further down: several items describe prerequisites that were already built, and 
 | §4 category S, two real implementations | **done** | #469, #472, #473, #477, #481 |
 | §4 category R, reached by reflection | **done** | `ComposeHostKt` is gone, `ComposeHostAccess` replaced it |
 | §4 category W, the watch should get the feature | **not started** -- this is Q3 | -- |
-| §5 Room migration harness | **built** | migrations run to 30; `HistoryDatabase.isCompatibleAtStartup` gates startup |
+| §5 Room migration harness | **built** | migrations run to HistoryDatabase version 34; `HistoryDatabase.isCompatibleAtStartup` gates startup |
 | §6 Q1 registration seams instead of reflection | **done** | `Class.forName` in `src/main` is 1, and it is the exclusion §6 Q1 names: `Log.java`. HyperOS foreground hide is registered from the phone `Specific`, not looked up by name. |
 | §6 Q2 typed phone-watch protocol | **done; §6 reworded to say how the version is carried** | #490, #491, #494; see below |
 | §6 Q3 D1 watch features | **in progress; the decisions are made** | #498 and #500 settled; #501 (shared IOB/COB maths), #511/#512 (the watch journal outbox, #502) and #514 (Nightscout glucose identity) merged |
-| §6 Q4 category S duplicates | **done, allow-list ends at three by decision** | #469, #472, #473, #477, #481; the floor is set in #475 |
+| §6 Q4 category S duplicates | **done; allow-list currently has 8 names** | `duplicate-fqns-allowlist.txt` lists GlucoseDraw, Meal, PhotoScan, QRmake, Specific, StatusIcon, ui.AlarmActivity, ZXing |
 | §6 Q5 storage-ownership document | **all seven facets traced; open questions remain within them** | #478, then #480, #482, #483, #484 and a correction pass |
 
 ### PR state, as of 2026-09-30
@@ -234,9 +234,9 @@ These are the ideas behind every recipe below. When a situation does not fit a r
 
 ---
 
-## 4. The remaining 25 duplicate-name classes
+## 4. Duplicate-name classes
 
-Measured on #384. "Shared callers" are files in `src/main` that reference the class directly; `Menus.java.bak` and comments are ignored. Line counts are phone / watch.
+The table in this section was measured on #384, when 25 duplicate-name classes remained. The current allow-list has 8 names: `GlucoseDraw`, `Meal`, `PhotoScan`, `QRmake`, `Specific`, `StatusIcon`, `ui.AlarmActivity`, `ZXing`. "Shared callers" are files in `src/main` that reference the class directly; `Menus.java.bak` and comments are ignored. Line counts are phone / watch.
 
 ### Category W — the watch should get the feature (D1)
 
@@ -319,7 +319,7 @@ The first T5.1 batch lands, then the Room harness (§5). After that, category P 
 
 Room migrations are the one place where a bug permanently destroys user history, and nothing currently tests them:
 
-- `HistoryDatabase` is at **version 32** with 21 `Migration` objects and `exportSchema = false`. `CalibrationDatabase` is at **version 5**, also with `exportSchema = false`. No schema JSON is committed anywhere.
+- Current tree: `HistoryDatabase` is at **version 34** with 32 entries in `ALL_MIGRATIONS` and `exportSchema = true`. `CalibrationDatabase` is at **version 6** with 5 `Migration` objects and `exportSchema = true`. Schema JSON is committed under `Common/schemas/`, including `com.zkcarl.zhitang.data.HistoryDatabase/34.json` and `com.zkcarl.zhitang.data.calibration.CalibrationDatabase/6.json`.
 - `HistoryDatabaseSafetyTests` checks that a string is absent from a source file. That is source hygiene, not a migration test.
 - `CloneRecoveryMigrationTests` reads Room's generated code out of `build/generated/ksp/...`, which is fragile by construction. T0.0 had to repoint it.
 - Shipped versions of `HistoryDatabase`: **1.0.3–1.1.2 → v11**, **1.1.3 → v12**, **1.2.0 and 1.2.1 → v32**. The jump from 12 to 32 happened partly on integration branches. The class comment records "main v19, a Clone build at v20–v23, a test build at v24–v31". Version numbers were effectively owned by branches, which is how two builds end up with the same number meaning different schemas.
@@ -327,7 +327,7 @@ Room migrations are the one place where a bug permanently destroys user history,
 
 ### Steps
 
-**H1. Export schemas.** Set `exportSchema = true` on both databases and pass `room.schemaLocation` to KSP, pointing at `Common/schemas/`. Commit `32.json` and the calibration `5.json`. Add a CI step that fails when the build changes files under `Common/schemas/` without them being committed (`git diff --exit-code Common/schemas`).
+**H1. Export schemas.** Set `exportSchema = true` on both databases and pass `room.schemaLocation` to KSP, pointing at `Common/schemas/`. Current committed files include `34.json` and the calibration `6.json`. Add a CI step that fails when the build changes files under `Common/schemas/` without them being committed (`git diff --exit-code Common/schemas`).
 
 **H2. Recover the schemas of shipped versions.** One-off archaeology in a scratch checkout. For each shipped tag (`1.1.2-Alpha` for v11, `1.1.3-Alpha` for v12, and the calibration equivalents), enable schema export locally, run KSP once, and copy out the JSON. Commit it as `11.json`, `12.json`, and so on. None of those tags changes; only the JSON is committed.
 
@@ -363,7 +363,7 @@ The settings registry from §2.4 lands in this track. It starts with its pilot, 
 
 **Q3. D1 watch features** (IOB/COB, standalone Nightscout, journal/meal entry), built on Q2 and following the category W recipe in §4. These are feature PRs with behaviour-change review, not refactors. Every setting these features need on the watch is declared in the settings registry with "mirrored" scope from its first PR. Secrets such as the Nightscout API secret are marked as secret: they travel only if the maintainer agrees that the watch may hold them.
 
-**Q4. Category S duplicates**, ending with `Specific`. The allow-list **ends at three by decision, not empty**: `Meal` belongs to Q3, and `ui.AlarmActivity` and `com.zkcarl.zhitang.Specific` are kept deliberately -- the first because its class name is pinned by the manifests, the second because `src/main` cannot name a class in `src/mobile` or `src/wear`, so a same-named per-variant composition root is the mechanism rather than an accident (ruling in #475).
+**Q4. Category S duplicates**, ending with `Specific`. The allow-list currently has 8 names: `GlucoseDraw`, `Meal`, `PhotoScan`, `QRmake`, `Specific`, `StatusIcon`, `ui.AlarmActivity`, `ZXing`. `ui.AlarmActivity` and `Specific` stay because their class names are pinned by the manifests or by the per-variant composition root (ruling in #475). `Meal` still belongs to Q3.
 
 **Q5. Storage-ownership document.** One owner per kind of data. For each, record its identity, authoritative writer, what counts as a duplicate, ordering, clock-rollback handling, reconciliation, and deletion. Write it against today's code: `HistoryRepository` and `CalibrationManager` own Room; the native mmap store owns Libre/Dexcom/native-backed sensors; `VirtualGlucoseSensorBridge` / `VirtualSensorNativeMirror` sit between them; clone recovery is a fourth writer. It also covers the per-sensor driver state and credentials kept in prefs files today (AiDex pair keys, iCan AES keys, MQ calibration parameters), which the settings registry deliberately excludes. This document is the precondition for any storage contract. **First pass written: [`storage-ownership.md`](storage-ownership.md).** The ownership and credentials tables in it are verified against the code; ordering, clock rollback, reconciliation and deletion are recorded as open questions, because an invented answer would be worse than an open one. Q3 should start by closing them.
 

@@ -67,7 +67,17 @@ object AppUpdateSettings {
     /** The https URL releases are read from. Defaults to this build's own project. */
     fun updateSource(context: Context): String {
         val stored = prefs(context).getString(KEY_SOURCE, null)
+        // Older installs may still hold the previous default repo after the GitHub rename.
+        if (stored != null && isPreviousDefault(stored)) {
+            prefs(context).edit().remove(KEY_SOURCE).apply()
+            return defaultUpdateSource
+        }
         return stored?.takeIf { UpdateSource.isValid(it) } ?: defaultUpdateSource
+    }
+
+    private fun isPreviousDefault(url: String): Boolean {
+        val cleaned = UpdateSource.sanitize(url) ?: url.trim().trimEnd('/')
+        return cleaned.equals("https://github.com/895543892/zhitang", ignoreCase = true)
     }
 
     val defaultUpdateSource: String get() = "https://github.com/${BuildConfig.UPDATE_REPO}"

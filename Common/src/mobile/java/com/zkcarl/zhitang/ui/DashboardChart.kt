@@ -429,6 +429,12 @@ private data class ChartBleedClipShape(
 /** Marks the chart's plot area, which is composed whether or not there are readings. */
 internal const val GLUCOSE_CHART_PLOT_TAG = "glucose_chart_plot"
 
+/** Collapsed home chart: keep axis labels readable while cutting unused plot inset. */
+internal val ChartBottomAxisHeight = 24.dp
+internal val ChartYLabelStart = 8.dp
+internal val ChartExpandedRightPadding = 8.dp
+internal val ChartAxisLabelBaselineInset = 8.dp
+
 @Composable
 fun InteractiveGlucoseChart(
     fullData: List<GlucosePoint>,
@@ -532,7 +538,7 @@ fun InteractiveGlucoseChart(
     val labelsLiftPx = with(LocalDensity.current) { (4.dp * safeExpandedProgress).toPx() }
     // H5: one grid step under the plot so axis ticks clear the curve without crowding the six cells.
     val chartPlotBottomGapPx = with(LocalDensity.current) { (8.dp * safeExpandedProgress).toPx() }
-    val bottomAxisHeightPx = with(LocalDensity.current) { 32.dp.toPx() }
+    val bottomAxisHeightPx = with(LocalDensity.current) { ChartBottomAxisHeight.toPx() }
     // The grid that carries on past the chart's top and bottom edges when expanded. It is
     // drawn at full extent and faded, while the host's clip pulls the extent itself in.
     val backdropBleedPx = with(LocalDensity.current) { backdropBleed.toPx() }
@@ -1858,10 +1864,10 @@ fun InteractiveGlucoseChart(
                 android.os.Trace.beginSection("DashboardPlot.draw")
                 try {
                 val width = size.width
-                val rightPaddingPx = if (hasPredictionOverlay) 0f else (16.dp.toPx() * safeExpandedProgress)
+                val rightPaddingPx = if (hasPredictionOverlay) 0f else (ChartExpandedRightPadding.toPx() * safeExpandedProgress)
                 val dataWidth = (width - rightPaddingPx).coerceAtLeast(1f)
                 val contentHeight = (size.height - chartUnderlayBottomPx - previewWindowReservedPx).coerceAtLeast(1f)
-                val bottomAxisHeight = 32.dp.toPx()
+                val bottomAxisHeight = ChartBottomAxisHeight.toPx()
                 val chartHeight = (contentHeight - bottomAxisHeight - chartPlotBottomGapPx).coerceAtLeast(1f)
                 if (labelCache.size > 200) labelCache.clear()
 
@@ -2017,7 +2023,7 @@ fun InteractiveGlucoseChart(
                             continue
                         }
                         val centeredY = y + (axisLabelBounds.height() / 2f)
-                        val labelPadding = 16f * density
+                        val labelPadding = ChartYLabelStart.toPx()
                         val textWidth = axisTextPaint.measureText(labelText)
                         val backgroundPadH = 8f * density
                         val backgroundPadV = 3f * density
@@ -2081,7 +2087,7 @@ fun InteractiveGlucoseChart(
                                 val halfDateLabel = xTextPaint.measureText(dateLabel) / 2f
                                 if (x - halfDateLabel >= 0f && x + halfDateLabel <= width) {
                                     drawContext.canvas.nativeCanvas.drawText(
-                                        dateLabel, x, contentHeight - labelsLiftPx - 25f, xTextPaint
+                                        dateLabel, x, contentHeight - labelsLiftPx - ChartAxisLabelBaselineInset.toPx(), xTextPaint
                                     )
                                 }
                                 xTextPaint.typeface = graphFont
@@ -2099,7 +2105,7 @@ fun InteractiveGlucoseChart(
                                 // (":15", "19:"); keep the line, drop the half-label.
                                 val halfLabel = xTextPaint.measureText(timeLabel) / 2f
                                 if (x - halfLabel >= 0f && x + halfLabel <= width) {
-                                    drawContext.canvas.nativeCanvas.drawText(timeLabel, x, contentHeight - labelsLiftPx - 28f, xTextPaint)
+                                    drawContext.canvas.nativeCanvas.drawText(timeLabel, x, contentHeight - labelsLiftPx - ChartAxisLabelBaselineInset.toPx(), xTextPaint)
                                 }
                             }
                         }
@@ -2544,7 +2550,7 @@ fun InteractiveGlucoseChart(
                             // Text - Vertically centered with guide line, 4dp left padding
                             axisTextPaint.getTextBounds(label, 0, label.length, indicatorLabelBounds)
                             val centeredY = y + (indicatorLabelBounds.height() / 2f)
-                            val indicatorPadding = 16f * density
+                            val indicatorPadding = ChartYLabelStart.toPx()
                             val textWidth = axisTextPaint.measureText(label)
 
                             drawContext.canvas.nativeCanvas.drawText(
@@ -3123,7 +3129,7 @@ fun InteractiveGlucoseChart(
             val overlayRightPaddingPx = if (hasPredictionOverlay) {
                 0f
             } else {
-                16f * density * safeExpandedProgress
+                with(LocalDensity.current) { ChartExpandedRightPadding.toPx() } * safeExpandedProgress
             }
             val overlayDataWidthPx = (constraints.maxWidth.toFloat() - overlayRightPaddingPx).coerceAtLeast(1f)
             val overlayDuration = plotVisibleDuration.coerceAtLeast(minDuration.toFloat())
@@ -3773,7 +3779,7 @@ fun InteractiveGlucoseChart(
 
             val dateTextBaselinePx = chartHeaderTextBaseline(headerDate, backdropAlpha)
             var headerDateWidthPx by remember { mutableIntStateOf(0) }
-            val headerDateEndInset = androidx.compose.ui.unit.lerp(16.dp, backdropContentInset, backdropAlpha)
+            val headerDateEndInset = androidx.compose.ui.unit.lerp(8.dp, backdropContentInset, backdropAlpha)
 
             val activeInsulinPillShown =
                 activeInsulinSummary != null || activeCarbsGrams != null || stateDoseHint != null
@@ -3864,7 +3870,7 @@ fun InteractiveGlucoseChart(
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 12.dp)
+                        .padding(start = 8.dp)
                         .chartHeaderBaseline(dateTextBaselinePx.roundToInt())
                         .widthIn(max = activeInsulinMaxWidth)
                         .onSizeChanged { activeInsulinPillWidthPx = it.width }
@@ -4009,12 +4015,12 @@ fun InteractiveGlucoseChart(
                 // Sharing the line, it shrinks to its glyph; it steps aside only when even
                 // that would touch the date (a past day with an IOB pill on a narrow screen).
                 val compact = activeInsulinPillShown || showHeaderDate
-                if (maxWidth - 12.dp - afterPill - beforeDate >= 40.dp) Box(
+                if (maxWidth - 8.dp - afterPill - beforeDate >= 40.dp) Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(
-                            start = 12.dp + afterPill,
-                            top = androidx.compose.ui.unit.lerp(16.dp, 0.dp, backdropAlpha)
+                            start = 8.dp + afterPill,
+                            top = androidx.compose.ui.unit.lerp(8.dp, 0.dp, backdropAlpha)
                         )
                         .zIndex(1.6f)
                 ) {
@@ -4533,7 +4539,7 @@ fun InteractiveGlucoseChart(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(
-                        top = androidx.compose.ui.unit.lerp(16.dp, 0.dp, backdropAlpha),
+                        top = androidx.compose.ui.unit.lerp(8.dp, 0.dp, backdropAlpha),
                         end = headerDateEndInset
                     )
             ) {
@@ -4653,9 +4659,9 @@ fun InteractiveGlucoseChart(
         val showBackToNow = !isAtNow
         val isScrolledRight = centerTime > targetTime
         // Responsive Breakpoints (Using user's original exact constraints)
-        val baseInset = (12f * safeExpandedProgress).dp
+        val baseInset = (8f * safeExpandedProgress).dp
         val baseInnerPadding = (8f * safeExpandedProgress).dp // Symmetrical now, more breathing room
-        val baseVerticalPadding = (12f - (4f * safeExpandedProgress)).dp // Slightly taller container padding
+        val baseVerticalPadding = 8.dp
         val baseOuterButtonWidth = 40.dp // Wider pill to match the taller 40dp height
         val baseOuterButtonHeight = 32.dp // Bumped up from 36dp
         val baseOuterIconSize = 22.dp // Bumped up from 20dp

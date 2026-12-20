@@ -22,7 +22,7 @@ internal fun chartHeaderTextBaseline(date: String, backdropAlpha: Float): Float 
         maxLines = 1,
         softWrap = false
     )
-    return with(LocalDensity.current) { lerp(16.dp, 0.dp, backdropAlpha).toPx() } +
+    return with(LocalDensity.current) { lerp(8.dp, 0.dp, backdropAlpha).toPx() } +
         (heightPx - text.size.height) / 2 + text.firstBaseline
 }
 

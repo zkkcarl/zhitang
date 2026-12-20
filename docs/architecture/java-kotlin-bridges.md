@@ -1,7 +1,7 @@
 # Java ↔ Kotlin Access / Bridge seams
 
 **Status:** contributor rule. New `*Access.kt` / `*Bridge.kt` files need a reason that fits one of the cases below — not “Kotlin called from Java, so add a wrapper”.
-**Measured:** 55 `*Access.kt` / `*Bridge.kt` files under `Common/src/{main,mobile,wear}` (2026-12-11). The count is a shrink-or-hold ratchet in `ArchitectureGateTests`.
+**Measured:** 56 `*Access.kt` / `*Bridge.kt` files under `Common/src/{main,mobile,wear}` (2026-12-19). The count is a shrink-or-hold ratchet in `ArchitectureGateTests`.
 
 ## Why these exist
 
@@ -27,7 +27,7 @@ Add one **only** if at least one of these holds:
 - New code that is Kotlin end-to-end — call the type directly; no Access layer.
 - A one-liner Java → Kotlin call — put `@JvmStatic` on the existing `object` / file, or move the call site to Kotlin.
 - “Symmetry” with an existing Bridge for a feature that does not cross a language or flavour boundary.
-- Pairing every `Foo.java` with `FooAccess.kt` by default. That is how the count grew to 55.
+- Pairing every `Foo.java` with `FooAccess.kt` by default. That is how the count grew to 56.
 
 ## Review checklist
 

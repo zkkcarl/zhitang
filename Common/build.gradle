@@ -47,10 +47,10 @@ ext {
     // Bump the app version here only. Wear releases use appVersionCode + 1000000
     // so Play accepts both APKs in one release (distinct versionCodes per form
     // factor). Scheme originates on the wearos branch — keep the two in step.
-    appVersionCode = 1165
+    appVersionCode = 1183
     // Base version, without the flavour/build-type suffix chain that gets appended
     // to versionName. Used for the APK filename so it stays readable.
-    appVersionName = '1.2.136'
+    appVersionName = '1.2.154'
 
     ndkver       = '29.0.14206865'
     CMAKEVERSION = '4.1.2'
@@ -177,7 +177,7 @@ android {
         // be compared against a release tag. The in-app updater needs the bare number.
         buildConfigField 'String', 'BASE_VERSION_NAME', "\"$appVersionName\""
         // GitHub repo the in-app updater reads releases from. Forks change it here.
-        buildConfigField 'String', 'UPDATE_REPO', '"895543892/zhitang"'
+        buildConfigField 'String', 'UPDATE_REPO', '"zkkcarl/zhitang"'
         // Backup for the above, tried only when GitHub itself cannot be reached. A SourceForge
         // project files URL; empty disables the fallback. Forks change or clear it here.
         buildConfigField 'String', 'UPDATE_BACKUP_SOURCE', '""'

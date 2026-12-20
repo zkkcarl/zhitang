@@ -53,7 +53,7 @@ class ChartHeaderBaselineTests {
                         // The date's existing fixed-height container is the independent reference.
                         Box(
                             Modifier.align(Alignment.TopEnd)
-                                .padding(top = androidx.compose.ui.unit.lerp(16.dp, 0.dp, backdrop))
+                                .padding(top = androidx.compose.ui.unit.lerp(8.dp, 0.dp, backdrop))
                                 .height(32.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
@@ -61,7 +61,7 @@ class ChartHeaderBaselineTests {
                             Text(date, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                         }
                         Surface(
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp)
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp)
                                 .chartHeaderBaseline(baseline.roundToInt()).widthIn(max = 190.dp),
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh

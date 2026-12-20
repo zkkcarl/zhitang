@@ -379,9 +379,28 @@ fun DashboardScreen(
     val predictionCarbAbsorptionGramsPerHour by viewModel.predictionCarbAbsorptionGramsPerHour.collectAsStateWithLifecycle()
     val predictionHorizonMinutes by viewModel.predictionHorizonMinutes.collectAsStateWithLifecycle()
     val journalEntries by viewModel.journalEntries.collectAsStateWithLifecycle()
+    val homeTherapyEstimate by viewModel.homeTherapyEstimate.collectAsStateWithLifecycle()
     val journalTempBasals by viewModel.journalTempBasals.collectAsStateWithLifecycle()
     val journalDashboardHiddenTypes by viewModel.journalDashboardHiddenTypes.collectAsStateWithLifecycle()
     val journalInsulinPresets by viewModel.journalInsulinPresets.collectAsStateWithLifecycle()
+    // Refresh on each new reading so the strip stays current. The view model
+    // reuses the last 14-day fit until inputs change or the 15-minute sample
+    // bucket advances, and it keeps querying while history is still short.
+    val latestHistoryMillis = glucoseHistory.lastOrNull()?.timestamp ?: 0L
+    val historyReadyForEstimate = glucoseHistory.size >= 12
+    LaunchedEffect(
+        journalEnabled,
+        journalEntries,
+        journalTempBasals,
+        journalInsulinPresets,
+        predictionModelProfile,
+        basalProfile,
+        basalProfileSaved,
+        historyReadyForEstimate,
+        latestHistoryMillis,
+    ) {
+        if (journalEnabled) viewModel.refreshHomeTherapyEstimate()
+    }
     val journalFoods by viewModel.journalFoods.collectAsStateWithLifecycle()
     val sensorStatus by viewModel.sensorStatus.collectAsStateWithLifecycle()
     val sensorProgress by viewModel.sensorProgress.collectAsStateWithLifecycle()
@@ -1123,7 +1142,7 @@ fun DashboardScreen(
             val dashboardItemSpacing = AppSpace.section
             val voiceReadingsStatus = rememberVoiceReadingsStatus()
             val readingsTopSpacing = 0.dp
-            val collapsedChartHorizontalPadding = contentHorizontalPadding
+            val collapsedChartHorizontalPadding = AppSpace.sm
             val defaultVisibleReadingRows = when (adaptiveMetrics.layoutDensity) {
                 AdaptiveLayoutDensity.Compact -> 4.0f
                 AdaptiveLayoutDensity.Regular -> 4.5f
@@ -1562,7 +1581,8 @@ fun DashboardScreen(
                                     }
                                 },
                                 glucoseHistory = glucoseHistory,
-                                onOpenFoodLibrary = onNavigateToFoodLibrary
+                                onOpenFoodLibrary = onNavigateToFoodLibrary,
+                                homeTherapyEstimate = homeTherapyEstimate,
                             )
                         }
                     }
@@ -1731,7 +1751,7 @@ fun DashboardScreen(
                         // Opaque page fill so expanded chart does not show through sticky gaps.
                         .background(MaterialTheme.colorScheme.background)
                         .padding(horizontal = contentHorizontalPadding)
-                        .padding(top = dashboardListTopPadding, bottom = AppSpace.tile)
+                        .padding(top = dashboardListTopPadding, bottom = AppSpace.xs)
                         .onSizeChanged { measuredHeaderHeightPx = it.height }
                 ) {
                     FontScaleCap {
@@ -2042,6 +2062,7 @@ fun DashboardScreen(
                                 },
                                 glucoseHistory = glucoseHistory,
                                 onOpenFoodLibrary = onNavigateToFoodLibrary,
+                                homeTherapyEstimate = homeTherapyEstimate,
                             )
                         }
                     }

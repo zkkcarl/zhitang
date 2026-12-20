@@ -145,6 +145,8 @@ private fun fallbackVeryHighThreshold(isMmol: Boolean): Float = GlucoseRangeColo
 // The band/severity maths lives in com.zkcarl.zhitang.GlucoseValueTone so the watch
 // paints from the same computation instead of its own approximation.
 private const val CalibrationDeleteSwipeThresholdFraction = 0.4f
+/** Hero trend reads 25 minutes; keep a small margin past that window. */
+private const val HERO_TREND_TAIL_MS = 30L * 60L * 1000L
 
 @Composable
 fun DashboardCombinedHeader(
@@ -232,11 +234,15 @@ fun DashboardCombinedHeader(
     // than the newest stored one; readings after it must not move the arrow or the Δ.
     val movementHistory = remember(history, currentSnapshot?.timeMillis) {
         val shownAt = currentSnapshot?.timeMillis
-        if (shownAt == null || (history.lastOrNull()?.timestamp ?: Long.MIN_VALUE) <= shownAt) {
+        val shown = if (shownAt == null || (history.lastOrNull()?.timestamp ?: Long.MIN_VALUE) <= shownAt) {
             history
         } else {
             history.filter { it.timestamp <= shownAt }
         }
+        // Trend only reads the last 25 minutes. Keep a short tail so the hero
+        // does not copy the whole chart history on every reading.
+        val newest = shown.lastOrNull()?.timestamp
+        if (newest == null) shown else shown.dropWhile { it.timestamp < newest - HERO_TREND_TAIL_MS }
     }
     // Advanced Trend: noise/confidence still come from the hero's measured window,
     // but the glyph velocity must be the coherent GlucoseUiSnapshot / CDS rate so
