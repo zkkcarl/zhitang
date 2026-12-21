@@ -17,6 +17,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -380,6 +381,9 @@ fun Modifier.v3FloatingGlass(
  */
 fun Modifier.v3GlassChrome(
     shape: Shape = RoundedCornerShape(0.dp),
+    // Recent readings paint opaque row fills. A sheen drawn after the rows
+    // washes the top row's time and values; leave that sheen under the rows.
+    sheenOverContent: Boolean = true,
 ): Modifier = composed {
     val dark = isAppInDarkTheme()
     val elevated = LocalV3GlassElevated.current
@@ -403,23 +407,28 @@ fun Modifier.v3GlassChrome(
         else -> Color(0x99FFFFFF)
     }
     val rim = if (dark) Color(0x55FFFFFF) else AppTokensV3.hairlineLight
-    this
+    val sheenBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0f to sheen,
+            0.08f to wash,
+            0.42f to Color.Transparent,
+            1f to Color.Transparent,
+        ),
+    )
+    val frosted = this
         .clip(shape)
         .background(fillSolid, shape)
-        .drawWithContent {
+    val withSheen = if (sheenOverContent) {
+        frosted.drawWithContent {
             drawContent()
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to sheen,
-                        0.08f to wash,
-                        0.42f to Color.Transparent,
-                        1f to Color.Transparent,
-                    ),
-                ),
-            )
+            drawRect(brush = sheenBrush)
         }
-        .border(width = 0.5.dp, color = rim, shape = shape)
+    } else {
+        frosted.drawBehind {
+            drawRect(brush = sheenBrush)
+        }
+    }
+    withSheen.border(width = 0.5.dp, color = rim, shape = shape)
 }
 
 @Composable

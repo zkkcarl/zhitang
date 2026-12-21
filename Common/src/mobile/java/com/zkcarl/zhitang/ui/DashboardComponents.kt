@@ -2044,7 +2044,7 @@ fun RecentReadingsCard(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .v3GlassChrome(shape),
+                .v3GlassChrome(shape, sheenOverContent = false),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             shape = shape,
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
