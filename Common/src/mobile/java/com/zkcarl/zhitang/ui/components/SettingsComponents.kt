@@ -416,7 +416,7 @@ fun SettingsItem(
                         IconTile(
                             icon = icon,
                             tint = tint,
-                            containerColor = if (iconTint != null) tint.copy(alpha = IconTileDefaults.ContainerAlpha) else Color.Transparent,
+                            containerColor = if (iconTint != null) IconTileDefaults.washColor(tint) else Color.Transparent,
                         )
                         Spacer(Modifier.width(IconTileDefaults.Gap))
                     }

@@ -22,14 +22,14 @@ object AppTokens {
     val inkLight = Color(0xFF1C1C1E)
     val chipLight = Color(0xFFE8E8ED)
 
-    val pageDark = Color(0xFF1C1C1E)
-    val cardDark = Color(0xFF2C2C2E)
-    val textPrimaryDark = Color(0xFFF2F2F7)
-    val textSecondaryDark = Color(0xFFAEAEB2)
-    val textTertiaryDark = Color(0xFF8E8E93)
-    val strokeDark = Color(0xFF3A3A3C)
-    val inkDark = Color(0xFFF2F2F7)
-    val chipDark = Color(0xFF3A3A3C)
+    val pageDark = Color(0xFF07090D)
+    val cardDark = Color(0xFF12161E)
+    val textPrimaryDark = Color(0xFFF3F6FB)
+    val textSecondaryDark = Color(0xFFB4BCCB)
+    val textTertiaryDark = Color(0xFF7E8898)
+    val strokeDark = Color(0xFF2A3140)
+    val inkDark = Color(0xFFF3F6FB)
+    val chipDark = Color(0xFF1A2030)
 
     // Status — glucose / alert data only. Light pressed / dark lifted (MUTED pair).
     val high = AppTokensV2.statusHigh
@@ -41,15 +41,15 @@ object AppTokens {
 
     val iob = Color(0xFF3A3A3C)
     val iobWash = Color(0xFFF2F2F7)
-    val iobWashDark = Color(0xFF2C2C2E)
+    val iobWashDark = Color(0xFF12161E)
     val cob = Color(0xFF3A3A3C)
     val cobWash = Color(0xFFF2F2F7)
-    val cobWashDark = Color(0xFF2C2C2E)
+    val cobWashDark = Color(0xFF12161E)
     val alertWash = Color(0xFFF6EEEE)
-    val alertWashDark = Color(0xFF2A2224)
+    val alertWashDark = Color(0xFF2A1C20)
 
     val cgmLineLight = Color(0xFF1C1C1E)
-    val cgmLineDark = Color(0xFFF2F2F7)
+    val cgmLineDark = Color(0xFFF3F6FB)
     val mealAssist = Color(0xFF8A7348)
     /** Colorblind-safer meal-assist amber (distinct from high red and target green). */
     val prediction = mealAssist

@@ -85,7 +85,7 @@ fun TabScreenHeader(
                 style = if (compact) {
                     MaterialTheme.typography.headlineSmall
                 } else {
-                    MaterialTheme.typography.headlineMedium
+                    MaterialTheme.typography.headlineLarge
                 },
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = titleModifier.semantics { heading() },

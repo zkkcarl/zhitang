@@ -144,7 +144,7 @@ internal fun OttaiCard(
     modifier: Modifier = Modifier,
     body: String? = null,
     iconColor: Color = MaterialTheme.colorScheme.primary,
-    iconContainerColor: Color = iconColor.copy(alpha = IconTileDefaults.ContainerAlpha),
+    iconContainerColor: Color = IconTileDefaults.washColor(iconColor),
     loading: Boolean = false,
     hero: Boolean = false,
     containerColor: Color = Color.Transparent,

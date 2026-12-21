@@ -127,7 +127,7 @@ fun Modifier.v3ChromeBlur(
     // Alpha ≈ 0.22 dark / 0.28 light; home chrome keeps a clear stack.
     val wash = when {
         !elevated -> null
-        dark -> Color(0x3815181F)
+        dark -> AppTokensV3.surface1Dark.copy(alpha = 0.22f)
         else -> Color(0x47FFFFFF)
     }
     val sheen = when {

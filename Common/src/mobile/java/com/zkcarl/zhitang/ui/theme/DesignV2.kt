@@ -60,7 +60,7 @@ class AppTokensV2 private constructor() {
         val surface1Dark = Color(0xFF0E1016)
         val surface2Dark = Color(0xFF161A24)
         val overlayDark = Color(0xFF1E2433)
-        val glassDark = Color(0xCC161A24)
+        val glassDark = Color(0xCC1A2030)
         val hairlineDark = Color(0x28FFFFFF)
         val textPrimaryDark = Color(0xFFF5F7FB)
         val textSecondaryDark = Color(0xFFA7B0C0)

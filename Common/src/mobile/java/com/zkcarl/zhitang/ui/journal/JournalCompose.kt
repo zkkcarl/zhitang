@@ -1941,7 +1941,8 @@ private fun JournalMealShapeSelector(
             itemHeight = 44.dp,
             selectedContainerColor = journalTypeSelectedContainerColor(
                 JournalEntryType.CARBS,
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                com.zkcarl.zhitang.ui.isAppInDarkTheme(),
             ),
             selectedContentColor = MaterialTheme.colorScheme.onSurface,
             unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
@@ -2106,6 +2107,7 @@ private fun JournalTypeSelector(
     val selectedContentColor = MaterialTheme.colorScheme.onSurface
     val selectedContainerBase = MaterialTheme.colorScheme.surfaceContainerHigh
     val menuOrder by JournalActionOrderStore.order.collectAsStateWithLifecycle()
+    val dark = com.zkcarl.zhitang.ui.isAppInDarkTheme()
     ConnectedButtonGroup(
         options = JournalActionOrder.sheetOrder(menuOrder),
         selectedOption = selectedType,
@@ -2115,9 +2117,9 @@ private fun JournalTypeSelector(
         iconOnly = true,
         modifier = Modifier.fillMaxWidth(),
         itemHeight = 48.dp,
-        selectedContainerColorFor = { type -> journalTypeSelectedContainerColor(type, selectedContainerBase) },
+        selectedContainerColorFor = { type -> journalTypeSelectedContainerColor(type, selectedContainerBase, dark) },
         selectedContentColorFor = { selectedContentColor },
-        iconTint = { type, _ -> journalTypeColor(type) },
+        iconTint = { type, _ -> journalTypeColor(type, dark) },
         unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -2169,7 +2171,8 @@ private fun JournalIntensitySelector(
         itemHeight = 44.dp,
         selectedContainerColor = journalTypeSelectedContainerColor(
             JournalEntryType.ACTIVITY,
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            com.zkcarl.zhitang.ui.isAppInDarkTheme(),
         ),
         selectedContentColor = MaterialTheme.colorScheme.onSurface,
         unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
@@ -2635,7 +2638,7 @@ fun JournalInlineChip(
 ) {
     val tint = food?.let { Color(it.accentColor) }
         ?: insulinPreset?.let { Color(it.accentColor) }
-        ?: journalTypeColor(entry.type)
+        ?: journalTypeColorThemed(entry.type)
     val chipContent = journalInlineChipContent(entry, insulinPreset, food, unit, expanded)
     val inheritedMinimumInteractiveSize = LocalMinimumInteractiveComponentSize.current
     CompositionLocalProvider(
@@ -2848,7 +2851,7 @@ private fun JournalEntryChip(
     insulinPreset: JournalInsulinPreset?,
     onClick: () -> Unit
 ) {
-    val tint = insulinPreset?.let { Color(it.accentColor) } ?: journalTypeColor(entry.type)
+    val tint = insulinPreset?.let { Color(it.accentColor) } ?: journalTypeColorThemed(entry.type)
     val shape = RoundedCornerShape(ShapesV3.card)
     // ui-guardrails: allow-begin offgrid_spacing, offscale_radius - journal chip metrics as tuned in #572; the chart's chip layout measures them
     Surface(

@@ -11,8 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.zkcarl.zhitang.ui.isAppInDarkTheme
 
 /**
  * The leading icon of a settings row or card: a 40dp tile with 12dp corners, washed with 12%
@@ -29,13 +31,18 @@ fun IconTile(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    containerColor: Color = tint.copy(alpha = IconTileDefaults.ContainerAlpha),
+    containerColor: Color = Color.Unspecified,
     contentDescription: String? = null,
 ) {
+    val fill = if (containerColor.isSpecified) {
+        containerColor
+    } else {
+        IconTileDefaults.washColor(tint)
+    }
     Surface(
         modifier = modifier.size(IconTileDefaults.Size),
         shape = IconTileDefaults.Shape,
-        color = containerColor,
+        color = fill,
         contentColor = tint,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -60,11 +67,15 @@ object IconTileDefaults {
     /** Where a row's text starts, measured from the card edge: 16 + [Size] + [Gap]. */
     val TextInset = 68.dp
 
+    @Composable
+    fun washColor(tint: Color): Color =
+        tint.copy(alpha = if (isAppInDarkTheme()) 0.18f else ContainerAlpha)
+
     /**
      * Tile wash for a row that can be off: the tint's wash while on, a neutral container while
      * off. Pair it with an `onSurfaceVariant` glyph when off, so the whole tile goes quiet.
      */
     @Composable
     fun toggleContainerColor(tint: Color, active: Boolean): Color =
-        if (active) tint.copy(alpha = ContainerAlpha) else MaterialTheme.colorScheme.surfaceContainerHighest
+        if (active) washColor(tint) else MaterialTheme.colorScheme.surfaceContainerHighest
 }

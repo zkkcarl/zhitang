@@ -23,9 +23,10 @@ iOS 级别的高级质感：真模糊滚动 chrome + 英雄区强对比 + 弹簧
 
 ## 材质
 
-1. **页面底** `#0B0D11`（暗）/ `#F6F7F9`（亮）
+1. **页面底** `#07090D`（暗）/ `#F6F7F9`（亮）。暗色为默认外观；浅色与跟随系统仍可在设置里选。
+   - 暗色层级：表面 `#12161E` / `#1A2030` / 浮层 `#242C3C`；强调色 `#8FBAFF`；正文 `#F3F6FB` / `#B4BCCB`
 2. **滚动 chrome（Tab / TopBar）** — Haze `hazeSource` + `hazeBlur`（半径暗 24 / 亮 28 dp 量级）+ 薄 tint + 顶边高光；内容绘制在栏下方以便糊出滚动内容。首页 Tab 用 `ultraThin`（tint ≈0.35/0.55）；二级 `AppScaffold` 经 `LocalV3GlassElevated` 升到 `regular`（≈0.73/0.80）并加浅衬底 wash
-3. **卡片 / 六格** — 假霜（薄 fill + 高光 + hairline），不占 Haze 层预算；二级页 fill ≈0.84/0.90，首页仍更开（≈0.64/0.70）
+3. **卡片 / 六格** — 假霜（薄 fill + 高光 + hairline），不占 Haze 层预算；二级页 fill ≈0.88/0.90，首页仍更开（≈0.72/0.70）
 4. **Sheet / Dialog** — `Window.setBackgroundBlurRadius`（API 31+）+ 半透明填充
 
 ## 可量化语言
@@ -35,7 +36,7 @@ iOS 级别的高级质感：真模糊滚动 chrome + 英雄区强对比 + 弹簧
 | 圆角 | 控件 12 / 卡片 20 / Sheet 32 / 胶囊 full |
 | 间距 | 基准 4；gutter 20；分组 32；卡内 16 |
 | 字号 | 英雄可至 52；其余 34 / 28 / 22 / 17 / 15 / 13 / 11 |
-| 色 | 1 强调色 + 3 状态色；状态色只上数值与图表 |
+| 色 | 1 强调色 + 3 状态色；状态色只上数值与图表。暗色强调 `#8FBAFF`，状态 `#8AA4F5` / `#FF8588` / `#4AE0B8` |
 | 弹簧 | `dampingRatio 0.78–0.86`，`stiffness 260–420` |
 | 按压 | scale 0.96 + Confirm 触感 |
 | Sheet | 底部 0.94→1.0 + 轻 dim |

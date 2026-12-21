@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zkcarl.zhitang.ui.FontScaleCap
+import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.RemoteIobSnapshot
 import com.zkcarl.zhitang.UiRefreshBus
@@ -599,7 +600,7 @@ private fun JournalHeader(
                     Icon(
                         imageVector = Symbols.RestaurantFilled,
                         contentDescription = stringResource(R.string.journal_food_library),
-                        tint = journalTypeColor(JournalEntryType.CARBS)
+                        tint = journalTypeColorThemed(JournalEntryType.CARBS)
                     )
                 }
             }
@@ -608,7 +609,7 @@ private fun JournalHeader(
                     Icon(
                         imageVector = Symbols.VaccinesFilled,
                         contentDescription = stringResource(R.string.journal_insulin_library),
-                        tint = journalTypeColor(JournalEntryType.INSULIN)
+                        tint = journalTypeColorThemed(JournalEntryType.INSULIN)
                     )
                 }
             }
@@ -1443,7 +1444,7 @@ private fun JournalMetricCard(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null
 ) {
-    val tint = journalTypeColor(type)
+    val tint = journalTypeColorThemed(type)
     val wash = journalTypeWash(type)
     val cardView = LocalView.current
     val reduceMotion = prefersReducedMotion()
@@ -1456,7 +1457,7 @@ private fun JournalMetricCard(
         wash == Color.Transparent -> MaterialTheme.colorScheme.surfaceContainerLowest
         else -> wash
     }
-    val selectedContainer = journalTypeSelectedContainerColor(type, container)
+    val selectedContainer = journalTypeSelectedContainerColor(type, container, isAppInDarkTheme())
     val containerColor by animateColorAsState(
         targetValue = if (expanded) selectedContainer else container,
         animationSpec = if (reduceMotion) snap() else ExpressiveMotion.defaultEffects(),
@@ -1533,7 +1534,9 @@ private fun JournalMetricCard(
                 horizontalArrangement = Arrangement.spacedBy(if (compact || quiet) AppSpace.tile else 10.dp)
             ) {
                 val dualCompact = compact && secondaryValue.isNotBlank()
+                val emptyValue = value == "—" || value == "-"
                 val valueColor = when {
+                    emptyValue -> MaterialTheme.colorScheme.onSurfaceVariant
                     quiet -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
                     chartVisible -> MaterialTheme.colorScheme.onSurface
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -1624,7 +1627,7 @@ private fun JournalMetricCard(
                         Text(
                             text = trailingMeta,
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum, lnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
                     }
@@ -1675,6 +1678,7 @@ private fun JournalTypeFilter(
     val selectedContentColor = MaterialTheme.colorScheme.onSurface
     val unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
     val unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val dark = isAppInDarkTheme()
     ConnectedButtonGroup(
         options = JournalEntryType.journalRowTypes,
         selectedOptions = selectedTypes,
@@ -1690,10 +1694,10 @@ private fun JournalTypeFilter(
         itemHeight = 44.dp,
         spacing = 3.dp,
         selectedContainerColorFor = { type ->
-            journalTypeSelectedContainerColor(type, selectedContainerBase)
+            journalTypeSelectedContainerColor(type, selectedContainerBase, dark)
         },
         selectedContentColorFor = { selectedContentColor },
-        iconTint = { type, _ -> journalTypeColor(type) },
+        iconTint = { type, _ -> journalTypeColor(type, dark) },
         unselectedContainerColor = unselectedContainerColor,
         unselectedContentColor = unselectedContentColor
     )

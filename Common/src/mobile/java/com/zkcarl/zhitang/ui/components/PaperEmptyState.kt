@@ -65,7 +65,7 @@ fun PaperEmptyState(
                     modifier = Modifier
                         .size(72.dp)
                         .background(
-                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                             CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
@@ -73,14 +73,14 @@ fun PaperEmptyState(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(32.dp),
                     )
                 }
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )

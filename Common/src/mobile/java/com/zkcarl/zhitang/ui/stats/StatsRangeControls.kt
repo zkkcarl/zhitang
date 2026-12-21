@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -286,31 +285,17 @@ fun StatsRangeSelectorControl(
                         labelText = { option -> context.getString(option.labelResId) },
                         label = { option ->
                             val selected = option == selectedRange
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = stringResource(option.labelResId),
-                                    style = if (selected) {
-                                        MaterialTheme.typography.labelLargeEmphasized
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    },
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .width(18.dp)
-                                        .height(2.dp)
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primary
-                                            else Color.Transparent,
-                                            RoundedCornerShape(1.dp),
-                                        ),
-                                )
-                            }
+                            Text(
+                                text = stringResource(option.labelResId),
+                                style = if (selected) {
+                                    MaterialTheme.typography.labelLargeEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelLarge
+                                },
+                            )
                         },
-                        itemHeight = 40.dp,
-                        // Underline selection — no filled white/primary chip wash.
-                        selectedContainerColor = Color.Transparent,
+                        itemHeight = 36.dp,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                         selectedContentColor = MaterialTheme.colorScheme.primary,
                         unselectedContainerColor = Color.Transparent,
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,

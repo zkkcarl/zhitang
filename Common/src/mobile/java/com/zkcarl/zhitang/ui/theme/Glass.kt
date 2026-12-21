@@ -25,7 +25,7 @@ import com.zkcarl.zhitang.ui.isAppInDarkTheme
 
 /**
  * Atelier glass — floating overlays only (sheets, 落版, FAB menus).
- * Tuned to [AppTokensV2] ink / stone so glass matches the rewritten Design V2.
+ * Dark fill tracks V3 night surfaces so dialogs match the remade palette.
  */
 object GlassTokens {
     data class Recipe(
@@ -42,7 +42,7 @@ object GlassTokens {
     fun recipe(dark: Boolean = isAppInDarkTheme()): Recipe =
         if (dark) {
             Recipe(
-                fill = AppTokensV2.glassDark,
+                fill = AppTokensV3.surface2Dark.copy(alpha = 0.80f),
                 sheenTop = Color(0x66FFFFFF),
                 sheenBottom = Color(0x00FFFFFF),
                 rim = Color(0x73FFFFFF),

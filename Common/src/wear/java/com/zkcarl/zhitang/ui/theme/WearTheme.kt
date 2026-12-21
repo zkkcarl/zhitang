@@ -40,17 +40,17 @@ private val WearUiSans = FontFamily(
  * Watch is always dark; glucose status colors stay data colors, not theme accents.
  */
 private object WearTokensV3 {
-    val bg = Color(0xFF0B0D11)
-    val surface1 = Color(0xFF15181F)
-    val surface2 = Color(0xFF1C212B)
-    val overlay = Color(0xFF262C38)
-    val textPrimary = Color(0xFFF4F6FA)
-    val textSecondary = Color(0xFFA8B0C0)
-    val accent = Color(0xFF7EB0FF)
-    val onAccent = Color(0xFF0B0D11)
-    val accentWash = Color(0xFF152238)
-    val secondary = Color(0xFFA8B0C0)
-    val error = Color(0xFFFF7A7E)
+    val bg = Color(0xFF07090D)
+    val surface1 = Color(0xFF12161E)
+    val surface2 = Color(0xFF1A2030)
+    val overlay = Color(0xFF242C3C)
+    val textPrimary = Color(0xFFF3F6FB)
+    val textSecondary = Color(0xFFB4BCCB)
+    val accent = Color(0xFF8FBAFF)
+    val onAccent = Color(0xFF07090D)
+    val accentWash = Color(0xFF122033)
+    val secondary = Color(0xFFB4BCCB)
+    val error = Color(0xFFFF8588)
     val onError = Color(0xFF690005)
 }
 

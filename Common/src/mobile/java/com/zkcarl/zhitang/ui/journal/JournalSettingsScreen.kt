@@ -525,7 +525,7 @@ internal fun JournalEntryTypesContent(
                     checked = JournalEntryType.TEMP_BASAL !in hiddenTypes,
                     onCheckedChange = { onShownChange(JournalEntryType.TEMP_BASAL, it) },
                     icon = JournalEntryType.TEMP_BASAL.journalActionIcon(),
-                    iconTint = journalTypeColor(JournalEntryType.TEMP_BASAL),
+                    iconTint = journalTypeColorThemed(JournalEntryType.TEMP_BASAL),
                     enabled = journalEnabled,
                     modifier = Modifier.padding(top = 12.dp)
                 )
@@ -576,7 +576,7 @@ private fun JournalEntryTypeOrderRow(
     SettingsItem(
         title = type.journalActionLabel(),
         icon = type.journalActionIcon(),
-        iconTint = journalTypeColor(type),
+        iconTint = journalTypeColorThemed(type),
         onClick = if (enabled) {
             { onShownChange(!shown) }
         } else {

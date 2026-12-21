@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,12 +76,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigation.NavBackStackEntry
 import com.zkcarl.zhitang.ui.theme.AppStyle
 import com.zkcarl.zhitang.ui.theme.LocalV3GlassElevated
@@ -827,25 +825,22 @@ internal fun rememberNavigationLabelSize(labels: List<String>): TextUnit {
 private val NavigationLabelGutter = 6.dp
 
 @Composable
-private fun TabSelectionMark(selected: Boolean) {
-    val width by animateDpAsState(
-        targetValue = if (selected) 14.dp else 0.dp,
-        animationSpec = ExpressiveMotion.fastSpatial(),
-        label = "TabSelectionWidth",
-    )
-    val alpha by animateFloatAsState(
+private fun TabSelectedWash(
+    selected: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val wash by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = ExpressiveMotion.fastEffects(),
-        label = "TabSelectionAlpha",
+        label = "TabSelectedWash",
     )
     Box(
         modifier = Modifier
-            .padding(top = 2.dp)
-            .height(2.dp)
-            .width(width)
-            .graphicsLayer { this.alpha = alpha }
-            .clip(RoundedCornerShape(1.dp))
-            .background(MaterialTheme.colorScheme.primary)
+            .size(width = 48.dp, height = 28.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f * wash)),
+        contentAlignment = Alignment.Center,
+        content = { content() },
     )
 }
 
@@ -1161,7 +1156,7 @@ private fun MainAppContent(
     UndoSnackbarEffect(undoSnackbarHostState)
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val tabBarHeight = 56.dp
+    val tabBarHeight = 64.dp
     // Collapsed M3 wide rail width — keep in sync with the overlay rail below.
     val chromeRailWidth = 80.dp
     // Tab overlays content so Haze can blur scroll-under pixels; lists read this inset.
@@ -1272,24 +1267,23 @@ private fun MainAppContent(
                                 iconPosition = NavigationItemIconPosition.Top,
                                 colors = tabColors,
                                 icon = {
-                                    LockableTabIcon(locked = tabLocked(item.route)) {
-                                        TabIcon(
-                                            isSelected = isSelected,
-                                            selectedIcon = item.selectedIcon,
-                                            unselectedIcon = item.unselectedIcon,
-                                            description = item.label,
-                                            glyph = item.glyph,
-                                            pressed = pressed,
-                                            selectionKnown = selectionKnown,
-                                        )
+                                    TabSelectedWash(selected = isSelected) {
+                                        LockableTabIcon(locked = tabLocked(item.route)) {
+                                            TabIcon(
+                                                isSelected = isSelected,
+                                                selectedIcon = item.selectedIcon,
+                                                unselectedIcon = item.unselectedIcon,
+                                                description = item.label,
+                                                glyph = item.glyph,
+                                                pressed = pressed,
+                                                selectionKnown = selectionKnown,
+                                            )
+                                        }
                                     }
                                 },
                                 label = {
                                     FontScaleCap {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            AdaptiveNavigationLabel(item.label, navLabelSize)
-                                            TabSelectionMark(selected = isSelected)
-                                        }
+                                        AdaptiveNavigationLabel(item.label, navLabelSize)
                                     }
                                 },
                                 selected = isSelected,
@@ -1336,24 +1330,23 @@ private fun MainAppContent(
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
                                 icon = {
-                                    LockableTabIcon(locked = tabLocked(item.route)) {
-                                        TabIcon(
-                                            isSelected = isSelected,
-                                            selectedIcon = item.selectedIcon,
-                                            unselectedIcon = item.unselectedIcon,
-                                            description = item.label,
-                                            glyph = item.glyph,
-                                            pressed = pressed,
-                                            selectionKnown = selectionKnown,
-                                        )
+                                    TabSelectedWash(selected = isSelected) {
+                                        LockableTabIcon(locked = tabLocked(item.route)) {
+                                            TabIcon(
+                                                isSelected = isSelected,
+                                                selectedIcon = item.selectedIcon,
+                                                unselectedIcon = item.unselectedIcon,
+                                                description = item.label,
+                                                glyph = item.glyph,
+                                                pressed = pressed,
+                                                selectionKnown = selectionKnown,
+                                            )
+                                        }
                                     }
                                 },
                                 label = {
                                     FontScaleCap {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(item.label)
-                                            TabSelectionMark(selected = isSelected)
-                                        }
+                                        Text(item.label)
                                     }
                                 },
                                 selected = isSelected,

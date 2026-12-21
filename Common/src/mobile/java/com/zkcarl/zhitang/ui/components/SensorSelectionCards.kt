@@ -2,7 +2,6 @@ package com.zkcarl.zhitang.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,8 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zkcarl.zhitang.R
-import com.zkcarl.zhitang.ui.theme.AppRadii
-import com.zkcarl.zhitang.ui.theme.AppSpace
+import com.zkcarl.zhitang.ui.theme.ShapesV3
+import com.zkcarl.zhitang.ui.theme.v3GlassChrome
 import com.zkcarl.zhitang.ui.util.rememberAdaptiveWindowMetrics
 import com.zkcarl.zhitang.ui.symbols.Symbols
 
@@ -107,17 +106,17 @@ private fun SensorCard(
 ) {
     val tileSize = if (compact) 56.dp else 64.dp
     val rowPadding = if (compact) 8.dp else 12.dp
-    val arrowContainer = if (compact) 32.dp else 36.dp
-    val arrowPadding = if (compact) 8.dp else 9.dp
     val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(ShapesV3.card)
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(AppRadii.card),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier
+            .fillMaxWidth()
+            .v3GlassChrome(shape),
+        shape = shape,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(AppSpace.stroke, MaterialTheme.colorScheme.outlineVariant),
         interactionSource = interactionSource
     ) {
         Row(
@@ -150,23 +149,14 @@ private fun SensorCard(
                 )
             }
             
-            Spacer(modifier = Modifier.width(if (compact) 8.dp else 8.dp))
-            
-            // Filled tonal arrow indicator (M3 Expressive)
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.size(arrowContainer)
-            ) {
-                Icon(
-                    imageVector = Symbols.ArrowForwardFilled,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(arrowPadding)
-                )
-            }
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Icon(
+                imageVector = Symbols.KeyboardArrowRightFilled,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

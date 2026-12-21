@@ -449,7 +449,7 @@ private fun ChartMenuItem(
             Icon(
                 actionType.journalActionIcon(),
                 contentDescription = null,
-                tint = journalTypeColor(actionType),
+                tint = journalTypeColorThemed(actionType),
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(8.dp))
@@ -661,7 +661,7 @@ private fun FloatingActionButtonMenuScope.JournalFabMenuItems(
                 Icon(
                     actionType.journalActionIcon(),
                     contentDescription = null,
-                    tint = journalTypeColor(actionType),
+                    tint = journalTypeColorThemed(actionType),
                     modifier = Modifier
                         .reachIntoPadding(start = FabMenuItemPaddingTrim)
                         .size(20.dp)

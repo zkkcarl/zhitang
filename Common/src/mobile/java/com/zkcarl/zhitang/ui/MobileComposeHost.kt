@@ -27,7 +27,7 @@ object MobileComposeHost : ComposeHost {
         com.zkcarl.zhitang.ui.components.SensorImages.attach(activity.applicationContext)
         activity.setContent {
             val prefs = activity.getSharedPreferences(activity.packageName + "_preferences", Context.MODE_PRIVATE)
-            val savedTheme = prefs.getString("theme_mode", "LIGHT") ?: "LIGHT"
+            val savedTheme = prefs.getString("theme_mode", "DARK") ?: "DARK"
             var themeMode by remember { mutableStateOf(ThemeMode.valueOf(savedTheme)) }
             // V2 Look retired: migrate any stored V1/V2 preference to V3 once.
             val appStyle = AppStyle.V3

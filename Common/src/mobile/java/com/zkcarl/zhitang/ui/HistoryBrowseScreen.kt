@@ -812,6 +812,7 @@ fun HistoryBrowseScreen(
                     val readingsSelectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     val readingsSelectedIconColor = MaterialTheme.colorScheme.onSurface
                     val readingsUnselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val journalDark = com.zkcarl.zhitang.ui.isAppInDarkTheme()
                     ConnectedButtonGroup(
                         options = filterOptions,
                         selectedOptions = selectedFilterOptions,
@@ -839,7 +840,8 @@ fun HistoryBrowseScreen(
                                 HistoryFilterOption.Readings -> readingsSelectedContainerColor
                                 is HistoryFilterOption.Journal -> journalTypeSelectedContainerColor(
                                     filterOption.type,
-                                    selectedFilterContainerBase
+                                    selectedFilterContainerBase,
+                                    journalDark,
                                 )
                             }
                         },
@@ -851,7 +853,7 @@ fun HistoryBrowseScreen(
                                 } else {
                                     readingsUnselectedIconColor
                                 }
-                                is HistoryFilterOption.Journal -> journalTypeColor(filterOption.type)
+                                is HistoryFilterOption.Journal -> journalTypeColor(filterOption.type, journalDark)
                             }
                         },
                         modifier = Modifier

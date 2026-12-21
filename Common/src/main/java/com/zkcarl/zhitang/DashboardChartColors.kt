@@ -9,9 +9,9 @@ package com.zkcarl.zhitang
  * primary/onSurfaceVariant colors as DashboardChart.
  */
 object DashboardChartColors {
-    private const val FALLBACK_PRIMARY_DARK = 0xFF90CAF9.toInt()
+    private const val FALLBACK_PRIMARY_DARK = 0xFF8FBAFF.toInt()
     private const val FALLBACK_PRIMARY_LIGHT = 0xFF1565C0.toInt()
-    private const val FALLBACK_ON_SURFACE_VARIANT_DARK = 0xFFB0B8C0.toInt()
+    private const val FALLBACK_ON_SURFACE_VARIANT_DARK = 0xFFB4BCCB.toInt()
     private const val FALLBACK_ON_SURFACE_VARIANT_LIGHT = 0xFF4E5963.toInt()
 
     @Volatile private var darkPrimary = FALLBACK_PRIMARY_DARK

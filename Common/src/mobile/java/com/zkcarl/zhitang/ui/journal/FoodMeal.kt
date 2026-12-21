@@ -227,7 +227,11 @@ private fun FoodAmountEditor(
             label = { },
             labelText = { labels[it].orEmpty() },
             modifier = Modifier.fillMaxWidth(),
-            selectedContainerColor = journalTypeSelectedContainerColor(JournalEntryType.CARBS, container),
+            selectedContainerColor = journalTypeSelectedContainerColor(
+                JournalEntryType.CARBS,
+                container,
+                com.zkcarl.zhitang.ui.isAppInDarkTheme(),
+            ),
             selectedContentColor = MaterialTheme.colorScheme.onSurface,
             unselectedContainerColor = container,
             unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
