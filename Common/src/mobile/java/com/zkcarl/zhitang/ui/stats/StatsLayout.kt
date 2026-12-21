@@ -22,6 +22,11 @@ enum class StatsCard(@param:StringRes val titleResId: Int) {
     PATTERNS(R.string.stats_patterns),
     DAY_BY_DAY(R.string.stats_day_by_day),
     MEAL_REVIEW(R.string.stats_card_meal_review),
+    WEEK_COMPARE(R.string.stats_week_compare),
+    MEAL_PERIOD(R.string.stats_meal_period),
+    MEAL_SLOTS(R.string.stats_meal_slot_table),
+    OVERLAY_DAYS(R.string.stats_overlay_days),
+    FASTING_INSULIN(R.string.stats_fasting_insulin),
     RISK_INDEX(R.string.gri_title),
     TEMPERATURE(R.string.stats_temperature_title),
     INSIGHTS(R.string.insights);
@@ -37,6 +42,11 @@ enum class StatsCard(@param:StringRes val titleResId: Int) {
             DAY_BY_DAY,
             PATTERNS,
             MEAL_REVIEW,
+            WEEK_COMPARE,
+            MEAL_PERIOD,
+            MEAL_SLOTS,
+            OVERLAY_DAYS,
+            FASTING_INSULIN,
             EPISODES,
             RISK_INDEX,
             TEMPERATURE,
@@ -202,7 +212,7 @@ object StatsLayoutStore {
      * older default is discarded rather than merged: merging left people with the old
      * pairing plus new metrics tacked on the end, which is worse than a clean default.
      */
-    private const val LAYOUT_VERSION = 7
+    private const val LAYOUT_VERSION = 8
     private const val KEY_DASHBOARD = "stats_layout_dashboard_metrics"
 
     /**

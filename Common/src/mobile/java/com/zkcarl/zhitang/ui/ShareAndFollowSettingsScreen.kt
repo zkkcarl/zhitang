@@ -138,7 +138,7 @@ fun ShareAndFollowSettingsScreen(
     val followEntries = remember {
         listOf(
             HubNavEntry(
-                R.string.mirror,
+                R.string.family_follow_title,
                 R.string.settings_mirror_desc,
                 Symbols.Devices,
                 ShareFollowRoutes.MIRROR,

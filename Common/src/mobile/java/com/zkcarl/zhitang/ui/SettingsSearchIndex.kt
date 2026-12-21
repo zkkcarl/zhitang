@@ -285,7 +285,7 @@ internal object SettingsSearchIndex {
     private val PHONE_APPS = SHARE_AND_FOLLOW + R.string.settings_phone_apps_title
     private val NIGHTSCOUT = SHARE_AND_FOLLOW + R.string.nightscout_settings_title
     private val LIBREVIEW = SHARE_AND_FOLLOW + R.string.libreview_config
-    private val MIRROR = SHARE_AND_FOLLOW + R.string.mirror
+    private val MIRROR = SHARE_AND_FOLLOW + R.string.family_follow_title
     private val CLONE_NETWORK = MIRROR + R.string.clone_network_settings
     private val WEB_SERVER = SHARE_AND_FOLLOW + R.string.webserver
     private val DEVICES = listOf(R.string.settings_section_devices)
@@ -662,9 +662,9 @@ internal object SettingsSearchIndex {
             route(ShareFollowRoutes.MQ_FOLLOWER), keywords = listOf(R.string.mq_follower_settings_subtitle), terms = listOf("Glutec", "follower")),
         SettingsSearchEntry(R.string.ottai_setup_title, DEVICES, Symbols.SensorsFilled, P, route(SettingsRoutes.OTTAI),
             keywords = listOf(R.string.settings_ottai_desc), condition = SettingsSearchCondition.OTTAI),
-        SettingsSearchEntry(R.string.mirror, SHARE_AND_FOLLOW, Symbols.Devices, T, route(ShareFollowRoutes.MIRROR),
-            keywords = listOf(R.string.settings_mirror_desc, R.string.mirror_send_data, R.string.mirror_receive_data),
-            terms = listOf("clone", "follower", "QR")),
+        SettingsSearchEntry(R.string.family_follow_title, SHARE_AND_FOLLOW, Symbols.Devices, T, route(ShareFollowRoutes.MIRROR),
+            keywords = listOf(R.string.settings_mirror_desc, R.string.mirror_send_data, R.string.mirror_receive_data, R.string.mirror),
+            terms = listOf("clone", "follower", "QR", "family", "家人", "关注")),
         SettingsSearchEntry(R.string.mirror_background_liveness, MIRROR, Symbols.BatterySaverFilled, T,
             route(ShareFollowRoutes.MIRROR), condition = SettingsSearchCondition.MIRROR_CONNECTIONS,
             anchor = row(R.string.mirror_background_liveness)),

@@ -153,6 +153,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import com.zkcarl.zhitang.ui.theme.AppSpace
 import com.zkcarl.zhitang.ui.theme.AppTokens
@@ -597,6 +599,40 @@ fun StatsScreen(
                         Text(text = stringResource(R.string.export_readable_report))
                     }
 
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            persistReportPrefs()
+                            showShareSheet = false
+                            coroutineScope.launch {
+                                val journal = withContext(Dispatchers.IO) {
+                                    val start = uiState.activeRange?.startMillis ?: 0L
+                                    val end = uiState.activeRange?.endMillis ?: Long.MAX_VALUE
+                                    com.zkcarl.zhitang.data.journal.JournalRepository()
+                                        .getEntriesBetweenSnapshot(start, end)
+                                }
+                                val rangeLabel = uiState.selectedRange?.let { range ->
+                                    context.getString(range.labelResId)
+                                } ?: context.getString(R.string.statistics_title)
+                                runCatching {
+                                    StatsClinicLongImage.share(
+                                        context = context,
+                                        readings = uiState.readings,
+                                        meals = journal,
+                                        targets = uiState.targets,
+                                        unit = uiState.unit,
+                                        rangeLabel = rangeLabel
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = uiState.readings.isNotEmpty(),
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = ButtonDefaults.ContentPadding
+                    ) {
+                        Text(text = stringResource(R.string.stats_share_long_image))
+                    }
+
                     OutlinedTextField(
                         value = workerUrl,
                         onValueChange = { workerUrl = it },
@@ -703,6 +739,7 @@ private fun cardHasContent(card: StatsCard, uiState: StatsUiState): Boolean = wh
     StatsCard.INSIGHTS -> uiState.summary.insights.isNotEmpty()
     StatsCard.METRICS -> true
     StatsCard.MEAL_REVIEW -> true
+    StatsCard.OVERLAY_DAYS -> uiState.calendarDays.size >= 2 || uiState.summary.dailyStats.size >= 2
     else -> true
 }
 
@@ -777,6 +814,37 @@ private fun StatsCardContent(
             readings = uiState.readings,
             unit = uiState.unit,
             activeRange = uiState.activeRange,
+        )
+
+        StatsCard.WEEK_COMPARE -> WeekCompareCard(
+            readings = uiState.calendarReadings.ifEmpty { uiState.readings },
+            targets = uiState.targets,
+            unit = uiState.unit
+        )
+
+        StatsCard.MEAL_PERIOD -> MealPeriodCard(
+            readings = uiState.readings,
+            targets = uiState.targets,
+            unit = uiState.unit
+        )
+
+        StatsCard.MEAL_SLOTS -> MealSlotCard(
+            readings = uiState.readings,
+            unit = uiState.unit,
+            activeRange = uiState.activeRange
+        )
+
+        StatsCard.OVERLAY_DAYS -> OverlayDaysCard(
+            readings = uiState.calendarReadings.ifEmpty { uiState.readings },
+            targets = uiState.targets,
+            unit = uiState.unit
+        )
+
+        StatsCard.FASTING_INSULIN -> FastingInsulinCard(
+            readings = uiState.readings,
+            targets = uiState.targets,
+            unit = uiState.unit,
+            activeRange = uiState.activeRange
         )
     }
 }

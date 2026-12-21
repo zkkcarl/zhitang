@@ -2628,4 +2628,42 @@
 
     <string name="stats_pinned_remove_short">移除</string>
 
+    <string name="stats_week_compare">本周比上周</string>
+    <string name="stats_week_compare_empty">本周和上周都要有读数，才能对比。</string>
+    <string name="stats_week_this">本周</string>
+    <string name="stats_week_last">上周</string>
+    <string name="stats_week_delta">变化</string>
+    <string name="stats_meal_period">进餐时段</string>
+    <string name="stats_meal_period_night">夜间</string>
+    <string name="stats_meal_period_morning">早晨</string>
+    <string name="stats_meal_period_midday">中午</string>
+    <string name="stats_meal_period_evening">晚上</string>
+    <string name="stats_meal_slot_table">餐时对照</string>
+    <string name="stats_meal_slot">时段</string>
+    <string name="stats_meal_pre">餐前</string>
+    <string name="stats_meal_peak">峰值</string>
+    <string name="stats_meal_2h">2 小时</string>
+    <string name="stats_meal_breakfast">早餐</string>
+    <string name="stats_meal_lunch">午餐</string>
+    <string name="stats_meal_dinner">晚餐</string>
+    <string name="stats_meal_snack">加餐</string>
+    <string name="stats_overlay_days">近 3 日叠图</string>
+    <string name="stats_overlay_days_empty">至少要有两天读数，才能叠在一起看。</string>
+    <string name="stats_overlay_days_hint">目标 %1$s–%2$s</string>
+    <string name="stats_fasting_insulin">空腹与已记胰岛素</string>
+    <string name="stats_fasting_insulin_empty">这段时间还没有空腹读数或胰岛素记录。</string>
+    <string name="stats_fasting_average">空腹平均</string>
+    <string name="stats_fasting_in_range">空腹在目标内</string>
+    <string name="stats_insulin_daily_mean">有记录日的日均胰岛素</string>
+    <string name="stats_insulin_units">%1$.1f U</string>
+    <string name="stats_insulin_logged_days">%1$d 天有记录 · 合计 %2$.1f U</string>
+    <string name="stats_fasting_insulin_disclaimer">只汇总已记录的读数和剂量，不作为给药依据。</string>
+    <string name="stats_share_long_image">分享长图</string>
+    <string name="stats_long_image_footer">知糖 仅供参考，不能作为给药依据</string>
+    <string name="stats_day_meals">餐</string>
+    <string name="stats_day_insulin">胰岛素</string>
+    <string name="stats_day_journal_empty">这一天还没有记餐或打针。</string>
+    <string name="stats_day_carbs_amount">%1$.0f 克</string>
+    <string name="stats_day_insulin_amount">%1$.1f U</string>
+
 </resources>

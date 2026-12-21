@@ -107,7 +107,7 @@ internal fun CloneSettingsContent(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             AppTopBar(
-                title = stringResource(R.string.mirror),
+                title = stringResource(R.string.family_follow_title),
                 onNavigateBack = onBack,
                 actions = {
                     IconButtonTooltip(stringResource(R.string.mirror_reconnect_all)) {
@@ -131,8 +131,8 @@ internal fun CloneSettingsContent(
         val currentOnRevealed by rememberUpdatedState(onConnectionRevealed)
         LaunchedEffect(revealConnection) {
             val item = revealConnection ?: return@LaunchedEffect
-            // The master switch is the one item above the connections.
-            listState.animateScrollToItem((if (hasConnections) 1 else 0) + item)
+            // Banner, then the master switch when there are connections, sit above the cards.
+            listState.animateScrollToItem(1 + (if (hasConnections) 1 else 0) + item)
             currentOnRevealed()
         }
         LazyColumn(
@@ -141,6 +141,16 @@ internal fun CloneSettingsContent(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(CloneListGap),
         ) {
+            item(key = "family_follow_banner") {
+                Text(
+                    text = stringResource(R.string.family_follow_banner),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
             // The master switch only means something once there is a connection to turn off.
             if (hasConnections) {
                 item(key = "clone_master") {

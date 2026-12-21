@@ -415,7 +415,9 @@
 
     <string name="settings_app_name_patched_libre">Patched Libre</string>
 
-    <string name="settings_mirror_desc">Send or receive readings between your devices</string>
+    <string name="settings_mirror_desc">Family follow: scan a code and read this phone’s glucose. No account.</string>
+    <string name="family_follow_title">Family follow</string>
+    <string name="family_follow_banner">The other phone opens Zhitang, taps Get readings, and scans the code shown here. They can only watch. There is no account.</string>
 
     <string name="settings_webserver_desc">Local glucose API for Zhitang clients (watch and companion apps). Set an API secret before exposing beyond this device.</string>
 

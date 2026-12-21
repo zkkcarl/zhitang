@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.zkcarl.zhitang.HealthConnection
 import com.zkcarl.zhitang.R
+import com.zkcarl.zhitang.data.journal.JournalEntry
 import com.zkcarl.zhitang.data.journal.JournalEntrySource
 import com.zkcarl.zhitang.data.journal.JournalEntryType
 import com.zkcarl.zhitang.data.journal.JournalRepository
@@ -721,6 +723,13 @@ internal fun DayDetailSheet(
             loadDayStepCount(dayStart, dayEnd)
         }
     }
+    val journalRepository = remember { JournalRepository() }
+    val journalEntries by journalRepository.observeEntries()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val dayJournal = remember(day.date, journalEntries) {
+        StatsClinicReports.dayMealsAndInsulin(journalEntries, day.date, zone)
+    }
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
 
     StableModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -819,6 +828,33 @@ internal fun DayDetailSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+            DayJournalBlock(
+                title = stringResource(R.string.stats_day_meals),
+                entries = dayJournal.first,
+                zone = zone,
+                timeFormatter = timeFormatter,
+                amountText = { amount ->
+                    amount?.let { stringResource(R.string.stats_day_carbs_amount, it) }
+                }
+            )
+            DayJournalBlock(
+                title = stringResource(R.string.stats_day_insulin),
+                entries = dayJournal.second,
+                zone = zone,
+                timeFormatter = timeFormatter,
+                amountText = { amount ->
+                    amount?.let { stringResource(R.string.stats_day_insulin_amount, it) }
+                }
+            )
+            if (dayJournal.first.isEmpty() && dayJournal.second.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.stats_day_journal_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             if (hourly.any { it.sampleCount > 0 }) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpace.tile)) {
@@ -869,6 +905,37 @@ internal fun DayDetailSheet(
                         EpisodeRow(episode = episode, unit = unit)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayJournalBlock(
+    title: String,
+    entries: List<JournalEntry>,
+    zone: ZoneId,
+    timeFormatter: DateTimeFormatter,
+    amountText: @Composable (Float?) -> String?
+) {
+    if (entries.isEmpty()) return
+    Text(text = title, style = MaterialTheme.typography.titleMedium)
+    entries.sortedBy { it.timestamp }.forEach { entry ->
+        val time = timeFormatter.format(Instant.ofEpochMilli(entry.timestamp).atZone(zone))
+        val amount = amountText(entry.amount)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = listOfNotNull(time, entry.title.takeIf { it.isNotBlank() }).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (amount != null) {
+                Text(text = amount, style = MaterialTheme.typography.titleSmall)
             }
         }
     }

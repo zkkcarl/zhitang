@@ -2364,4 +2364,42 @@
 
     <string name="sensor_handover_successor_ready">Successor sensor is ready; automatic handover takes over at expiry</string>
 
+    <string name="stats_week_compare">This week vs last week</string>
+    <string name="stats_week_compare_empty">Need readings from both this week and last week.</string>
+    <string name="stats_week_this">This week</string>
+    <string name="stats_week_last">Last week</string>
+    <string name="stats_week_delta">Change</string>
+    <string name="stats_meal_period">Meal periods</string>
+    <string name="stats_meal_period_night">Night</string>
+    <string name="stats_meal_period_morning">Morning</string>
+    <string name="stats_meal_period_midday">Midday</string>
+    <string name="stats_meal_period_evening">Evening</string>
+    <string name="stats_meal_slot_table">Meal slots</string>
+    <string name="stats_meal_slot">Slot</string>
+    <string name="stats_meal_pre">Before</string>
+    <string name="stats_meal_peak">Peak</string>
+    <string name="stats_meal_2h">2 h</string>
+    <string name="stats_meal_breakfast">Breakfast</string>
+    <string name="stats_meal_lunch">Lunch</string>
+    <string name="stats_meal_dinner">Dinner</string>
+    <string name="stats_meal_snack">Snack</string>
+    <string name="stats_overlay_days">Last 3 days</string>
+    <string name="stats_overlay_days_empty">Need at least two days of readings to overlay.</string>
+    <string name="stats_overlay_days_hint">Target %1$s–%2$s</string>
+    <string name="stats_fasting_insulin">Fasting and logged insulin</string>
+    <string name="stats_fasting_insulin_empty">No fasting readings or logged insulin in this window.</string>
+    <string name="stats_fasting_average">Fasting average</string>
+    <string name="stats_fasting_in_range">Fasting in range</string>
+    <string name="stats_insulin_daily_mean">Mean daily insulin</string>
+    <string name="stats_insulin_units">%1$.1f U</string>
+    <string name="stats_insulin_logged_days">%1$d logged days · %2$.1f U total</string>
+    <string name="stats_fasting_insulin_disclaimer">Summary of logged readings and doses only. Not a dosing instruction.</string>
+    <string name="stats_share_long_image">Share long image</string>
+    <string name="stats_long_image_footer">Zhitang — for reference only, not a dosing instruction</string>
+    <string name="stats_day_meals">Meals</string>
+    <string name="stats_day_insulin">Insulin</string>
+    <string name="stats_day_journal_empty">Nothing logged this day.</string>
+    <string name="stats_day_carbs_amount">%1$.0f g</string>
+    <string name="stats_day_insulin_amount">%1$.1f U</string>
+
 </resources>

@@ -67,7 +67,9 @@
 
     <string name="settings_app_name_patched_libre">修改版 Libre</string>
 
-    <string name="settings_mirror_desc">在你的设备之间发送或接收读数</string>
+    <string name="settings_mirror_desc">家人扫码，只读看这台手机的血糖。不用账号。</string>
+    <string name="family_follow_title">家人关注</string>
+    <string name="family_follow_banner">家人在另一部手机打开知糖，点「接收读数」，再扫这里的码。对方只能看，不能改。不用账号。</string>
 
     <string name="settings_webserver_desc">供知糖客户端（手表、配套应用）使用的本机血糖 API。对局域网或非本机访问请先设置 API 密钥。</string>
 
