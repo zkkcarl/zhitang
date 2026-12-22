@@ -31,7 +31,6 @@ object XiaomiBandHost {
     private const val LOG_ID = "XiaomiBandHost"
     private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     private const val APP_ID = "com.zkcarl.zhitang"
-    private const val LAUNCH_TARGET = "/pages/index"
     private const val STATUS_CONNECTED = 1
     private const val KEEPALIVE_MS = 20_000L
 
@@ -70,8 +69,6 @@ object XiaomiBandHost {
     private var authLatch: CountDownLatch? = null
     private var authOk = false
     private var listLatch: CountDownLatch? = null
-    private var launchLatch: CountDownLatch? = null
-    private var launched = false
     private var appContext: Context? = null
     private var linkReceiver: BroadcastReceiver? = null
     private var bandMac: String = ""
@@ -80,7 +77,6 @@ object XiaomiBandHost {
     private var lastTxElapsed = 0L
     private var rxFrames = 0
     private var txFrames = 0
-    private var quietNotifyReady = false
     private var lastSystemReply = ""
 
     fun start(context: Context) {
@@ -113,15 +109,10 @@ object XiaomiBandHost {
 
     fun isReady(): Boolean = state == LinkState.READY
 
-    fun wearingNow(): Boolean? = wearing
-
-    fun sleepingNow(): Boolean? = sleeping
-
     /**
-     * Deliver one JSON frame to the band app. [launch] opens 知糖 first so the
-     * app can write the watch-face file. Automatic pushes pass false.
+     * Deliver one JSON frame to the band app. Automatic pushes leave 知糖 closed.
      */
-    fun send(context: Context, frame: String, launch: Boolean): Boolean {
+    fun send(context: Context, frame: String): Boolean {
         start(context)
         if (!awaitReady(20_000L)) {
             Log.w(LOG_ID, "send skipped: band link not ready (${linkSummary()})")
@@ -129,30 +120,13 @@ object XiaomiBandHost {
         }
         return synchronized(lock) {
             try {
-                if (launch) {
-                    if (!ensureFingerprint()) return false
-                    launched = false
-                    launchLatch = CountDownLatch(1)
-                    writeCommand(
-                        XiaomiBandWire.launchCommand(APP_ID, fingerprint, LAUNCH_TARGET),
-                        encrypted = true,
-                    )
-                    val opened = launchLatch?.await(4, TimeUnit.SECONDS) == true && launched
-                    if (!opened) Log.w(LOG_ID, "band did not confirm 知糖 launch; sending anyway")
-                    Thread.sleep(1_000L)
-                } else if (fingerprint.isEmpty()) {
+                if (fingerprint.isEmpty()) {
                     ensureFingerprint()
                 }
                 writeCommand(
                     XiaomiBandWire.appMessageCommand(APP_ID, fingerprint, frame),
                     encrypted = true,
                 )
-                if (launch) {
-                    writeCommand(
-                        XiaomiBandWire.phoneStatusCommand(APP_ID, fingerprint, STATUS_CONNECTED),
-                        encrypted = true,
-                    )
-                }
                 true
             } catch (th: Throwable) {
                 if (th is VirtualMachineError) throw th
@@ -162,16 +136,6 @@ object XiaomiBandHost {
                 false
             }
         }
-    }
-
-    /** Band notifications are not used to carry the glucose reading. */
-    fun notifyReading(context: Context, title: String, body: String): Boolean {
-        Log.i(LOG_ID, "band notification skipped")
-        return false
-    }
-
-    fun refreshState(context: Context) {
-        refreshInfo(context)
     }
 
     fun refreshInfo(context: Context) {
@@ -247,7 +211,6 @@ object XiaomiBandHost {
         wearing = null
         sleeping = null
         snapshot = BandSnapshot()
-        quietNotifyReady = false
         authOk = false
         authLatch = CountDownLatch(1)
         connectedAtElapsed = SystemClock.elapsedRealtime()
@@ -381,12 +344,6 @@ object XiaomiBandHost {
             }
             listLatch?.countDown()
         }
-        if (command.subtype == XiaomiBandWire.RPK_LAUNCHED &&
-            (command.launchedPackage.isEmpty() || command.launchedPackage == APP_ID)
-        ) {
-            launched = true
-            launchLatch?.countDown()
-        }
         if (command.subtype == XiaomiBandWire.RPK_LAUNCHED && command.statusPackage == APP_ID) {
             replyStatus(command.statusPackage)
         }
@@ -451,15 +408,6 @@ object XiaomiBandHost {
         writeCommand(XiaomiBandWire.deviceStateCommand(), encrypted = true)
         writeCommand(XiaomiBandWire.batteryCommand(), encrypted = true)
         writeCommand(XiaomiBandWire.deviceInfoCommand(), encrypted = true)
-    }
-
-    private fun askQuietScreen() {
-        writeCommand(XiaomiBandWire.notificationScreenCommand(false), encrypted = true)
-        writeCommand(XiaomiBandWire.notificationWakeCommand(false), encrypted = true)
-        if (!quietNotifyReady) {
-            quietNotifyReady = true
-            Log.i(LOG_ID, "asked band to keep the screen off for notifications")
-        }
     }
 
     private fun startKeepalive() {
@@ -598,7 +546,6 @@ object XiaomiBandHost {
         if (current != null) runCatching { current.close() }
         authLatch?.countDown()
         listLatch?.countDown()
-        launchLatch?.countDown()
     }
 
     private fun watchLink(context: Context) {

@@ -43,9 +43,9 @@
  *   - 9 Pro RPK 关闭后收不到 sendMessage；无静默 launch / 直写文件系统 API
  *   - 手机经运动健康不能绕过 RPK 写 cgm.txt；Lua 表盘无 interconnect
  *   - 社区（WatchDrip / band10-cgm / Gadgetbridge #7204）每条读数都要 launch RPK
- *   - 手机默认开「推送时打开手环应用」：仅新读数 launch（心跳静默）；帧带 ephemeral=true
- *     时 RPK 写盘后 terminate；手动打开 sync 无 ephemeral，不杀 UI
- *   - 关掉 launch：打开手环「知糖」发 sync，或 RPK 尚在进程时 sendMessage 可达
+ *   - 知糖自动推送不打开手环上的知糖，也不发手环通知。知糖在运行时写 cgm.txt；
+ *     关掉后表盘停在上一次写好的读数。手动打开知糖会发 sync 补推。
+ *   - 旧包若仍带 ephemeral=true，RPK 写盘后 terminate；手动打开 sync 无 ephemeral，不杀 UI
  *
  * 手环端落盘：
  *   - storage key = "zhitang.glucose.v1"（JSON，快应用 UI）

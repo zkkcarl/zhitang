@@ -196,15 +196,10 @@
     <string name="xiaomi_band_page_mifitness">Pushing through Mi Fitness</string>
     <string name="xiaomi_band_section_link">Connection</string>
     <string name="xiaomi_band_section_info">Band info</string>
-    <string name="xiaomi_band_section_quiet">Reading display</string>
     <string name="xiaomi_band_section_face">Watch face</string>
     <string name="xiaomi_band_section_log">Connection log</string>
     <string name="xiaomi_band_push_title">Push to Xiaomi Band</string>
     <string name="xiaomi_band_push_desc">Send the latest reading to the band. No band notification, and 知糖 stays closed. A running 知糖 can write the watch-face file. After 知糖 is closed, the face keeps the last written reading.</string>
-    <string name="xiaomi_band_launch_title">Open band app on push</string>
-    <string name="xiaomi_band_launch_desc">Default on. A new reading briefly opens 知糖 to write the watch-face file, then returns to the face. When off, the face keeps the last written reading.</string>
-    <string name="xiaomi_band_gadgetbridge_title">Push through Gadgetbridge</string>
-    <string name="xiaomi_band_gadgetbridge_desc">Gadgetbridge holds the band connection and forwards the reading. Turn off the Mi Fitness band link while this is on. Each forward opens 知糖 on the band.</string>
     <string name="xiaomi_band_app_host_title">知糖 hosts the band</string>
     <string name="xiaomi_band_app_host_desc">知糖 connects to the band with the auth key and sends the reading. Force-stop Mi Fitness while this is on. Only one app can hold the band at a time.</string>
     <string name="xiaomi_band_mac_title">Band Bluetooth address</string>

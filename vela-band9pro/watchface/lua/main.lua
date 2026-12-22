@@ -1,5 +1,5 @@
 -- 知糖 CGM Lua 表盘 · 小米手环 9 Pro（336×480）
--- 血糖来自 RPK 写入的 cgm.txt（WatchDrip：先打开手环应用写文件，表盘再读）。
+-- 血糖来自 RPK 写入的 cgm.txt。知糖在手环上运行时写文件，表盘再读。
 -- 布局用 LVGL Label，不依赖 imgtext 字形包，便于 EasyFace / 独立 packer 安装。
 local lvgl = require("lvgl")
 local dataman = require("dataman")

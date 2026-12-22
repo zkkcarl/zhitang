@@ -3,7 +3,6 @@
  * 知糖手环端入口。
  * interconnect 在 app 级绑定 onmessage → 写 cgm.txt（不必等 pages/index）。
  * 冷启动时 requestSync() 向手机拉最新读数。
- * 试验：静音播放成功后申请音频后台，退到后台继续收消息。
  */
 import { start, stop } from './common/facewriter'
 

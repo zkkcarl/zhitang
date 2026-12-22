@@ -125,28 +125,6 @@ class XiaomiBandProtocolTests {
     }
 
     @Test
-    fun readingNotify_usesDisplayValueAndSkipsBlank() {
-        val snap = GlucoseUiSnapshot(
-            current = sampleCurrent(mgdl = 108, rate = 0f, time = 1_700_000_000_000L),
-            isMmol = true,
-            unitLabel = "mmol/L",
-        )
-        val note = XiaomiBandProtocol.readingNotify(snap)!!
-        val current = snap.current!!
-        val arrow = com.zkcarl.zhitang.ExchangeTrend
-            .resolve(current.sensorId, current.timeMillis, current.rate)
-            .arrow
-            .trim()
-            .takeUnless { it.isEmpty() || it == "·" }
-            .orEmpty()
-        assertEquals("6.0 mmol/L", note.title)
-        assertTrue(note.message.isNotBlank())
-        if (arrow.isNotEmpty()) assertTrue(note.message.startsWith(arrow))
-        assertEquals("${note.title}|$arrow", note.key)
-        assertNull(XiaomiBandProtocol.readingNotify(GlucoseUiSnapshot.EMPTY))
-    }
-
-    @Test
     fun shortSensorLabel_trims() {
         assertEquals("Ottai", XiaomiBandProtocol.shortSensorLabel("Ottai X1 ABC"))
         assertEquals("", XiaomiBandProtocol.shortSensorLabel("  "))

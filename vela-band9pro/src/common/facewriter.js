@@ -4,8 +4,8 @@
  * 即使用户手动打开也能拉到最新读数。
  *
  * 官方 background 白名单不含 system.interconnect：RPK 被杀后收不到消息，
- * 无静默启动 / 静默写盘 API。手机默认在新读数时 launchWearApp；本文件写盘后
- * 短暂 delay 再 app.terminate()，尽快回到表盘（对齐 band10-cgm）。
+ * 无静默启动 / 静默写盘 API。手机自动推送不打开手环上的知糖。若旧包仍带
+ * ephemeral，本文件写盘后短暂 delay 再 app.terminate()。
  *
  * 参考：ChrisB85/band10-cgm band-app/src/common/receiver.js；CGMBand sync 模式
  *
@@ -17,11 +17,6 @@ import storage from '@system.storage'
 
 import { STORAGE_KEY, isCompleteGlucoseMessage, mergeIncoming } from './protocol'
 import { FACE_DATA_URI, toFaceData } from './facedata'
-import {
-  isHolding,
-  start as startKeepalive,
-  stop as stopKeepalive
-} from './keepalive'
 
 var conn = null
 var listeners = []
@@ -256,7 +251,6 @@ function commitRaw(raw) {
     console.warn('zhitang-band: face data reject, keep last')
     return
   }
-  if (isHolding()) reportKeepalive('play', 'recv')
   lastFrameAt = Date.now()
   if (raw && raw.ephemeral) pendingEphemeralExit = true
   lastGlucose = merged
@@ -344,10 +338,6 @@ export function requestSync() {
   sendUplink({ type: 'sync', v: 1 }, 'sync requested')
 }
 
-function reportKeepalive(state, detail) {
-  sendUplink({ type: 'keepalive', v: 1, state: state, detail: detail || '' })
-}
-
 export function start() {
   if (conn) return
   msgBuf = ''
@@ -365,11 +355,9 @@ export function start() {
     console.warn('zhitang-band: interconnect unavailable', e)
     conn = null
   }
-  startKeepalive(reportKeepalive)
 }
 
 export function stop() {
-  stopKeepalive()
   if (exitTimer) {
     try {
       clearTimeout(exitTimer)

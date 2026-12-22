@@ -197,15 +197,10 @@
     <string name="xiaomi_band_page_mifitness">经小米运动健康推送</string>
     <string name="xiaomi_band_section_link">连接</string>
     <string name="xiaomi_band_section_info">手环信息</string>
-    <string name="xiaomi_band_section_quiet">读数显示</string>
     <string name="xiaomi_band_section_face">表盘</string>
     <string name="xiaomi_band_section_log">连接记录</string>
     <string name="xiaomi_band_push_title">推送到小米手环</string>
     <string name="xiaomi_band_push_desc">把最新血糖发到手环。不发手环通知，也不打开手环上的知糖。知糖正在运行时可以写表盘文件；知糖关掉后，表盘停在上一次写好的读数。</string>
-    <string name="xiaomi_band_launch_title">推送时打开手环应用</string>
-    <string name="xiaomi_band_launch_desc">默认打开。新读数会短暂打开「知糖」写表盘文件，写完后回到表盘。关闭后只发消息，表盘停在上一次写好的读数。</string>
-    <string name="xiaomi_band_gadgetbridge_title">经 Gadgetbridge 推送</string>
-    <string name="xiaomi_band_gadgetbridge_desc">由 Gadgetbridge 连接手环，知糖把读数交给它转发。打开后请停用小米运动健康的手环连接。每次转发都会打开手环上的知糖。</string>
     <string name="xiaomi_band_app_host_title">知糖当手环主机</string>
     <string name="xiaomi_band_app_host_desc">知糖用认证密钥直接连接手环并发送读数。打开后请强停小米运动健康。手环同一时间只能被一个应用连接。</string>
     <string name="xiaomi_band_mac_title">手环蓝牙地址</string>

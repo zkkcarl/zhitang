@@ -39,7 +39,6 @@
         <package android:name="com.xiaomi.wearable" />
         <package android:name="com.xiaomi.hm.health" />
     </queries>
-    <!-- Gadgetbridge host path: public watch-app message intents. -->
     <queries>
         <package android:name="nodomain.freeyourgadget.gadgetbridge" />
         <package android:name="nodomain.freeyourgadget.gadgetbridge.nightly" />
@@ -117,15 +116,6 @@
             android:name=".MeterRecheckAlarm"
             android:enabled="true"
             android:exported="false" />
-
-        <receiver
-            android:name=".xiaomi.XiaomiBandGadgetbridgeReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="nodomain.freeyourgadget.gadgetbridge.action.WATCH_APP_MESSAGE" />
-            </intent-filter>
-        </receiver>
 
         <!-- Exported so AAPS can deliver treatments; sender package is allowlisted in code. -->
         <receiver

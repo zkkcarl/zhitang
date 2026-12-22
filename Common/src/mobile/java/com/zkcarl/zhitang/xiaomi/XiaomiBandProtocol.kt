@@ -25,14 +25,6 @@ object XiaomiBandProtocol {
 
     data class TimedMgdl(val mgdl: Int, val timeSec: Long)
 
-    /** Band notification text for a reading that must arrive without opening 知糖. */
-    data class BandReadingNotify(
-        val title: String,
-        val message: String,
-        /** Value and trend only. A newer timestamp of the same display does not re-alert. */
-        val key: String,
-    )
-
     fun clearJson(): String =
         JSONObject()
             .put("type", "clear")
@@ -137,34 +129,6 @@ object XiaomiBandProtocol {
             .put("pts", JSONArray(points.map { it.mgdl }))
             .put("ptimes", JSONArray(points.map { it.timeSec }))
         return o.toString()
-    }
-
-    /**
-     * Notification shown on the band when 知糖 is not launched.
-     * Title carries the reading; message carries the arrow and reading time.
-     */
-    fun readingNotify(snapshot: GlucoseUiSnapshot): BandReadingNotify? {
-        val current = snapshot.current ?: return null
-        if (current.sharedMgdl <= 0) return null
-        val value = snapshot.primaryText.trim()
-        if (value.isEmpty() || value == "---") return null
-        val unit = snapshot.unitLabel.ifBlank { if (snapshot.isMmol) "mmol/L" else "mg/dL" }
-        val trend = ExchangeTrend.resolve(current.sensorId, current.timeMillis, current.rate)
-        val arrow = trend.arrow.trim().takeUnless { it.isEmpty() || it == "·" }.orEmpty()
-        val time = if (current.timeMillis > 0L) {
-            java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                .format(java.util.Date(current.timeMillis))
-        } else {
-            ""
-        }
-        val title = "$value $unit"
-        val message = listOf(arrow, time).filter { it.isNotEmpty() }.joinToString("  ")
-            .ifBlank { "血糖" }
-        return BandReadingNotify(
-            title = title,
-            message = message,
-            key = "$title|$arrow",
-        )
     }
 
     /** Convert display-unit thresholds on the snapshot to integer mg/dL. */

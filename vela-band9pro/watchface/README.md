@@ -15,12 +15,12 @@
 | **Lua 直接收消息** | ❌ | 表盘无 interconnect | — | — |
 
 **结论：没有「只更新表盘数据文件、永不弹快应用」的可靠通道。**  
-自动刷表盘 = 短暂 launch RPK 写文件（本仓库默认；写完约 1.2s 自动退出）。
+知糖自动推送不打开手环上的知糖。知糖在运行时写 `cgm.txt`；关掉后表盘停在上一次写好的读数。
 
 **我们采用：CGMBand/知糖已有 interconnect 推送 + band10-cgm 的「RPK 写文件 / Lua 表盘读文件」。**  
-手机 `launchWearApp`（仅新读数）+ `sendMessage` → RPK 写 `internal://files/cgm.txt` → 主页 Lua 读  
-`/data/quickapp/files/com.zkcarl.zhitang/cgm.txt` → RPK `terminate` 回表盘。  
-详见上级 [README · 有没有静默办法](../README.md)。
+手机 `sendMessage` → 运行中的 RPK 写 `internal://files/cgm.txt` → 主页 Lua 读  
+`/data/quickapp/files/com.zkcarl.zhitang/cgm.txt`。  
+详见上级 [README](../README.md)。
 
 参考源码：
 
@@ -63,8 +63,8 @@ python tools/pack_face.py
 3. **先装快应用**：队列 → 资源类型 **快应用** → `../dist/*.debug.*.rpk`。
 4. **再装表盘**：设备页 → **表盘** → `+` → `watchface/dist/zhitang-cgm.face`（类型选表盘）。
 5. 退出配对，让手环连回小米运动健康；长按表盘选「知糖CGM …」。
-6. 手机知糖：设置 → 手表 → **推送到小米手环**、**推送时打开手环应用**（默认均开）。
-7. 新读数短暂弹「知糖」写盘后回表盘；约 10s 应看到数值 / 曲线。
+6. 手机知糖：设置首页 → **小米手环** → **推送到小米手环**。
+7. 手环上的知糖在运行时，新读数会写盘，表盘随后更新。
 
 ## 能力与限制
 
