@@ -4,6 +4,7 @@
  * 契约对齐 band10-cgm FACE_DATA.md / WatchDrip 快应用写 info.json 的目录习惯：
  *   快应用：internal://files/cgm.txt
  *   表盘：  /data/quickapp/files/<package>/cgm.txt
+ *           读不到时再试 /data/quickapp/file/ 与 /data/files/
  *
  * package = com.zkcarl.zhitang
  */

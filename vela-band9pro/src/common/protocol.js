@@ -130,12 +130,60 @@ export function mgdlToMmol(mgdl) {
   return formatGlucoseValue(mgdl, 'mmol') || '--'
 }
 
+export var STALE_AFTER_MS = 10 * 60 * 1000
+
 export function formatAge(ts, nowMs) {
   if (!ts) return ''
   var ageSec = Math.max(0, Math.floor(((nowMs || Date.now()) - Number(ts)) / 1000))
-  if (ageSec < 60) return ageSec + 's'
-  if (ageSec < 3600) return Math.floor(ageSec / 60) + 'm'
-  return Math.floor(ageSec / 3600) + 'h'
+  if (ageSec < 45) return '刚刚'
+  if (ageSec < 3600) return Math.floor(ageSec / 60) + '分钟前'
+  var hours = Math.floor(ageSec / 3600)
+  if (hours < 24) return hours + '小时前'
+  return Math.floor(hours / 24) + '天前'
+}
+
+export function isStale(ts, nowMs) {
+  if (!ts) return false
+  return (nowMs || Date.now()) - Number(ts) > STALE_AFTER_MS
+}
+
+export function rangeOf(mgdl, loMgdl, hiMgdl) {
+  var v = Number(mgdl)
+  var lo = Number(loMgdl)
+  var hi = Number(hiMgdl)
+  if (!isFinite(v) || v <= 0) return 'inRange'
+  if (isFinite(lo) && lo > 0 && v <= lo) return 'low'
+  if (isFinite(hi) && hi > 0 && v >= hi) return 'high'
+  return 'inRange'
+}
+
+export function colorForRange(range, stale) {
+  if (stale) return '#94a3b8'
+  if (range === 'low') return '#f87171'
+  if (range === 'high') return '#fb923c'
+  return '#5eead4'
+}
+
+export function formatDelta(pts, unit) {
+  if (!pts || pts.length < 2) return ''
+  var a = Number(pts[pts.length - 2])
+  var b = Number(pts[pts.length - 1])
+  if (!isFinite(a) || !isFinite(b)) return ''
+  var d = b - a
+  if (unit === 'mgdl') {
+    var di = Math.round(d)
+    if (di === 0) return '0'
+    return (di > 0 ? '+' : '') + di
+  }
+  var dm = d / 18
+  if (!isFinite(dm)) return ''
+  if (Math.abs(dm) < 0.05) return '0.0'
+  return (dm > 0 ? '+' : '') + dm.toFixed(1)
+}
+
+export function displayArrow(arrow) {
+  if (!arrow || arrow === '·' || arrow === 'None') return ''
+  return String(arrow)
 }
 
 function parsePts(raw) {
@@ -277,7 +325,8 @@ export function buildSparkBars(pts, loMgdl, hiMgdl) {
     var h = Math.round(((list[i] - yMin) / span) * 100)
     if (h < 8) h = 8
     if (h > 100) h = 100
-    bars.push({ i: i, h: h })
+    var range = rangeOf(list[i], lo, hi)
+    bars.push({ i: i, h: h, c: colorForRange(range, false) })
   }
   return { bars: bars, hasSpark: true }
 }
@@ -292,17 +341,23 @@ export function normalizeReading(raw, nowMs) {
   var unit = raw.unit === 'mgdl' ? 'mgdl' : 'mmol'
   var valueText = formatGlucoseValue(raw.mgdl, unit)
   if (!valueText) return null
-  var arrow = raw.arrow || arrowFromTrend(raw.trend)
-  if (!arrow) arrow = '·'
+  var arrow = displayArrow(raw.arrow || arrowFromTrend(raw.trend))
   var mgdl = Number(raw.mgdl)
   var pts = parsePts(raw)
   if (pts.length === 0) pts = [Math.round(mgdl)]
   var spark = buildSparkBars(pts, raw.lo, raw.hi)
+  var now = nowMs || Date.now()
+  var stale = isStale(raw.ts, now)
+  var range = rangeOf(mgdl, raw.lo, raw.hi)
   return {
     valueText: valueText,
     unitLabel: unit === 'mgdl' ? 'mg/dL' : 'mmol/L',
     arrow: arrow,
-    ageText: formatAge(raw.ts, nowMs),
+    deltaText: formatDelta(pts, unit),
+    ageText: formatAge(raw.ts, now),
+    stale: stale,
+    range: range,
+    valueColor: colorForRange(range, stale),
     sensor: raw.sensor ? String(raw.sensor) : '',
     sparkBars: spark.bars,
     hasSpark: spark.hasSpark,

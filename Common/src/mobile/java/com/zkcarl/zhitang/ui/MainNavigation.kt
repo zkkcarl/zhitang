@@ -1492,6 +1492,7 @@ private fun NavGraphBuilder.appDestinations(
     gatedComposable(SettingsRoutes.GLUCOSE_METERS) { GlucoseMeterSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.INSULIN_PENS) { InsulinPenSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.WATCH) { WatchSettingsScreen(navController) }
+    gatedComposable(SettingsRoutes.XIAOMI_BAND) { XiaomiBandSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.PHONE_APPS) { PhoneAppsSettingsScreen(navController, dashboardViewModel) }
     gatedComposable(SettingsRoutes.SENSOR_CONNECTION) { SensorConnectionSettingsScreen(navController) }
     // Keep legacy route for backward compatibility.

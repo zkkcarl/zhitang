@@ -51,23 +51,35 @@ class MeterScanner  {
      }
    DeviceList.DeviceListViewAdapter adapter=null;
    private final ScanCallback mScanCallback = new ScanCallback() {
-       private GlucoseMeterGatt  getCallback(BluetoothDevice device) {
+       @SuppressLint("MissingPermission")
+       private String advertisedName(ScanResult scanResult) {
+            final BluetoothDevice device=scanResult.getDevice();
+            final String deviceName=device!=null ? device.getName() : null;
+            final var record=scanResult.getScanRecord();
+            return com.zkcarl.zhitang.glucosemeter.MeterScanMatch.advertisedName(
+                    deviceName, record!=null ? record.getDeviceName() : null);
+            }
+       private GlucoseMeterGatt  getCallback(ScanResult scanResult) {
             try {
-                @SuppressLint("MissingPermission") String deviceName = device.getName();
-                if(doLog) {Log.i(LOG_ID, "deviceName=" + deviceName);};
-                if(deviceName == null) {
-                    if(doLog) {Log.d(LOG_ID, "Scan returns device without name");};
+                final BluetoothDevice device=scanResult.getDevice();
+                final String deviceName=advertisedName(scanResult);
+                final String address=device!=null ? device.getAddress() : null;
+                if(doLog) {Log.i(LOG_ID, "deviceName=" + deviceName + " address=" + address);};
+                if(deviceName == null && (address==null || address.isEmpty())) {
+                    if(doLog) {Log.d(LOG_ID, "Scan returns device without name or address");};
                     return null;
                     }
+                if(meterGatts!=null) {
                 for (var cb : meterGatts) {
-                    String deviceNameCand=cb.getDeviceName();
-                    if(deviceName.equals(deviceNameCand)) {
+                    if(com.zkcarl.zhitang.glucosemeter.MeterScanMatch.matches(
+                            cb.getDeviceAddress(), cb.getDeviceName(), address, deviceName)) {
                         cb.setDevice(device);
                         if(doLog) {Log.d(LOG_ID, "getCallBack match "+deviceName);};
                         return cb;
                         }
-                    if(doLog) {Log.d(LOG_ID, "not: " + deviceNameCand);};
+                    if(doLog) {Log.d(LOG_ID, "not: " + cb.getDeviceName());};
                     }
+                }
                 return null;
             } catch(Throwable e) {
                 Log.stack(LOG_ID,    "getCallback",e);
@@ -77,9 +89,10 @@ class MeterScanner  {
             }
             }
     @SuppressLint("MissingPermission")
-    private boolean checkdevice(BluetoothDevice device) {
+    private boolean checkdevice(ScanResult scanResult) {
         try {
-            GlucoseMeterGatt cb = getCallback(device);
+            final BluetoothDevice device=scanResult.getDevice();
+            GlucoseMeterGatt cb = getCallback(scanResult);
             if(cb != null) {
                 boolean newdev = true;
                 if(cb.foundtime == 0L) {
@@ -146,7 +159,7 @@ private void addDevice(BluetoothDevice device) {
                 }
             var device=scanResult.getDevice();
             if(knowName)
-                return checkdevice(device);
+                return checkdevice(scanResult);
             else {
                 addDevice(device);
                 return false;

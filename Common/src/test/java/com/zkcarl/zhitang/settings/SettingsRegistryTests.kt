@@ -120,13 +120,9 @@ class SettingsRegistryTests {
     @Test
     fun noDefinitionIsASecretYet() {
         val secrets = SettingsRegistry.definitions.filter { it.backup == SettingBackup.SECRET }
-        assertTrue(
-            "declaring a secret is allowed, but it must be noticed: " +
-                secrets.joinToString { it.key },
-            secrets.isEmpty(),
-        )
+        assertEquals(listOf(KEY_XIAOMI_BAND_AUTH_KEY), secrets.map { it.key })
         assertEquals(
-            "with no secret declared, the filter cannot change what is sent",
+            "a phone-only secret does not change what the watch receives",
             SettingsRegistry.definitions.filter { it.scope == SettingScope.MIRRORED }
                 .map { it.key },
             SettingsRegistry.mirrored.map { it.key },
@@ -153,6 +149,11 @@ class SettingsRegistryTests {
         assertEquals(KEY_HYPEROS_ISLAND_HIDE_SHADE, SettingsRegistry.HYPEROS_ISLAND_HIDE_SHADE.key)
         assertEquals(KEY_XIAOMI_BAND_PUSH_ENABLED, SettingsRegistry.XIAOMI_BAND_PUSH_ENABLED.key)
         assertEquals(KEY_XIAOMI_BAND_LAUNCH_WEAR_APP, SettingsRegistry.XIAOMI_BAND_LAUNCH_WEAR_APP.key)
+        assertEquals(KEY_XIAOMI_BAND_GADGETBRIDGE_HOST, SettingsRegistry.XIAOMI_BAND_GADGETBRIDGE_HOST.key)
+        assertEquals(KEY_XIAOMI_BAND_APP_HOST, SettingsRegistry.XIAOMI_BAND_APP_HOST.key)
+        assertEquals(KEY_XIAOMI_BAND_MAC, SettingsRegistry.XIAOMI_BAND_MAC.key)
+        assertEquals(KEY_XIAOMI_BAND_AUTH_KEY, SettingsRegistry.XIAOMI_BAND_AUTH_KEY.key)
+        assertEquals(SettingBackup.SECRET, SettingsRegistry.XIAOMI_BAND_AUTH_KEY.backup)
         assertEquals(SettingScope.PHONE, SettingsRegistry.HYPEROS_ISLAND_ENABLED.scope)
         assertEquals(SettingScope.PHONE, SettingsRegistry.XIAOMI_BAND_PUSH_ENABLED.scope)
     }

@@ -17,6 +17,11 @@ import storage from '@system.storage'
 
 import { STORAGE_KEY, isCompleteGlucoseMessage, mergeIncoming } from './protocol'
 import { FACE_DATA_URI, toFaceData } from './facedata'
+import {
+  isHolding,
+  start as startKeepalive,
+  stop as stopKeepalive
+} from './keepalive'
 
 var conn = null
 var listeners = []
@@ -28,10 +33,14 @@ var lastGlucose = null
 /** 仅当手机带 ephemeral（launch 刷表盘）时写盘后退出；手动打开不杀 */
 var pendingEphemeralExit = false
 var exitTimer = null
-var EXIT_AFTER_WRITE_MS = 1200
+var writesInFlight = 0
+var lastFrameAt = 0
+/** 等历史分片落盘后再退出，避免曲线只剩最新一截 */
+var EXIT_QUIET_MS = 2200
 
 export function onStored(cb) {
-  if (typeof cb === 'function') listeners.push(cb)
+  if (typeof cb !== 'function') return
+  listeners = [cb]
 }
 
 function notify(raw) {
@@ -45,6 +54,7 @@ function notify(raw) {
 }
 
 function scheduleExitAfterFaceWrite() {
+  if (!pendingEphemeralExit) return
   if (exitTimer) {
     try {
       clearTimeout(exitTimer)
@@ -54,6 +64,11 @@ function scheduleExitAfterFaceWrite() {
   try {
     exitTimer = setTimeout(function () {
       exitTimer = null
+      var quietFor = Date.now() - lastFrameAt
+      if (writesInFlight > 0 || quietFor < EXIT_QUIET_MS) {
+        scheduleExitAfterFaceWrite()
+        return
+      }
       try {
         if (app && typeof app.terminate === 'function') {
           console.info('zhitang-band: terminate after face write')
@@ -62,24 +77,33 @@ function scheduleExitAfterFaceWrite() {
       } catch (e) {
         console.warn('zhitang-band: terminate threw', e)
       }
-    }, EXIT_AFTER_WRITE_MS)
+    }, EXIT_QUIET_MS)
   } catch (e) {
     console.warn('zhitang-band: schedule exit failed', e)
   }
 }
 
 function writeFaceFile(text, done) {
+  writesInFlight++
+  var finished = false
+  function finish() {
+    if (finished) return
+    finished = true
+    writesInFlight = Math.max(0, writesInFlight - 1)
+    if (done) done()
+    if (pendingEphemeralExit) scheduleExitAfterFaceWrite()
+  }
   if (!text) {
     // clear：写空文件，表盘 parse 失败后显示「无数据」
     file.writeText({
       uri: FACE_DATA_URI,
       text: '',
       success: function () {
-        if (done) done()
+        finish()
       },
       fail: function (data, code) {
         console.warn('zhitang-band: face clear fail ' + code)
-        if (done) done()
+        finish()
       }
     })
     return
@@ -89,11 +113,11 @@ function writeFaceFile(text, done) {
     text: text,
     success: function () {
       console.info('zhitang-band: wrote cgm.txt')
-      if (done) done()
+      finish()
     },
     fail: function (data, code) {
       console.warn('zhitang-band: face write fail ' + code)
-      if (done) done()
+      finish()
     }
   })
 }
@@ -202,6 +226,7 @@ function ingestChunks(text) {
 }
 
 function commitRaw(raw) {
+  lastFrameAt = Date.now()
   if (raw.type === 'clear') {
     lastGlucose = null
     persistStorage({ type: 'clear', v: 1 })
@@ -231,6 +256,8 @@ function commitRaw(raw) {
     console.warn('zhitang-band: face data reject, keep last')
     return
   }
+  if (isHolding()) reportKeepalive('play', 'recv')
+  lastFrameAt = Date.now()
   if (raw && raw.ephemeral) pendingEphemeralExit = true
   lastGlucose = merged
   persistStorage(merged)
@@ -238,7 +265,6 @@ function commitRaw(raw) {
   console.info('zhitang-band: commit type=' + raw.type + ' pts=' + ptsN)
   writeFaceFile(faceText, function () {
     notify(merged)
-    if (pendingEphemeralExit) scheduleExitAfterFaceWrite()
   })
 }
 
@@ -296,22 +322,30 @@ function hydrateLastFromStorage() {
   } catch (e) {}
 }
 
-/** 向手机要一次最新读数（手动打开 / 冷启动时用；旧 APK 忽略未知上行）。 */
-export function requestSync() {
+function sendUplink(payload, okText) {
   if (!conn || !conn.send) return
   try {
     conn.send({
-      data: JSON.stringify({ type: 'sync', v: 1 }),
+      data: JSON.stringify(payload),
       success: function () {
-        console.info('zhitang-band: sync requested')
+        if (okText) console.info('zhitang-band: ' + okText)
       },
       fail: function (data, code) {
-        console.warn('zhitang-band: sync fail ' + code)
+        console.warn('zhitang-band: uplink fail ' + code)
       }
     })
   } catch (e) {
-    console.warn('zhitang-band: sync threw', e)
+    console.warn('zhitang-band: uplink threw', e)
   }
+}
+
+/** 向手机要一次最新读数（手动打开 / 冷启动时用；旧 APK 忽略未知上行）。 */
+export function requestSync() {
+  sendUplink({ type: 'sync', v: 1 }, 'sync requested')
+}
+
+function reportKeepalive(state, detail) {
+  sendUplink({ type: 'keepalive', v: 1, state: state, detail: detail || '' })
 }
 
 export function start() {
@@ -331,9 +365,11 @@ export function start() {
     console.warn('zhitang-band: interconnect unavailable', e)
     conn = null
   }
+  startKeepalive(reportKeepalive)
 }
 
 export function stop() {
+  stopKeepalive()
   if (exitTimer) {
     try {
       clearTimeout(exitTimer)
@@ -350,4 +386,6 @@ export function stop() {
   msgBuf = ''
   lastGlucose = null
   pendingEphemeralExit = false
+  writesInFlight = 0
+  lastFrameAt = 0
 }

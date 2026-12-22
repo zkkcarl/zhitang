@@ -160,6 +160,11 @@ class FloatingGlucoseService : Service(), LifecycleOwner, ViewModelStoreOwner, S
             .setContentText("Service is running")
             .setCategory(android.app.Notification.CATEGORY_SERVICE)
             .build()
+        if (!com.zkcarl.zhitang.WatchInterop.isWearOsEnabled()
+            && com.zkcarl.zhitang.xiaomi.XiaomiBandPushSettings.isEnabled(this)
+        ) {
+            notification.flags = notification.flags or android.app.Notification.FLAG_LOCAL_ONLY
+        }
         return com.zkcarl.zhitang.hyperos.HyperOsForegroundHide.decorate(this, notification)
             ?: notification
     }

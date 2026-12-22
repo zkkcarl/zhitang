@@ -115,11 +115,12 @@ object GlucoseMeterManager {
         if (index < 0) return -1
         val address = runCatching { device.address }.getOrNull() ?: return -1
         if (!Natives.GlucoseMeterSetDeviceAddress(index, address)) return -1
+        // A newly created row starts inactive, and the card then sits on
+        // "waiting for connection" while nothing dials it after a restart.
+        Natives.GlucoseMeterSetActive(index, true)
         if (existingIndex < 0) {
             // A new meter may safely offer its stored history. Native timestamp gating prevents replay.
             Natives.GlucoseMeterSetLastTime(index, 0L)
-        } else {
-            Natives.GlucoseMeterSetActive(index, true)
         }
         BluetoothGlucoseMeter.addDevice(index, device)
         return index

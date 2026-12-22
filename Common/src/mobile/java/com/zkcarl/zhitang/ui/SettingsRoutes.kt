@@ -45,6 +45,7 @@ internal object SettingsRoutes {
     const val AOD_DISPLAY = "settings/aod-display"
 
     const val WATCH = "settings/watch"
+    const val XIAOMI_BAND = "settings/watch/band"
     /** Legacy alias of [WATCH]; keep for old deep links. */
     const val WEAR_TRANSPORT = "settings/weartransport"
     const val WEAROS_CONFIG = "settings/watch/wearos-config"

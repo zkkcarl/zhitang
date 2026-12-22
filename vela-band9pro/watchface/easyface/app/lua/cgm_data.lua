@@ -1,8 +1,14 @@
 -- Reads cgm.txt written by the 知糖 Vela RPK (see ../FACE_DATA.md).
--- Path / format aligned with ChrisB85/band10-cgm watchface/lua/cgm_data.lua.
+-- WatchDrip Band 9 reads /data/quickapp/files/<package>/info.json.
+-- Daymatter on Band 9 Pro tries that mapping first, then /data/files/<package>/.
 local M = {}
 
 M.DATA_PATH = "/data/quickapp/files/com.zkcarl.zhitang/cgm.txt"
+M.DATA_PATHS = {
+  "/data/quickapp/files/com.zkcarl.zhitang/cgm.txt",
+  "/data/quickapp/file/com.zkcarl.zhitang/cgm.txt",
+  "/data/files/com.zkcarl.zhitang/cgm.txt",
+}
 M.GRAPH_MARGIN_MGDL = 15
 
 M.TRENDS = {
@@ -34,12 +40,22 @@ function M.parse(text)
   return d
 end
 
-function M.read(path)
-  local file = io.open(path or M.DATA_PATH, "r")
+local function readOne(path)
+  local file = io.open(path, "r")
   if not file then return nil end
   local text = file:read("*a")
   file:close()
+  if not text or text == "" then return nil end
   return text
+end
+
+function M.read(path)
+  if path then return readOne(path) end
+  for i = 1, #M.DATA_PATHS do
+    local text = readOne(M.DATA_PATHS[i])
+    if text then return text end
+  end
+  return nil
 end
 
 function M.range(d, mgdl)

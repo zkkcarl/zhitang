@@ -230,6 +230,10 @@ fun GlucoseMeterSyncHost(
     }
 
     fun addMeter(candidate: NearbyGlucoseMeter) {
+        // A connect started while this search is still running often fails to
+        // land, and the meter then stays on "waiting for connection".
+        scanner.stopScan()
+        scanning = false
         val index = GlucoseMeterManager.add(candidate.device, candidate.name)
         if (index >= 0) {
             meters = GlucoseMeterManager.configuredMeters()
@@ -609,7 +613,7 @@ private fun MeterCard(
         active = meter.active,
         status = when {
             !meter.active -> stringResource(R.string.deactivated)
-            meter.connected && meter.transferNote.isNotBlank() -> meter.transferNote
+            meter.transferNote.isNotBlank() -> meter.transferNote
             meter.connected -> stringResource(R.string.status_connected)
             else -> stringResource(R.string.status_waiting_for_connection)
         },
@@ -779,6 +783,9 @@ private fun cardPositionFor(index: Int, size: Int): CardPosition = when {
 private fun requiredMeterPermissions(): List<String> = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
         listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> listOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+    )
     else -> emptyList()
 }

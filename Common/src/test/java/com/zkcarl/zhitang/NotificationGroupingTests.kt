@@ -88,10 +88,12 @@ class NotificationGroupingTests {
                             Builder setChannelId(String channel) { this.channel = channel; return this; }
                             Builder setContentIntent(PendingIntent intent) { this.intent = intent; return this; }
                             Builder setOnlyAlertOnce(boolean once) { this.once = once; return this; }
-                            Builder setLocalOnly(boolean local) { return this; }
+                            Builder setLocalOnly(boolean local) { this.local = local; return this; }
                             Builder setGroup(String group) { this.group = group; return this; }
+                            public boolean local;
                         }
                     }
+                    boolean phoneNotificationStaysOnPhone() { return false; }
                     public Object create(int sdk, boolean wear, boolean alarm) {
                         Build.VERSION.SDK_INT = sdk;
                         isWearable = wear;

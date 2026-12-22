@@ -1,8 +1,8 @@
 {
   "package": "com.zkcarl.zhitang",
   "name": "知糖",
-  "versionName": "0.1.7",
-  "versionCode": 8,
+  "versionName": "0.1.12",
+  "versionCode": 13,
   "minPlatformVersion": 1200,
   "icon": "/common/logo.png",
   "deviceTypeList": ["watch"],
@@ -11,11 +11,15 @@
     { "name": "system.router" },
     { "name": "system.storage" },
     { "name": "system.file" },
-    { "name": "system.interconnect" }
+    { "name": "system.interconnect" },
+    { "name": "system.audio" }
   ],
   "config": {
     "logLevel": "log",
-    "designWidth": 336
+    "designWidth": 336,
+    "background": {
+      "features": ["system.audio"]
+    }
   },
   "router": {
     "entry": "pages/index",

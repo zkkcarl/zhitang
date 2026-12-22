@@ -357,6 +357,7 @@ fun ExpressiveSettingsScreen(
     )
     val shareHubSubtitle = stringResource(R.string.share_and_follow_desc)
     val watchSubtitle = stringResource(R.string.settings_watch_desc)
+    val xiaomiBandSubtitle = stringResource(R.string.xiaomi_band_page_desc)
     val insulinPensSubtitle = stringResource(R.string.insulin_pens_desc)
     val metersSubtitle = stringResource(R.string.glucose_meters_desc)
     val ottaiSubtitle = stringResource(R.string.settings_ottai_desc)
@@ -452,6 +453,7 @@ fun ExpressiveSettingsScreen(
         ),
         "share_hub" to SettingsHomeBinding.Nav(subtitle = shareHubSubtitle, onClick = { navController.navigate(ShareFollowRoutes.HUB) }),
         "watch" to SettingsHomeBinding.Nav(subtitle = watchSubtitle, onClick = { navController.navigate(SettingsRoutes.WATCH) }),
+        "xiaomi_band" to SettingsHomeBinding.Nav(subtitle = xiaomiBandSubtitle, onClick = { navController.navigate(SettingsRoutes.XIAOMI_BAND) }),
         "insulin_pens" to SettingsHomeBinding.NavSwitch(
             subtitle = insulinPensSubtitle,
             checked = insulinPensEnabled,

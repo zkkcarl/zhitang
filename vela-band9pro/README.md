@@ -26,27 +26,27 @@
 
 | 排序 | 方案 | 体验 | 可靠性 |
 |---|---|---|---|
-| **1（默认）** | 开「推送时打开手环应用」：仅**新读数** launch；心跳不弹；RPK 写完约 1.2s `terminate` 回表盘 | 短暂闪一下「知糖」 | ✅ 自动刷表盘 + 曲线 |
-| 2 | 关 launch；需要刷新时上手环点开「知糖」一次（sync） | 完全不自动弹 | ⚠️ 忘开就不更新 |
-| 3 | 只用快应用、不装表盘；把「知糖」置顶应用列表 | 上滑点开看 | ✅ 打开即 sync |
-| 4 | 换 Gadgetbridge 当主机（私有 protobuf） | 仍会 launch；丢运动健康生态 | ⚠️ 实验性，9 Pro 支持未知 |
-| 5 | 假天气塞数值 | 主页可看数 | ❌ 无曲线、编码脆 |
+| **1（默认）** | 开「推送时打开手环应用」：熄屏时打开「知糖」写 `cgm.txt` 后退出；不发读数通知 | 熄屏时预写表盘；抬腕看表盘应已是新读数 | ✅ 表盘跟新读数；9 Pro 熄屏是否保持不亮需真机确认 |
+| 2 | 只用快应用、不装表盘；把「知糖」置顶应用列表 | 上滑点开看 | ✅ 打开即 sync |
+| 3 | 换 Gadgetbridge 当主机（私有 protobuf） | 仍会 launch；丢运动健康生态 | ⚠️ 实验性，9 Pro 支持未知 |
+| 4 | 假天气塞数值 | 主页可看数 | ❌ 无曲线、编码脆 |
 
-本仓库默认走 **方案 1**。
+本仓库默认走 **方案 1**：熄屏时写好表盘，抬腕即可看到新读数。不为每条读数发通知。
 
 ## 推送策略（当前）
 
 1. **「推送到小米手环」** 默认开
-2. **「推送时打开手环应用」** 默认开：仅 `reading` / `retry` / 开关打开时 `launchWearApp`；`heartbeat` / 重连 / 回前台 **只 sendMessage、不弹窗**
-3. RPK 写完 `cgm.txt` 后约 **1.2s** `app.terminate()`，尽快回到表盘
-4. 关掉 launch 时：手动打开「知糖」→ `{type:"sync"}` → 手机补推 → 写盘
+2. **「推送时打开手环应用」** 默认开：仅 `reading` / `retry` / 开关打开时 `launchWearApp`；睡眠或未佩戴时跳过。`heartbeat` / 重连 / 回前台 **只 sendMessage、不弹窗**
+3. RPK 写完 `cgm.txt` 后退出，回到表盘。表盘在亮屏时立刻重读文件
+4. 关掉 launch 时：不发读数通知，表盘停在上次写盘；手动打开「知糖」仍会 `{type:"sync"}` 补推并写盘
 
 ### 验证（真机）
 
 1. 装本目录 `dist/*.debug.*.rpk` + `watchface/dist/zhitang-cgm.face`，手机开「推送到小米手环」与「推送时打开手环应用」。
 2. 新血糖到达：手环短暂出现「知糖」→ 写盘 → 自动退回表盘；约 10s 内主页数值/曲线更新。
 3. 90s 心跳期间：不应弹「知糖」（仅静默 sendMessage）。
-4. 关掉 launch：新读数不弹窗；上手环打开「知糖」一次应 sync 写盘。
+4. 熄屏时来一条新读数：屏幕应保持不亮。随后抬腕，表盘应显示这条新读数。
+5. 关掉 launch：新读数不写表盘；上手环打开「知糖」一次应 sync 写盘。
 
 ## 显示精度
 
@@ -59,7 +59,7 @@
 |---|---|
 | 快应用 | 血糖 + 趋势 + 近期迷你柱；写盘后自动退出 |
 | 主页表盘 | [`watchface/`](watchface/)：band10-cgm 同款「RPK 写文件 / Lua 读文件」 |
-| 手机推送 | 设置 → 手表 → **推送到小米手环** + **推送时打开手环应用**（默认均开） |
+| 手机推送 | 设置 → 手表 → **推送到小米手环** 与 **推送时打开手环应用**（默认均开）。不为每条读数发通知 |
 | 签名 | **APK 与 RPK 同一套证书**；`scripts/sync-sign-from-keystore.ps1` |
 | 侧载 | **AstroBox**：先装 RPK，再装 `watchface/dist/zhitang-cgm.face` |
 
@@ -74,7 +74,7 @@ npm install
 npm run build
 ```
 
-产物：`vela-band9pro/dist/com.zkcarl.zhitang.debug.0.1.7.rpk`
+产物：`vela-band9pro/dist/com.zkcarl.zhitang.debug.0.1.8.rpk`
 
 ## 构建主页表盘
 
@@ -113,10 +113,11 @@ python tools/pack_face.py
 | 知糖 APK 直连 BLE → RPK | ❌ RPK 侧官方 `system.bluetooth.ble` 在 **手环 9 / 9 Pro 不支持**；也无 `fetch`/`request` |
 | 官方 `xms-wearable` interconnect | ✅ 唯一官方通道；`connectedNodes` / 授权 / `sendMessage` 都走已配对的 **小米运动健康** 进程 |
 | AstroBox | 仅侧载 `.rpk`/`.face`；独占 GATT 时装包用，**不传血糖**，且与运动健康抢连 |
-| Gadgetbridge `SEND_WATCH_APP_MESSAGE` | ⚠️ 社区用私有 protobuf（RPK cmd 20）**替代**运动健康当主机（Band 10 有先例）；仍要 launch；与运动健康互斥 |
+| Gadgetbridge `SEND_WATCH_APP_MESSAGE` | ✅ 可选主机。Gadgetbridge 连接手环，知糖用公开 Intent 把读数交给它。仍要打开手环应用；与运动健康互斥。手环 9 Pro 在 Gadgetbridge 里仍是实验性 |
+| 知糖自己当主机 | ✅ 可选。设置 → 小米手环，打开「知糖当手环主机」，填 MAC 和认证密钥。知糖经经典蓝牙连接手环并读取电量、固件、型号、佩戴和睡眠。自动推送不打开手环上的知糖，并尝试用不亮屏的通知显示读数。与运动健康互斥 |
 | 假天气 / 仅通知 | 降级替代：无完整曲线；本仓库主路径不做假天气 |
 
-因此日常推送必须：**运动健康保持连接 + 知糖 xms-wearable**。侧载时再临时强停运动健康给 AstroBox。
+默认日常推送：**运动健康保持连接 + 知糖 xms-wearable**。若改由知糖当主机，打开「知糖当手环主机」，填写手环 MAC 和认证密钥，并强停小米运动健康。若改由 Gadgetbridge 当主机，打开「经 Gadgetbridge 推送」，并填手环 MAC。侧载时再临时强停运动健康给 AstroBox。
 
 ## 参考
 

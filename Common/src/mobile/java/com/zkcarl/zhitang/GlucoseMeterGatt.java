@@ -361,8 +361,10 @@ private boolean discover(BluetoothGatt bluetoothGatt) {
                 }
             }
         else if(ManufacturerNameChar==null) {
-            Log.e(LOG_ID,"no manufacturer name characteristic");
-            return false;
+            // Some meters expose Glucose Service 1808 without Device Information.
+            // The records are still the public Glucose Measurement packets.
+            Log.i(LOG_ID,"no manufacturer name characteristic, records without manufacturer");
+            handleManufactory(bluetoothGatt,"");
             }
         else {
             tryer( ()->
@@ -376,6 +378,9 @@ private boolean discover(BluetoothGatt bluetoothGatt) {
         if(passkeyMeter) {
             markNoStandardRecords(bluetoothGatt);
             probeVendorMeter(bluetoothGatt);
+            }
+        else {
+            markNoPublicGlucoseService(bluetoothGatt);
             }
         }
     discovered=success;
@@ -1204,6 +1209,13 @@ private void setCareSenseTime(BluetoothGatt bluetoothGatt) {
         gattMap=gattDump(gatt);
         setTransferNote(app.getString(R.string.vgm_meter_no_glucose_service));
         Applic.argToaster(app, R.string.vgm_meter_no_glucose_service, android.widget.Toast.LENGTH_LONG);
+        }
+    /** Public Glucose Service is missing. Dump what the meter actually exposes; do not open a private protocol. */
+    private void markNoPublicGlucoseService(BluetoothGatt gatt) {
+        gattMap=gattDump(gatt);
+        setTransferNote(app.getString(R.string.vgm_meter_no_glucose_service));
+        Applic.argToaster(app, R.string.vgm_meter_no_glucose_service, android.widget.Toast.LENGTH_LONG);
+        markLinkFailed();
         }
     private static String shortUuid(String uuid) {
         if(uuid!=null && uuid.length()>=8 && uuid.startsWith("0000") && uuid.contains("-0000-1000-8000-00805f9b34fb"))

@@ -1,6 +1,8 @@
 package com.zkcarl.zhitang.xiaomi
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.xiaomi.xms.wearable.Wearable
 import com.xiaomi.xms.wearable.auth.AuthApi
 import com.xiaomi.xms.wearable.auth.Permission
@@ -8,6 +10,7 @@ import com.xiaomi.xms.wearable.message.MessageApi
 import com.xiaomi.xms.wearable.message.OnMessageReceivedListener
 import com.xiaomi.xms.wearable.node.Node
 import com.xiaomi.xms.wearable.node.NodeApi
+import com.xiaomi.xms.wearable.notify.NotifyApi
 import com.xiaomi.xms.wearable.service.OnServiceConnectionListener
 import com.xiaomi.xms.wearable.service.ServiceApi
 import com.zkcarl.zhitang.Log
@@ -20,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Flow (same as community Vela companions): connectedNodes → DEVICE_MANAGER auth →
  * optional launchWearApp → sendMessage(UTF-8 JSON bytes).
+ * When the band app must stay closed, sendNotify delivers the reading instead.
  *
  * Package name + signing cert of the phone APK must match the band RPK or the
  * SDK fails with fingerprint / signature verify errors.
@@ -30,11 +34,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 class XiaomiBandInterconnect private constructor() {
     companion object {
     private const val LOG_ID = "XiaomiBandIC"
+    /** WatchDrip waits 1s after launchWearApp before the first glucose message. */
+    private const val LAUNCH_SETTLE_MS = 1_000L
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile private var appContext: Context? = null
     @Volatile private var nodeApi: NodeApi? = null
     @Volatile private var authApi: AuthApi? = null
     @Volatile private var messageApi: MessageApi? = null
+    @Volatile private var notifyApi: NotifyApi? = null
     @Volatile private var serviceApi: ServiceApi? = null
     @Volatile private var currentNode: Node? = null
     @Volatile private var sdkReady: Boolean = false
@@ -42,6 +50,7 @@ class XiaomiBandInterconnect private constructor() {
 
     private val connecting = AtomicBoolean(false)
     private val authRequested = AtomicBoolean(false)
+    private val notifyAuthRequested = AtomicBoolean(false)
     private val serviceListenerRegistered = AtomicBoolean(false)
 
     /** Latest frame to send once discover finishes (discover used to drop frames). */
@@ -52,6 +61,11 @@ class XiaomiBandInterconnect private constructor() {
 
     /** Invoked when the band RPK asks for a catch-up (`type=sync`). */
     @Volatile var onBandSyncRequest: (() -> Unit)? = null
+
+    /** Last time the band reported silent-audio keepalive in the play state. */
+    @Volatile private var keepalivePlayUntil = 0L
+
+    fun isKeepaliveFresh(): Boolean = keepalivePlayUntil > System.currentTimeMillis()
 
     private data class Pending(
         val frame: String,
@@ -67,6 +81,10 @@ class XiaomiBandInterconnect private constructor() {
             if (type == "sync") {
                 Log.i(LOG_ID, "band sync request ${data.size}B")
                 onBandSyncRequest?.invoke()
+            } else if (type == "keepalive") {
+                val play = JSONObject(text).optString("state") == "play"
+                keepalivePlayUntil = if (play) System.currentTimeMillis() + 150_000L else 0L
+                Log.i(LOG_ID, "band keepalive play=$play")
             } else {
                 Log.i(LOG_ID, "band message ignored type=$type")
             }
@@ -100,6 +118,7 @@ class XiaomiBandInterconnect private constructor() {
             nodeApi = Wearable.getNodeApi(app)
             authApi = Wearable.getAuthApi(app)
             messageApi = Wearable.getMessageApi(app)
+            notifyApi = Wearable.getNotifyApi(app)
             serviceApi = Wearable.getServiceApi(app)
             sdkReady = true
             Log.i(LOG_ID, "xms-wearable init ok")
@@ -126,6 +145,41 @@ class XiaomiBandInterconnect private constructor() {
 
     fun isReady(): Boolean = sdkReady && messageApi != null
 
+    /** Wearing / sleep from the official node query. Null means the query did not answer. */
+    data class BandPresence(
+        val wearing: Boolean?,
+        val sleeping: Boolean?,
+    )
+
+    fun queryPresence(onResult: (BandPresence) -> Unit) {
+        val nodeApi = nodeApi
+        val node = currentNode
+        if (nodeApi == null || node == null) {
+            onResult(BandPresence(null, null))
+            return
+        }
+        try {
+            nodeApi.query(node.id, com.xiaomi.xms.wearable.node.DataItem.ITEM_WEARING)
+                .addOnSuccessListener { wear ->
+                    val wearing = wear?.isWearing
+                    nodeApi.query(node.id, com.xiaomi.xms.wearable.node.DataItem.ITEM_SLEEP)
+                        .addOnSuccessListener { sleep ->
+                            onResult(BandPresence(wearing, sleep?.isSleeping))
+                        }
+                        .addOnFailureListener {
+                            onResult(BandPresence(wearing, null))
+                        }
+                }
+                .addOnFailureListener {
+                    onResult(BandPresence(null, null))
+                }
+        } catch (th: Throwable) {
+            if (th is VirtualMachineError) throw th
+            Log.stack(LOG_ID, "queryPresence threw", th)
+            onResult(BandPresence(null, null))
+        }
+    }
+
     /** Drop cached node so the next send re-discovers (e.g. after send failure). */
     fun invalidateNode(reason: String) {
         if (currentNode != null) {
@@ -139,6 +193,7 @@ class XiaomiBandInterconnect private constructor() {
         listenerNodeId = null
         currentNode = null
         authRequested.set(false)
+        notifyAuthRequested.set(false)
         val msgApi = messageApi
         if (listened != null && msgApi != null) {
             try {
@@ -309,8 +364,10 @@ class XiaomiBandInterconnect private constructor() {
             try {
                 nodeApi.launchWearApp(node.id, XiaomiBandProtocol.WEAR_ENTRY_ROUTE)
                     .addOnSuccessListener {
-                        Log.i(LOG_ID, "launchWearApp ok → send")
-                        sendBytes(node, frame, messageApi, onResult)
+                        Log.i(LOG_ID, "launchWearApp ok → send after ${LAUNCH_SETTLE_MS}ms")
+                        mainHandler.postDelayed({
+                            sendBytes(node, frame, messageApi, onResult)
+                        }, LAUNCH_SETTLE_MS)
                     }
                     .addOnFailureListener { e ->
                         // RPK may already be reachable; still attempt send.
@@ -364,11 +421,126 @@ class XiaomiBandInterconnect private constructor() {
         }
     }
 
+    /**
+     * Show [title] / [message] on the band. Does not open the 知糖 RPK.
+     * Official NotifyApi: the band shows the text; the wear app is not notified.
+     */
+    fun sendNotify(
+        title: String,
+        message: String,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        if (!sdkReady) {
+            appContext?.let { init(it) }
+        }
+        val nodeApi = nodeApi
+        val notifyApi = notifyApi
+        if (nodeApi == null || notifyApi == null) {
+            Log.i(LOG_ID, "notify skipped: sdk not ready")
+            onResult?.invoke(false)
+            return
+        }
+        val existing = currentNode
+        if (existing != null) {
+            maybeNotify(existing, title, message, notifyApi, onResult)
+            return
+        }
+        try {
+            nodeApi.connectedNodes
+                .addOnSuccessListener { nodes ->
+                    if (nodes.isNullOrEmpty()) {
+                        Log.i(LOG_ID, "notify skipped: no connected Xiaomi wear node")
+                        onResult?.invoke(false)
+                        return@addOnSuccessListener
+                    }
+                    val node = nodes[0]
+                    currentNode = node
+                    maybeNotify(node, title, message, notifyApi, onResult)
+                }
+                .addOnFailureListener { e ->
+                    Log.stack(LOG_ID, "notify connectedNodes failed", e)
+                    onResult?.invoke(false)
+                }
+        } catch (th: Throwable) {
+            if (th is VirtualMachineError) throw th
+            Log.stack(LOG_ID, "notify connectedNodes threw", th)
+            onResult?.invoke(false)
+        }
+    }
+
+    private fun maybeNotify(
+        node: Node,
+        title: String,
+        message: String,
+        notifyApi: NotifyApi,
+        onResult: ((Boolean) -> Unit)?,
+    ) {
+        val authApi = authApi
+        if (authApi == null) {
+            postNotify(node, title, message, notifyApi, onResult)
+            return
+        }
+        try {
+            authApi.checkPermission(node.id, Permission.NOTIFY)
+                .addOnSuccessListener { granted ->
+                    if (granted == true) {
+                        postNotify(node, title, message, notifyApi, onResult)
+                    } else if (notifyAuthRequested.compareAndSet(false, true)) {
+                        Log.i(LOG_ID, "requesting NOTIFY via Mi Fitness")
+                        authApi.requestPermission(node.id, Permission.DEVICE_MANAGER, Permission.NOTIFY)
+                            .addOnSuccessListener {
+                                postNotify(node, title, message, notifyApi, onResult)
+                            }
+                            .addOnFailureListener { e ->
+                                Log.stack(LOG_ID, "NOTIFY permission failed", e)
+                                postNotify(node, title, message, notifyApi, onResult)
+                            }
+                    } else {
+                        postNotify(node, title, message, notifyApi, onResult)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    Log.stack(LOG_ID, "check NOTIFY failed", e)
+                    postNotify(node, title, message, notifyApi, onResult)
+                }
+        } catch (th: Throwable) {
+            if (th is VirtualMachineError) throw th
+            Log.stack(LOG_ID, "notify auth threw", th)
+            postNotify(node, title, message, notifyApi, onResult)
+        }
+    }
+
+    private fun postNotify(
+        node: Node,
+        title: String,
+        message: String,
+        notifyApi: NotifyApi,
+        onResult: ((Boolean) -> Unit)?,
+    ) {
+        try {
+            notifyApi.sendNotify(node.id, title, message)
+                .addOnSuccessListener { status ->
+                    val ok = status?.isSuccess == true
+                    Log.i(LOG_ID, "notify ${if (ok) "ok" else "rejected"} code=${status?.code}")
+                    onResult?.invoke(ok)
+                }
+                .addOnFailureListener { e ->
+                    Log.stack(LOG_ID, "sendNotify failed", e)
+                    onResult?.invoke(false)
+                }
+        } catch (th: Throwable) {
+            if (th is VirtualMachineError) throw th
+            Log.stack(LOG_ID, "sendNotify threw", th)
+            onResult?.invoke(false)
+        }
+    }
+
     fun release() {
         connecting.set(false)
         pendingDuringDiscover = null
         onBridgeReady = null
         onBandSyncRequest = null
+        keepalivePlayUntil = 0L
         clearNodeState()
         val api = serviceApi
         if (serviceListenerRegistered.compareAndSet(true, false) && api != null) {

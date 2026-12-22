@@ -98,7 +98,7 @@ static final class MeterView extends Layout{
                 if(Natives.GlucoseMeterSetActive(meterIndex,isChecked)) {
                     if(isChecked) {
                            var gatt=BluetoothGlucoseMeter.addDevice(meterIndex,null);
-                           gatt.view=this;
+                           if(gatt!=null) gatt.view=this;
                             }
                      else
                             BluetoothGlucoseMeter.removeDevice(meterIndex);

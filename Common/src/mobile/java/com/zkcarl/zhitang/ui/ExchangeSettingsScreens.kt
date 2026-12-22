@@ -99,7 +99,6 @@ import com.zkcarl.zhitang.SuperGattCallback
 import com.zkcarl.zhitang.WatchInterop
 import com.zkcarl.zhitang.WearSensorClaimState
 import com.zkcarl.zhitang.WearSensorClaimStatus
-import com.zkcarl.zhitang.xiaomi.XiaomiBandPushSettings
 import com.zkcarl.zhitang.ui.components.CardPosition
 import com.zkcarl.zhitang.ui.components.MasterSwitchCard
 import com.zkcarl.zhitang.ui.components.SectionLabel
@@ -117,10 +116,6 @@ fun WatchSettingsScreen(navController: NavController) {
     val context = LocalContext.current
 
     var gadgetBridgeEnabled by rememberSaveable { mutableStateOf(Natives.getgadgetbridge()) }
-    var xiaomiBandPushEnabled by rememberSaveable { mutableStateOf(XiaomiBandPushSettings.isEnabled(context)) }
-    var xiaomiBandLaunchEnabled by rememberSaveable {
-        mutableStateOf(XiaomiBandPushSettings.isLaunchWearAppEnabled(context))
-    }
     var wearOsEnabled by rememberSaveable { mutableStateOf(WatchInterop.isWearOsEnabled()) }
     var kerfstokEnabled by rememberSaveable { mutableStateOf(Natives.getusegarmin()) }
     var forwardingMode by rememberSaveable { mutableIntStateOf(NotificationForwardingSettings.mode(context)) }
@@ -160,8 +155,6 @@ fun WatchSettingsScreen(navController: NavController) {
         RevealSettingsSearchAnchor(
             listState,
             setOf(
-                SettingsSearchAnchors.forRow(R.string.xiaomi_band_push_title),
-                SettingsSearchAnchors.forRow(R.string.xiaomi_band_launch_title),
                 SettingsSearchAnchors.forRow(R.string.watch_forwarding_title),
                 SettingsSearchAnchors.forRow(R.string.watch_forwarding_interval_title),
             )
@@ -182,7 +175,7 @@ fun WatchSettingsScreen(navController: NavController) {
                         checked = gadgetBridgeEnabled,
                         icon = Symbols.HubFilled,
                         iconTint = MaterialTheme.colorScheme.tertiary,
-                        position = CardPosition.TOP,
+                        position = CardPosition.SINGLE,
                         onCheckedChange = {
                             gadgetBridgeEnabled = it
                             Natives.setgadgetbridge(it)
@@ -192,32 +185,6 @@ fun WatchSettingsScreen(navController: NavController) {
                             com.zkcarl.zhitang.WearToggleSync.push()
                         }
                     )
-                    SettingsSwitchItem(
-                        title = stringResource(R.string.xiaomi_band_push_title),
-                        subtitle = stringResource(R.string.xiaomi_band_push_desc),
-                        checked = xiaomiBandPushEnabled,
-                        icon = Symbols.Watch,
-                        iconTint = MaterialTheme.colorScheme.secondary,
-                        position = if (xiaomiBandPushEnabled) CardPosition.MIDDLE else CardPosition.BOTTOM,
-                        onCheckedChange = {
-                            xiaomiBandPushEnabled = it
-                            XiaomiBandPushSettings.setEnabled(context, it)
-                        }
-                    )
-                    if (xiaomiBandPushEnabled) {
-                        SettingsSwitchItem(
-                            title = stringResource(R.string.xiaomi_band_launch_title),
-                            subtitle = stringResource(R.string.xiaomi_band_launch_desc),
-                            checked = xiaomiBandLaunchEnabled,
-                            icon = Symbols.Watch,
-                            iconTint = MaterialTheme.colorScheme.secondary,
-                            position = CardPosition.BOTTOM,
-                            onCheckedChange = {
-                                xiaomiBandLaunchEnabled = it
-                                XiaomiBandPushSettings.setLaunchWearAppEnabled(context, it)
-                            }
-                        )
-                    }
                 }
             }
 

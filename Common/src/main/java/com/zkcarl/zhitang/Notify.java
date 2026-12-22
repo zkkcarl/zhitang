@@ -4380,6 +4380,28 @@ public class Notify {
         return PendingIntent.getActivity(Applic.app, 0, notifyIntent, PendingIntent.FLAG_UPDATE_CURRENT | penmutable);
     }
 
+    /**
+     * Mi Fitness forwards phone notifications to the band, and the band lights
+     * the screen when 通知亮屏 is on. While 推送到小米手环 is on, keep 知糖
+     * notifications on the phone. The band gets the reading from the watch-face
+     * file instead. Wear OS still needs the bridged notification.
+     */
+    boolean phoneNotificationStaysOnPhone() {
+        if (isWearable) return false;
+        try {
+            if (Applic.useWearos()) return false;
+        } catch (Throwable ignored) {
+        }
+        try {
+            Context ctx = Applic.app;
+            if (ctx == null) return false;
+            return ctx.getSharedPreferences("com.zkcarl.zhitang_preferences", Context.MODE_PRIVATE)
+                    .getBoolean("xiaomi_band_push_enabled", true);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private Notification.Builder mkbuilderintent(String type, PendingIntent notifyPendingIntent) {
         // The phone never posts a summary for aa2. Android 16 can regroup this
         // orphan child with an alert, then cancel the foreground notification
@@ -4403,7 +4425,7 @@ public class Notify {
         }
         GluNotBuilder.setContentIntent(notifyPendingIntent).setOnlyAlertOnce(true);
         if (Build.VERSION.SDK_INT >= 20) {
-            GluNotBuilder.setLocalOnly(false);
+            GluNotBuilder.setLocalOnly(phoneNotificationStaysOnPhone());
         }
         if (groupWithService && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             GluNotBuilder.setGroup("aa2");
@@ -4973,12 +4995,16 @@ public class Notify {
         String standardText = null;
         long announcedReadingMillis = 0L;
         if (customPhone) {
-            final boolean always = NotificationForwardingSettings.isStandardTextEnabled(prefs);
+            // Band companions forward a post that carries title/text. The Xiaomi
+            // band path keeps the reading on the watch face, so those posts stay
+            // without text and are not announced.
+            final boolean quietBand = phoneNotificationStaysOnPhone();
+            final boolean always = !quietBand && NotificationForwardingSettings.isStandardTextEnabled(prefs);
             final long readingMillis = fallbackDisplay != null ? fallbackDisplay.getTimeMillis() : 0L;
             // Periodic updates: text on the announcing post only, with the measurement
             // time as its body (some watch apps skip notifications without one). A due
             // reading settles first so its alerts can stand in for the announcement.
-            final int periodic = always || readingMillis <= 0L ? PeriodicGlucoseUpdates.NOT_DUE
+            final int periodic = quietBand || always || readingMillis <= 0L ? PeriodicGlucoseUpdates.NOT_DUE
                     : PeriodicGlucoseUpdates.claim(readingMillis, displayGlucoseValue);
             final boolean announce = periodic == PeriodicGlucoseUpdates.ANNOUNCE;
             if (periodic == PeriodicGlucoseUpdates.LATER) {

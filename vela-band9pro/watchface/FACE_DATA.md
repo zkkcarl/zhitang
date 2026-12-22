@@ -8,7 +8,7 @@ WatchDrip 快应用写 `info.json` 的目录习惯。
 | 侧 | 路径 |
 |---|---|
 | 快应用写入 | `internal://files/cgm.txt`（`@system.file.writeText`） |
-| 表盘读取 | `/data/quickapp/files/com.zkcarl.zhitang/cgm.txt` |
+| 表盘读取 | 依次尝试 `/data/quickapp/files/com.zkcarl.zhitang/cgm.txt`、`/data/quickapp/file/com.zkcarl.zhitang/cgm.txt`、`/data/files/com.zkcarl.zhitang/cgm.txt` |
 
 `com.zkcarl.zhitang` 必须与 RPK `manifest.package`、手机 `applicationId` 一致。
 

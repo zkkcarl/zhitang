@@ -246,6 +246,16 @@ internal object SettingsHomeCatalog {
             searchable = false,
         ),
         SettingsHomeRowSpec(
+            id = "xiaomi_band",
+            section = SettingsHomeSection.DEVICES,
+            title = R.string.xiaomi_band_page_title,
+            staticSubtitle = R.string.xiaomi_band_page_desc,
+            icon = Symbols.Watch,
+            tone = P,
+            route = SettingsRoutes.XIAOMI_BAND,
+            searchable = false,
+        ),
+        SettingsHomeRowSpec(
             id = "insulin_pens",
             section = SettingsHomeSection.DEVICES,
             title = R.string.insulin_pens_title,

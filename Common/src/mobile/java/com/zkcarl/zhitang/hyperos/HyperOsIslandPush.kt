@@ -21,6 +21,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.zkcarl.zhitang.Log
 import com.zkcarl.zhitang.MainActivity
 import com.zkcarl.zhitang.R
+import com.zkcarl.zhitang.WatchInterop
+import com.zkcarl.zhitang.xiaomi.XiaomiBandPushSettings
 import com.zkcarl.zhitang.data.GlucoseUiSnapshot
 import com.zkcarl.zhitang.data.GlucoseUiSnapshotStore
 import kotlinx.coroutines.CoroutineScope
@@ -301,6 +303,7 @@ class HyperOsIslandPush private constructor() {
                 .setShowWhen(false)
                 .addExtras(focusExtras(context, frame))
                 .build()
+                .also { keepIslandOnPhone(it) }
         }
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.novalue)
@@ -315,7 +318,7 @@ class HyperOsIslandPush private constructor() {
             .setShowWhen(false)
         builder.addExtras(focusExtras(context, frame))
         Log.i(LOG_ID, "built FOCUS (no promoted / no shortCriticalText) ${frame.title}")
-        return builder.build()
+        return builder.build().also { keepIslandOnPhone(it) }
     }
 
     /** AOSP Live Update fallback from 1.2.110. Never attach Focus extras. */
@@ -336,6 +339,7 @@ class HyperOsIslandPush private constructor() {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setShowWhen(false)
                 .build()
+                .also { keepIslandOnPhone(it) }
         }
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.novalue)
@@ -371,8 +375,16 @@ class HyperOsIslandPush private constructor() {
             },
         )
         val notification = builder.build()
+        keepIslandOnPhone(notification)
         Log.i(LOG_ID, "built AOSP short=${notification.shortCriticalText}")
         return notification
+    }
+
+    /** Super Island updates carry title/text. Keep them off the band while band push is on. */
+    private fun keepIslandOnPhone(notification: Notification) {
+        if (WatchInterop.isWearOsEnabled()) return
+        if (!XiaomiBandPushSettings.isEnabled()) return
+        notification.flags = notification.flags or Notification.FLAG_LOCAL_ONLY
     }
 
     private fun focusExtras(

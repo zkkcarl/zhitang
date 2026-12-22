@@ -35,6 +35,10 @@ const val KEY_HYPEROS_ISLAND_ENABLED = "hyperos_island_enabled"
 const val KEY_HYPEROS_ISLAND_HIDE_SHADE = "hyperos_island_hide_shade"
 const val KEY_XIAOMI_BAND_PUSH_ENABLED = "xiaomi_band_push_enabled"
 const val KEY_XIAOMI_BAND_LAUNCH_WEAR_APP = "xiaomi_band_launch_wear_app"
+const val KEY_XIAOMI_BAND_GADGETBRIDGE_HOST = "xiaomi_band_gadgetbridge_host"
+const val KEY_XIAOMI_BAND_APP_HOST = "xiaomi_band_app_host"
+const val KEY_XIAOMI_BAND_MAC = "xiaomi_band_mac"
+const val KEY_XIAOMI_BAND_AUTH_KEY = "xiaomi_band_auth_key"
 
 // The defaults, declared once (plan §2.4). Before this, prediction-horizon 120 lived in four files
 // and carb-absorption 35 in five, all agreeing only by hand.
@@ -61,7 +65,12 @@ const val DEFAULT_MMOL_DECIMALS = 1
 const val DEFAULT_HYPEROS_ISLAND_ENABLED = false
 const val DEFAULT_HYPEROS_ISLAND_HIDE_SHADE = false
 const val DEFAULT_XIAOMI_BAND_PUSH_ENABLED = true
-const val DEFAULT_XIAOMI_BAND_LAUNCH_WEAR_APP = true
+/** Automatic pushes leave 知糖 closed on the band. */
+const val DEFAULT_XIAOMI_BAND_LAUNCH_WEAR_APP = false
+const val DEFAULT_XIAOMI_BAND_GADGETBRIDGE_HOST = false
+const val DEFAULT_XIAOMI_BAND_APP_HOST = false
+const val DEFAULT_XIAOMI_BAND_MAC = ""
+const val DEFAULT_XIAOMI_BAND_AUTH_KEY = ""
 
 /** Where a setting belongs and who may write it. */
 enum class SettingScope { PHONE, WATCH, MIRRORED }
@@ -297,6 +306,25 @@ object SettingsRegistry {
         KEY_XIAOMI_BAND_LAUNCH_WEAR_APP, SettingType.BOOL, DEFAULT_XIAOMI_BAND_LAUNCH_WEAR_APP,
         SettingScope.PHONE, SettingBackup.INCLUDED,
     )
+    /** Gadgetbridge holds the band link and forwards watch-app messages. Phone only. */
+    val XIAOMI_BAND_GADGETBRIDGE_HOST = SettingDefinition(
+        KEY_XIAOMI_BAND_GADGETBRIDGE_HOST, SettingType.BOOL, DEFAULT_XIAOMI_BAND_GADGETBRIDGE_HOST,
+        SettingScope.PHONE, SettingBackup.INCLUDED,
+    )
+    /** 知糖 holds the band Bluetooth link with the user's own auth key. Phone only. */
+    val XIAOMI_BAND_APP_HOST = SettingDefinition(
+        KEY_XIAOMI_BAND_APP_HOST, SettingType.BOOL, DEFAULT_XIAOMI_BAND_APP_HOST,
+        SettingScope.PHONE, SettingBackup.INCLUDED,
+    )
+    val XIAOMI_BAND_MAC = SettingDefinition(
+        KEY_XIAOMI_BAND_MAC, SettingType.STRING, DEFAULT_XIAOMI_BAND_MAC,
+        SettingScope.PHONE, SettingBackup.INCLUDED,
+    )
+    /** Band pairing key. Stays on the phone and out of backups. */
+    val XIAOMI_BAND_AUTH_KEY = SettingDefinition(
+        KEY_XIAOMI_BAND_AUTH_KEY, SettingType.STRING, DEFAULT_XIAOMI_BAND_AUTH_KEY,
+        SettingScope.PHONE, SettingBackup.SECRET,
+    )
 
     val definitions: List<SettingDefinition> = listOf(
         DELTA_INTERVAL_MINUTES,
@@ -326,6 +354,10 @@ object SettingsRegistry {
         HYPEROS_ISLAND_HIDE_SHADE,
         XIAOMI_BAND_PUSH_ENABLED,
         XIAOMI_BAND_LAUNCH_WEAR_APP,
+        XIAOMI_BAND_GADGETBRIDGE_HOST,
+        XIAOMI_BAND_APP_HOST,
+        XIAOMI_BAND_MAC,
+        XIAOMI_BAND_AUTH_KEY,
     )
 
     /**
@@ -338,7 +370,7 @@ object SettingsRegistry {
      *
      * Per #498 the watch may hold a credential only for an output the user switched on there,
      * so a secret reaches it through that output's own opt-in path, never through this generic
-     * mirror. Today no definition declares [SettingBackup.SECRET], so this changes nothing yet.
+     * mirror. The band auth key is the declared secret and stays off the watch.
      */
     val mirrored: List<SettingDefinition> = mirroredFrom(definitions)
 
