@@ -253,13 +253,34 @@ object OutboundApi {
             if (!test && !destination.shouldSendForGlucose(primaryMgdl)) {
                 return@forEach
             }
-            if (!test && !OutboundApiSettings.shouldQueue(appContext, destination, eventId, now)) {
-                return@forEach
+            // Network and queue capacity are checked before the rate-limit slot
+            // is claimed. An offline or busy reading must stay eligible for the
+            // next one; claiming first used to burn minInterval and dedup.
+            val reservation = if (test) {
+                null
+            } else {
+                if (!hasUsableNetwork(appContext)) {
+                    recordThrottledAttempt(
+                        context = appContext,
+                        destinationId = destination.id,
+                        lastStatusAtMs = lastNetworkUnavailableStatusAtMs,
+                        error = ERROR_NETWORK_UNAVAILABLE
+                    )
+                    return@forEach
+                }
+                if (pendingSends.get() >= MAX_PENDING_SENDS) {
+                    recordThrottledAttempt(
+                        context = appContext,
+                        destinationId = destination.id,
+                        lastStatusAtMs = lastQueueBusyStatusAtMs,
+                        error = ERROR_QUEUE_BUSY
+                    )
+                    return@forEach
+                }
+                OutboundApiSettings.reserveQueue(appContext, destination.id, eventId, now)
+                    ?: return@forEach
             }
-            if (!test) {
-                OutboundApiSettings.recordQueued(appContext, destination.id, eventId, now)
-            }
-            enqueueForDestination(
+            val accepted = enqueueForDestination(
                 context = appContext,
                 destination = destination,
                 eventId = eventId,
@@ -279,6 +300,9 @@ object OutboundApi {
                 alarm = alarm,
                 test = test
             )
+            if (reservation != null && accepted == 0) {
+                OutboundApiSettings.releaseQueueReservation(appContext, reservation)
+            }
         }
     }
 
@@ -346,13 +370,14 @@ object OutboundApi {
         trendRate: Float,
         alarm: Int,
         test: Boolean
-    ) {
+    ): Int {
         val recipients = when (destination.normalizedPreset()) {
             OutboundApiSettings.PRESET_TELEGRAM_BOT,
             OutboundApiSettings.PRESET_GLUCO_WATCH_VK,
             OutboundApiSettings.PRESET_VK_MESSAGES -> destination.recipients()
             else -> listOf("")
         }
+        var accepted = 0
         recipients.forEach { recipient ->
             val input = Data.Builder()
                 .putString(IN_DESTINATION_ID, destination.id)
@@ -375,11 +400,15 @@ object OutboundApi {
                 .putBoolean(IN_TEST, test)
                 .build()
 
-            sendInProcess(context, destination.id, input, test)
+            if (sendInProcess(context, destination.id, input, test)) {
+                accepted++
+            }
         }
+        return accepted
     }
 
-    private fun sendInProcess(context: Context, destinationId: String, input: Data, test: Boolean) {
+    /** True when this reading was handed to the send executor. */
+    private fun sendInProcess(context: Context, destinationId: String, input: Data, test: Boolean): Boolean {
         if (!test && !hasUsableNetwork(context)) {
             recordThrottledAttempt(
                 context = context,
@@ -387,7 +416,7 @@ object OutboundApi {
                 lastStatusAtMs = lastNetworkUnavailableStatusAtMs,
                 error = ERROR_NETWORK_UNAVAILABLE
             )
-            return
+            return false
         }
 
         val pending = pendingSends.incrementAndGet()
@@ -399,7 +428,7 @@ object OutboundApi {
                 lastStatusAtMs = lastQueueBusyStatusAtMs,
                 error = ERROR_QUEUE_BUSY
             )
-            return
+            return false
         }
         sendExecutor.execute {
             try {
@@ -413,6 +442,7 @@ object OutboundApi {
                 pendingSends.decrementAndGet()
             }
         }
+        return true
     }
 
     private fun hasUsableNetwork(context: Context): Boolean {

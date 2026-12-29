@@ -14,17 +14,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
 
 /**
  * Pushes the latest [GlucoseUiSnapshot] (plus recent history for the band
  * sparkline / Lua face curve) to the Xiaomi Band 9 Pro RPK.
  *
- * Triggers: new reading, settings enable, app foreground, Mi Fitness reconnect,
- * heartbeat, and failed-send retry/backoff.
+ * Triggers: new reading, settings enable, app foreground, band reconnect,
+ * heartbeat, and failed-send retry/backoff. The phone holds the band link.
  */
 class XiaomiBandGlucosePush private constructor() {
     companion object {
@@ -50,9 +48,13 @@ class XiaomiBandGlucosePush private constructor() {
     @JvmStatic
     fun start(context: Context) {
         val app = context.applicationContext
-        XiaomiBandInterconnect.init(app)
-        if (XiaomiBandPushSettings.isAppHost(app)) XiaomiBandHost.start(app)
-        bindInterconnectCallbacks()
+        if (XiaomiBandPushSettings.isEnabled(app)) {
+            if (!XiaomiBandPushSettings.isAppHost(app)) {
+                XiaomiBandPushSettings.setAppHost(app, true)
+            } else {
+                XiaomiBandHost.start(app)
+            }
+        }
         if (!started.compareAndSet(false, true)) return
         collectJob = scope.launch {
             GlucoseUiSnapshotStore.snapshot
@@ -76,22 +78,9 @@ class XiaomiBandGlucosePush private constructor() {
         Log.i(LOG_ID, "started (enabled=${XiaomiBandPushSettings.isEnabled(app)})")
     }
 
-    private fun bindInterconnectCallbacks() {
-        XiaomiBandInterconnect.onBridgeReady = {
-            Log.i(LOG_ID, "bridge ready → flush")
-            flush("reconnect")
-        }
-        // Band RPK opened by hand → sync request → push without needing launchWearApp.
-        XiaomiBandInterconnect.onBandSyncRequest = {
-            Log.i(LOG_ID, "band sync request → flush")
-            flush("band-sync")
-        }
-    }
-
-    /** Settings toggle turned on — rediscover node and push once. */
+    /** Settings toggle turned on — connect the band and push once. */
     fun onEnabled(context: Context) {
-        XiaomiBandInterconnect.init(context.applicationContext)
-        bindInterconnectCallbacks()
+        XiaomiBandHost.start(context.applicationContext)
         lastSentKey = ""
         retryAttempt.set(0)
         scope.launch {
@@ -136,11 +125,7 @@ class XiaomiBandGlucosePush private constructor() {
     ) {
         val ctx = Applic.app ?: return
         if (!XiaomiBandPushSettings.isEnabled(ctx)) return
-        if (XiaomiBandPushSettings.isAppHost(ctx)) {
-            XiaomiBandHost.start(ctx)
-        } else if (!XiaomiBandInterconnect.isReady()) {
-            XiaomiBandInterconnect.init(ctx)
-        }
+        XiaomiBandHost.start(ctx)
         val key = contentKey(snap)
         if (!force && key == lastSentKey) return
 
@@ -163,8 +148,6 @@ class XiaomiBandGlucosePush private constructor() {
     }
 
     private suspend fun doPush(snap: GlucoseUiSnapshot, key: String, reason: String) {
-        val ctx = Applic.app
-        val viaAppHost = ctx != null && XiaomiBandPushSettings.isAppHost(ctx)
         val recent = loadRecentTimed(snap)
         // Leave 知糖 closed and send no band notification. A running band app
         // can still write cgm.txt. A closed band app drops the frame, and the
@@ -181,17 +164,13 @@ class XiaomiBandGlucosePush private constructor() {
         )
         var framesOk = true
         for ((index, frame) in frames.withIndex()) {
-            val ok = if (viaAppHost) {
-                sendViaAppHost(frame)
-            } else {
-                sendOne(frame)
-            }
+            val ok = sendViaAppHost(frame)
             if (!ok) {
                 framesOk = false
                 Log.w(LOG_ID, "frame $index/${frames.size} failed reason=$reason")
                 break
             }
-            if (viaAppHost && index < frames.lastIndex) {
+            if (index < frames.lastIndex) {
                 delay(1_200L)
             }
         }
@@ -204,19 +183,11 @@ class XiaomiBandGlucosePush private constructor() {
             retryJob = null
             Log.i(LOG_ID, "push ok reason=$reason pts=${recent.size}")
         } else {
-            if (!viaAppHost) XiaomiBandInterconnect.invalidateNode("send-failed")
             // Allow the same reading to retry (do not keep lastSentKey).
             if (lastSentKey == key) lastSentKey = ""
             scheduleRetry(reason)
         }
     }
-
-    private suspend fun sendOne(frame: String): Boolean =
-        suspendCancellableCoroutine { cont ->
-            XiaomiBandInterconnect.sendJson(frame) { ok ->
-                if (cont.isActive) cont.resume(ok)
-            }
-        }
 
     private fun sendViaAppHost(frame: String): Boolean {
         val ctx = Applic.app ?: return false

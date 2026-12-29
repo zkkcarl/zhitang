@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.zkcarl.zhitang.MainActivity
+import com.zkcarl.zhitang.PhoneNotificationStay
 import com.zkcarl.zhitang.R
 
 internal object OttaiNfcWakeReminder {
@@ -46,6 +47,7 @@ internal object OttaiNfcWakeReminder {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(notificationId, notification)
     }

@@ -1,5 +1,7 @@
 package com.zkcarl.zhitang.ui.setup
 
+import com.zkcarl.zhitang.ui.theme.textPrimary
+
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.v3GroupedCellColor
@@ -523,7 +525,7 @@ fun InlineQrScannerCard(
                     if (scannerError != null) {
                         Text(
                             text = scannerError ?: "",
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = textPrimary(),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

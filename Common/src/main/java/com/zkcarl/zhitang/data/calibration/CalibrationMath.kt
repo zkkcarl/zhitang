@@ -1,5 +1,6 @@
 package com.zkcarl.zhitang.data.calibration
 
+import com.zkcarl.zhitang.GlucoseValuePlausibility
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
@@ -196,7 +197,12 @@ internal object CalibrationMath {
 
     fun sanitizeCalibratedValue(calibrated: Double, fallback: Float): Float {
         if (!calibrated.isFinite()) return fallback
-        return calibrated.coerceIn(0.0, 1000.0).toFloat()
+        // Use the same plausible range as storage and sync so outliers are not
+        // misread as "no reading" (0) or allowed to spike past the global ceiling.
+        return calibrated.coerceIn(
+            GlucoseValuePlausibility.MIN_GLUCOSE_MGDL.toDouble(),
+            GlucoseValuePlausibility.MAX_GLUCOSE_MGDL.toDouble(),
+        ).toFloat()
     }
 
 

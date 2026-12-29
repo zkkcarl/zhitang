@@ -158,6 +158,19 @@ class CalibrationMathSharedTests {
     }
 
     @Test
+    fun plausibleRangeClampsOutliersToGlobalBounds() {
+        // Below the global plausible floor -> clamped to 20 mg/dL.
+        assertEquals(20f, CalibrationMath.sanitizeCalibratedValue(0.5, 100f), 1e-9f)
+        assertEquals(20f, CalibrationMath.sanitizeCalibratedValue(-10.0, 100f), 1e-9f)
+        // Above the global plausible ceiling -> clamped to 600 mg/dL.
+        assertEquals(600f, CalibrationMath.sanitizeCalibratedValue(1200.0, 100f), 1e-9f)
+        // In-range values pass through.
+        assertEquals(120f, CalibrationMath.sanitizeCalibratedValue(120.0, 100f), 1e-9f)
+        assertEquals(600f, CalibrationMath.sanitizeCalibratedValue(600.0, 100f), 1e-9f)
+        assertEquals(20f, CalibrationMath.sanitizeCalibratedValue(20.0, 100f), 1e-9f)
+    }
+
+    @Test
     fun lockedPastHistoryOnlyUsesAnchorsThatExistedYet() {
         val older = CalPoint(x = 100.0, y = 110.0, timestamp = now - 5 * hour)
         val newer = CalPoint(x = 100.0, y = 130.0, timestamp = now - hour)

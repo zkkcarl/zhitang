@@ -1,15 +1,22 @@
 <script>
 /**
  * 知糖手环端入口。
- * interconnect 在 app 级绑定 onmessage → 写 cgm.txt（不必等 pages/index）。
- * 冷启动时 requestSync() 向手机拉最新读数。
+ * interconnect 在 app 级绑定 onmessage → 写 cgm.txt。
+ * 冷启动和抬腕回到前台都向手机拉最新读数。连接由系统维持，回到前台时不要关闭。
+ * 页面包和 app 包的模块状态不共用，所以把 facewriter 挂到全局给页面用。
  */
-import { start, stop } from './common/facewriter'
+import { start, stop, resume, publishFaceApi } from './common/facewriter'
 
 export default {
   onCreate() {
     console.info('zhitang-band: app create')
+    publishFaceApi()
     start()
+  },
+  onShow() {
+    console.info('zhitang-band: app show')
+    publishFaceApi()
+    resume()
   },
   onDestroy() {
     stop()

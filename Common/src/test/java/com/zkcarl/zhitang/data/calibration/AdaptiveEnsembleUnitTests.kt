@@ -273,15 +273,17 @@ class AdaptiveEnsembleUnitTests {
                         predictionToleranceMgdl,
                     )
 
+                    // sanitizeCalibratedValue clamps to the global plausible mg/dL range,
+                    // so unit-invariance holds only after converting the mmol result to mg/dL.
                     val sanitizedMgdl = CalibrationMath.sanitizeCalibratedValue(mgdl.prediction, 130f)
-                    val sanitizedMmol = CalibrationMath.sanitizeCalibratedValue(
-                        mmol.prediction,
-                        (130.0 / mgdlPerMmol).toFloat(),
+                    val sanitizedMmolInMgdl = CalibrationMath.sanitizeCalibratedValue(
+                        mmol.prediction * mgdlPerMmol,
+                        130f,
                     )
                     assertEquals(
                         "$algorithm/$mode sanitized",
                         sanitizedMgdl.toDouble(),
-                        sanitizedMmol.toDouble() * mgdlPerMmol,
+                        sanitizedMmolInMgdl.toDouble(),
                         predictionToleranceMgdl,
                     )
                 }

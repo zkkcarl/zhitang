@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.zkcarl.zhitang.MainActivity
+import com.zkcarl.zhitang.PhoneNotificationStay
 import com.zkcarl.zhitang.R
 
 internal object ScheduledBackupIntegrityNotifier {
@@ -46,6 +47,7 @@ internal object ScheduledBackupIntegrityNotifier {
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(NOTIFICATION_ID, notification)
     }

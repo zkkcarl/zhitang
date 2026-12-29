@@ -23,6 +23,7 @@ import com.zkcarl.zhitang.AlertDeliveryPolicy
 import com.zkcarl.zhitang.Applic
 import com.zkcarl.zhitang.ExactAlarms
 import com.zkcarl.zhitang.Log
+import com.zkcarl.zhitang.PhoneNotificationStay
 import com.zkcarl.zhitang.MainActivity
 import com.zkcarl.zhitang.Notify
 import com.zkcarl.zhitang.R
@@ -349,20 +350,36 @@ object QuietWindow {
         }
     }
 
+    /**
+     * Seeds a built-in silenced episode from prefs when this process has none.
+     * The breakthrough alarm can be the first thing a new process runs.
+     */
+    private fun restoreSilencedEpisode(kind: Int, nowMs: Long) {
+        if (kind >= CUSTOM_EPISODE_KIND_BASE || silencedEpisodes.has(kind)) return
+        val store = prefsOrNull() ?: return
+        silencedEpisodes.restore(
+            kind,
+            store.getLong(KEY_SILENCED_SINCE_PREFIX + kind, 0L),
+            store.getLong(KEY_SILENCED_LAST_PREFIX + kind, 0L),
+            nowMs,
+        )
+    }
+
     /** The armed check came round: deliver the alarm audibly if it is still active and unanswered. */
     @JvmStatic
     fun breakThroughIfStillActive(kind: Int) {
         val now = System.currentTimeMillis()
         if (untilMs(now) == 0L) return
+        // A process kill empties the in-memory episode maps. The silenced start
+        // is in prefs so this check can still see an unanswered hypo.
+        restoreSilencedEpisode(kind, now)
         if (!silencedEpisodes.has(kind)) return
         // The scope may have been narrowed since the check was armed.
         if (!AlertDeliveryPolicy.quietWindowBreakthroughAppliesTo(kind, breakthroughScope())) return
         val type = AlertType.fromId(kind) ?: return
-        if (!AlertStateTracker.isEpisodeActive(type)) {
-            // Cleared without resetState reaching us: the staleness rule retires the
-            // record on its own.
-            return
-        }
+        // Dismiss and snooze already clear the silenced record. AlertStateTracker
+        // is memory-only, so after a process kill it cannot be the gate: an empty
+        // map would leave a hypo silent until the window ends.
         if (SnoozeManager.isSnoozed(type) || AlertStateTracker.isDismissed(type)) {
             // Acknowledged: without a window this alarm would stay quiet now, and the
             // window must never make anything louder than that.
@@ -470,6 +487,7 @@ object QuietWindow {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(NOTIFICATION_ID_ACTIVE, notification)
     }
@@ -492,6 +510,7 @@ object QuietWindow {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(TimeUnit.MINUTES.toMillis(10))
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(NOTIFICATION_ID_ENDED, notification)
     }

@@ -19,7 +19,9 @@ import com.zkcarl.zhitang.R
 
 val MainFontFile = R.font.inter_var
 private val CjkRegularFile = R.font.noto_sans_sc_regular
-// Single SC weight on disk (~2.5 MB saved). Heavier UI weights synthesize from regular.
+private val CjkMediumFile = R.font.noto_sans_sc_medium
+// Regular for body, real Medium for emphasis. Heavier weights map to Medium to avoid
+// synthetic bold, which looks puffy and grey-edged for CJK glyphs.
 
 // Optical size (opsz): Inter 14–32. Larger for data figures.
 const val OpszDisplay = 32f
@@ -182,9 +184,9 @@ val AppUiFontFamily: FontFamily = FontFamily(
     Font(CjkRegularFile, weight = FontWeight.W200),
     Font(CjkRegularFile, weight = FontWeight.W300),
     Font(CjkRegularFile, weight = FontWeight.W400),
-    Font(CjkRegularFile, weight = FontWeight.W500),
-    Font(CjkRegularFile, weight = FontWeight.W600),
-    Font(CjkRegularFile, weight = FontWeight.W700),
+    Font(CjkMediumFile, weight = FontWeight.W500),
+    Font(CjkMediumFile, weight = FontWeight.W600),
+    Font(CjkMediumFile, weight = FontWeight.W700),
 )
 
 // ============================================================================

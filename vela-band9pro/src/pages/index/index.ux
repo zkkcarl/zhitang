@@ -2,50 +2,54 @@
   <div class="page">
     <div class="top">
       <text class="brand">知糖</text>
-      <text class="age {{ staleClass }}">{{ ageText }}</text>
+      <text class="date">{{ dateText }}</text>
     </div>
 
-    <div class="spark" if="{{ hasSpark }}">
-      <div class="spark-col" for="{{ sparkBars }}" tid="i">
-        <div class="spark-fill" style="height: {{ $item.h }}%; background-color: {{ $item.c }};"></div>
+    <text class="clock">{{ clockText }}</text>
+
+    <div class="card">
+      <div class="accent" style="background-color: {{ valueColor }};"></div>
+      <text class="value" style="color: {{ valueColor }};">{{ valueText }}</text>
+      <div class="sub">
+        <text class="arrow" if="{{ arrow }}" style="color: {{ valueColor }};">{{ arrow }}</text>
+        <text class="delta" if="{{ deltaText }}">{{ deltaText }}</text>
       </div>
-    </div>
-    <div class="spark-empty" else>
-      <text class="spark-empty-text">{{ sparkHint }}</text>
-    </div>
-
-    <text class="value" style="color: {{ valueColor }};">{{ valueText }}</text>
-
-    <div class="sub">
       <text class="unit">{{ unitLabel }}</text>
-      <text class="arrow" if="{{ arrow }}">{{ arrow }}</text>
-      <text class="delta" if="{{ deltaText }}">{{ deltaText }}</text>
+      <div class="spark" if="{{ hasSpark }}">
+        <div class="spark-col" for="{{ sparkBars }}" tid="i">
+          <div class="spark-fill" style="height: {{ $item.h }}%; background-color: {{ $item.c }};"></div>
+        </div>
+      </div>
+      <div class="spark-empty" else></div>
     </div>
 
-    <text class="meta">{{ metaLine }}</text>
-    <text class="hint" if="{{ showHint }}">等待手机推送</text>
+    <text class="age {{ staleClass }}" if="{{ ageText }}">{{ ageText }}</text>
+    <text class="hint" if="{{ showHint }}">{{ hintText }}</text>
   </div>
 </template>
 
 <script>
 import storage from '@system.storage'
 
-import { onStored, requestSync } from '../../common/facewriter'
+import { onStored, requestSync, faceApi } from '../../common/facewriter'
 import {
   STORAGE_KEY,
+  formatClock,
+  formatFaceDate,
   normalizeReading
 } from '../../common/protocol'
 
 export default {
   private: {
+    clockText: '--:--',
+    dateText: '',
     valueText: '--',
     valueColor: '#f8fafc',
     arrow: '',
     deltaText: '',
     unitLabel: 'mmol/L',
     ageText: '',
-    metaLine: '',
-    sparkHint: '近 4 小时曲线会显示在这里',
+    hintText: '等待读数',
     showHint: true,
     hasSpark: false,
     sparkBars: [],
@@ -53,45 +57,67 @@ export default {
     /** 是否已有完整读数（缓存或推送）；避免半包/坏帧清掉上次值 */
     _hasReading: false,
     _lastRaw: null,
-    _ageTimer: null
+    _faceTimer: null,
+    _tick: 0
+  },
+
+  faceBridge() {
+    return faceApi() || { onStored: onStored, requestSync: requestSync }
   },
 
   onInit() {
+    this.tickClock()
     this.applyModel(null)
     this.loadCached()
     var self = this
-    onStored(function (raw) {
+    this.faceBridge().onStored(function (raw) {
       self.applyFromRaw(raw)
     })
   },
 
   onShow() {
+    this.tickClock()
     this.loadCached()
-    requestSync()
-    this.startAgeTicker()
+    var self = this
+    this.faceBridge().onStored(function (raw) {
+      self.applyFromRaw(raw)
+    })
+    this.faceBridge().requestSync()
+    this.startFaceTicker()
   },
 
   onHide() {
-    this.stopAgeTicker()
+    this.stopFaceTicker()
   },
 
   onDestroy() {
-    this.stopAgeTicker()
+    this.stopFaceTicker()
   },
 
-  startAgeTicker() {
+  tickClock() {
+    var now = new Date()
+    this.clockText = formatClock(now)
+    this.dateText = formatFaceDate(now)
+  },
+
+  startFaceTicker() {
     var self = this
-    this.stopAgeTicker()
+    this.stopFaceTicker()
     if (typeof setInterval !== 'function') return
-    this._ageTimer = setInterval(function () {
-      if (self._lastRaw) self.applyFromRaw(self._lastRaw)
-    }, 15000)
+    this._tick = 0
+    this._faceTimer = setInterval(function () {
+      self.tickClock()
+      self._tick += 1
+      // app 包收到的读数写在 storage 里。页面包即使没收到回调，也从缓存刷新。
+      if (self._tick % 2 === 0) self.loadCached()
+      else if (self._lastRaw && self._tick % 15 === 0) self.applyFromRaw(self._lastRaw)
+    }, 1000)
   },
 
-  stopAgeTicker() {
-    if (this._ageTimer) {
-      clearInterval(this._ageTimer)
-      this._ageTimer = null
+  stopFaceTicker() {
+    if (this._faceTimer) {
+      clearInterval(this._faceTimer)
+      this._faceTimer = null
     }
   },
 
@@ -103,8 +129,7 @@ export default {
       this.deltaText = ''
       this.unitLabel = 'mmol/L'
       this.ageText = ''
-      this.metaLine = ''
-      this.sparkHint = '近 4 小时曲线会显示在这里'
+      this.hintText = '等待读数'
       this.showHint = true
       this.hasSpark = false
       this.sparkBars = []
@@ -125,14 +150,9 @@ export default {
     this.unitLabel = model.unitLabel
     this.ageText = model.stale ? '已过期' : (model.ageText || '')
     this.staleClass = model.stale ? 'age-stale' : ''
-    var parts = []
-    if (model.sensor) parts.push(model.sensor)
-    if (model.stale) parts.push('请打开手机知糖')
-    this.metaLine = parts.join(' · ')
     this.showHint = false
     this.hasSpark = !!model.hasSpark
     this.sparkBars = model.sparkBars || []
-    this.sparkHint = this.hasSpark ? '' : '历史还不够，先显示当前读数'
     this._hasReading = true
   },
 
@@ -179,8 +199,8 @@ export default {
   height: 480px;
   flex-direction: column;
   align-items: center;
-  background-color: #0b1c22;
-  padding-top: 18px;
+  background-color: #000000;
+  padding-top: 22px;
   padding-bottom: 16px;
   padding-left: 16px;
   padding-right: 16px;
@@ -188,106 +208,81 @@ export default {
 
 .top {
   width: 304px;
-  height: 32px;
+  height: 24px;
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
 }
 
 .brand {
-  width: 120px;
-  font-size: 22px;
-  color: #5eead4;
-  font-weight: bold;
-  lines: 1;
-}
-
-.age {
-  width: 160px;
-  font-size: 20px;
-  color: #94a3b8;
-  text-align: right;
-  lines: 1;
-}
-
-.age-stale {
-  color: #f87171;
-}
-
-.spark {
-  width: 304px;
-  height: 88px;
-  flex-direction: row;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-top: 10px;
-  margin-bottom: 8px;
-}
-
-.spark-empty {
-  width: 304px;
-  height: 88px;
-  margin-top: 10px;
-  margin-bottom: 8px;
-  justify-content: center;
-  align-items: center;
-}
-
-.spark-empty-text {
-  width: 280px;
   font-size: 18px;
-  color: #475569;
+  line-height: 24px;
+  color: #5eead4;
+  lines: 1;
+}
+
+.date {
+  font-size: 18px;
+  line-height: 24px;
+  color: #8b9aab;
+  lines: 1;
+  text-align: right;
+}
+
+.clock {
+  width: 304px;
+  height: 70px;
+  font-size: 62px;
+  line-height: 70px;
+  color: #f8fafc;
+  font-weight: bold;
   text-align: center;
   lines: 1;
+  margin-top: 6px;
 }
 
-.spark-col {
-  flex-grow: 1;
-  height: 88px;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  padding-left: 1px;
-  padding-right: 1px;
-}
-
-.spark-fill {
-  width: 100%;
-  background-color: #2dd4bf;
-  border-radius: 2px;
-}
-
-/* 数字单独一行，避免和箭头挤在一起把末位裁掉 */
-.value {
+.card {
   width: 304px;
-  height: 92px;
-  font-size: 76px;
-  line-height: 88px;
+  height: 268px;
+  flex-direction: column;
+  align-items: center;
+  background-color: #10161c;
+  border-radius: 28px;
+  margin-top: 10px;
+  padding-top: 10px;
+  padding-bottom: 12px;
+}
+
+.accent {
+  width: 42px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: #5eead4;
+}
+
+.value {
+  width: 280px;
+  height: 96px;
+  font-size: 88px;
+  line-height: 96px;
   color: #f8fafc;
   font-weight: bold;
   lines: 1;
   text-align: center;
   text-overflow: clip;
+  margin-top: 4px;
 }
 
 .sub {
-  width: 304px;
-  height: 36px;
+  width: 280px;
+  height: 34px;
   flex-direction: row;
   justify-content: center;
   align-items: center;
-  margin-top: 2px;
-}
-
-.unit {
-  font-size: 22px;
-  color: #94a3b8;
-  lines: 1;
-  margin-right: 10px;
 }
 
 .arrow {
-  font-size: 28px;
+  font-size: 30px;
   color: #e2e8f0;
   lines: 1;
   margin-right: 10px;
@@ -299,22 +294,70 @@ export default {
   lines: 1;
 }
 
-.meta {
-  width: 304px;
-  font-size: 20px;
-  color: #94a3b8;
-  margin-top: 14px;
-  lines: 1;
+.unit {
+  width: 280px;
+  height: 24px;
+  font-size: 18px;
+  line-height: 24px;
+  color: #8b9aab;
   text-align: center;
-  text-overflow: ellipsis;
+  lines: 1;
+}
+
+.spark {
+  width: 260px;
+  height: 52px;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.spark-empty {
+  width: 260px;
+  height: 52px;
+  margin-top: 10px;
+}
+
+.spark-col {
+  flex-grow: 1;
+  height: 52px;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-left: 1px;
+  padding-right: 1px;
+}
+
+.spark-fill {
+  width: 100%;
+  background-color: #2dd4bf;
+  border-radius: 3px;
+}
+
+.age {
+  width: 304px;
+  height: 26px;
+  font-size: 18px;
+  line-height: 26px;
+  color: #94a3b8;
+  text-align: center;
+  lines: 1;
+  margin-top: 10px;
+}
+
+.age-stale {
+  color: #f87171;
 }
 
 .hint {
   width: 304px;
-  font-size: 20px;
+  height: 26px;
+  font-size: 18px;
+  line-height: 26px;
   color: #64748b;
-  margin-top: 10px;
   text-align: center;
   lines: 1;
+  margin-top: 10px;
 }
 </style>

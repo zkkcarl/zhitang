@@ -433,7 +433,7 @@ class HyperOsIslandPush private constructor() {
             color = ISLAND_INK
             textAlign = Paint.Align.CENTER
             typeface = islandDigitTypeface()
-            textSize = 176f
+            textSize = 200f
             // Slightly narrower cells pull the reading in, so the island can sit tighter.
             textScaleX = 0.92f
             style = Paint.Style.FILL_AND_STROKE
@@ -442,9 +442,9 @@ class HyperOsIslandPush private constructor() {
             isFakeBoldText = Build.VERSION.SDK_INT < 28
         }
         val bounds = Rect()
-        // Keep digit height, and leave a little side room after the heavier stroke.
-        val maxWidth = size * 0.90f
-        val maxHeight = size * 0.76f
+        // Fill more of the small-island slot, and keep a stroke margin so the digits stay whole.
+        val maxWidth = size * 0.95f
+        val maxHeight = size * 0.86f
         while (paint.textSize > 40f) {
             paint.strokeWidth = paint.textSize * 0.028f
             paint.getTextBounds("8", 0, 1, bounds)

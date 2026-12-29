@@ -530,7 +530,7 @@ class DataFrameParsingTests {
         assertEquals(8.47f, parsed.i1, 0.01f)
         assertEquals(29.50f, parsed.i2, 0.01f)
         assertEquals(0xCE7D, parsed.crc16)
-        assertTrue(parsed.isValid) // 63 is in range [20, 500]
+        assertTrue(parsed.isValid) // 63 is in range [20, 600]
     }
 
     @Test
@@ -1998,9 +1998,9 @@ class HistoryFilterTests {
 
     @Test
     fun testFilterGlucoseAboveMax() {
-        // glucose=501 is above MAX_VALID (500)
+        // glucose=601 is above MAX_VALID (600)
         val result = HistoryMerge.filterForStorage(
-            listOf(storeEntry(glucose = 501f)), sensorStart, now
+            listOf(storeEntry(glucose = 601f)), sensorStart, now
         )
         assertEquals(0, result.passed.size)
         assertEquals(1, result.filteredCount)
@@ -2008,9 +2008,9 @@ class HistoryFilterTests {
 
     @Test
     fun testFilterGlucoseAtMax() {
-        // glucose=500 is at MAX_VALID, should pass
+        // glucose=600 is at MAX_VALID, should pass
         val result = HistoryMerge.filterForStorage(
-            listOf(storeEntry(glucose = 500f)), sensorStart, now
+            listOf(storeEntry(glucose = 600f)), sensorStart, now
         )
         assertEquals(1, result.passed.size)
     }

@@ -959,6 +959,12 @@ public class SensorBluetooth {
             Notify.stoplossalarm();
             SuperGattCallback.resetLossNotificationLatches();
             SuperGattCallback.repostLossForSelectedSensor(serial);
+            // Nightscout follows the main sensor. Wake the uploader so the newly
+            // selected sensor's current reading goes out without waiting for the next one.
+            try {
+                Natives.wakeuploader();
+            } catch (Throwable ignored) {
+            }
         }
         if (serial == null || serial.isEmpty()) {
             onMainSensorCleared();

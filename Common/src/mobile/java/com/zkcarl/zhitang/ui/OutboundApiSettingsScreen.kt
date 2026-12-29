@@ -2,6 +2,8 @@
 
 package com.zkcarl.zhitang.ui
 
+import com.zkcarl.zhitang.ui.theme.textSecondary
+
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.paperIconButtonShapes
 
@@ -984,7 +986,7 @@ private fun TriggerModeRow(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    textSecondary()
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }

@@ -1,5 +1,7 @@
 package com.zkcarl.zhitang.ui.stats
 
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.paperIconButtonShapes
@@ -327,7 +329,7 @@ private fun EditorRow(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             color = if (hidden) {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                textTertiary()
             } else {
                 MaterialTheme.colorScheme.onSurface
             },

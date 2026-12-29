@@ -1,5 +1,7 @@
 package com.zkcarl.zhitang.ui
 
+import com.zkcarl.zhitang.ui.theme.textSecondary
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -45,7 +47,7 @@ internal fun HeroDeltaText(
     Text(
         text = text,
         style = style.copy(fontFeatureSettings = "tnum"),
-        color = color.copy(alpha = 0.65f),
+        color = textSecondary(),
         softWrap = false,
         maxLines = 1,
         modifier = modifier

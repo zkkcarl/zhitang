@@ -204,10 +204,18 @@ public class Applic extends Application implements androidx.work.Configuration.P
         // First label legacy rows using the old preference, then refresh their
         // display projection after changing it. Startup sets units separately.
         CalibrationProfileAccess.onDisplayUnitChanged();
+        final int previous = Applic.unit;
         if (Applic.unit != unit)
             SuperGattCallback.previousglucosevalue = 0.0f;
         Natives.setunit(unit);
         Notify.mkunitstr(app, unit);
+        // Native alarms convert themselves. Compose thresholds, delta bounds and
+        // custom alerts are stored in the display unit, so they must be rewritten
+        // before the next evaluation reads them as the new unit.
+        if (previous != 0 && previous != unit) {
+            com.zkcarl.zhitang.alerts.AlertRepository.convertDisplayUnit(previous == 1, unit == 1);
+            com.zkcarl.zhitang.alerts.CustomAlertRepository.convertDisplayUnit(previous == 1, unit == 1);
+        }
         CalibrationProfileAccess.onDisplayUnitChanged();
     }
 

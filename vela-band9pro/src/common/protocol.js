@@ -331,6 +331,22 @@ export function buildSparkBars(pts, loMgdl, hiMgdl) {
   return { bars: bars, hasSpark: true }
 }
 
+export function formatClock(date) {
+  var d = date || new Date()
+  var h = d.getHours()
+  var m = d.getMinutes()
+  return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m
+}
+
+var FACE_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+export function formatFaceDate(date) {
+  var d = date || new Date()
+  var day = d.getDay()
+  var week = FACE_WEEKDAYS[day] || ''
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + week
+}
+
 /**
  * 规范化手机推送或 storage 里的对象 → UI 模型
  * @returns {{ valueText: string, arrow: string, ageText: string, sensor: string, sparkBars: Array, hasSpark: boolean, raw: object }|null}

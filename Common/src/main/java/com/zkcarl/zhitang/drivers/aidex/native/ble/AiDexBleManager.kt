@@ -35,6 +35,7 @@ import com.zkcarl.zhitang.Applic
 import com.zkcarl.zhitang.BatteryTrace
 import com.zkcarl.zhitang.CrashGuard
 import com.zkcarl.zhitang.ExchangeTrend
+import com.zkcarl.zhitang.GlucoseValuePlausibility
 import com.zkcarl.zhitang.GuardedScanCallback
 import com.zkcarl.zhitang.Log
 import com.zkcarl.zhitang.logd
@@ -256,8 +257,10 @@ class AiDexBleManager(
         private const val KEY_EXCHANGE_MAX_FAILURES = 3
 
         // -- History Storage --
-        private const val MIN_VALID_GLUCOSE_MGDL = 20
-        private const val MAX_VALID_GLUCOSE_MGDL = 500
+        // Use the global plausible glucose range (20–600 mg/dL) everywhere the
+        // same value is filtered for storage, calibration, or sync.
+        private val MIN_VALID_GLUCOSE_MGDL = GlucoseValuePlausibility.MIN_GLUCOSE_MGDL.toInt()
+        private val MAX_VALID_GLUCOSE_MGDL = GlucoseValuePlausibility.MAX_GLUCOSE_MGDL.toInt()
         private const val MAX_OFFSET_DAYS = 30
         private const val WARMUP_DURATION_MS = 7L * 60_000L  // 7 minutes (matches Kotlin AiDex warmup gate)
         private const val FIRST_VALID_READING_WAIT_MAX_MS = 60L * 60_000L  // Total wait window for the first usable reading

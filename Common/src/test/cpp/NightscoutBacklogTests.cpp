@@ -706,6 +706,14 @@ int main() {
     aConflictingChunkIsStillSentWhenNothingWaits();
     aRefusalWhileSendingOneByOneLeavesTheCursorAtTheReading();
     sweepBookkeeping();
+    CHECK(uploadSensorIndex(0, 1) == 0);
+    CHECK(uploadSensorIndex(1, 1) == 1);
+    CHECK(uploadSensorIndex(-1, 1) == 1);
+    CHECK(uploadSensorIndex(3, 1) == 1);
+    CHECK(uploadSensorIndex(0, -1) == -1);
+    CHECK(secondaryHoldCursor(0) == 0);
+    CHECK(secondaryHoldCursor(1) == 0);
+    CHECK(secondaryHoldCursor(27) == 26);
     carriedWakes();
     numsOnlyWakeSendsTreatments();
     recentRanges();

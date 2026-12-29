@@ -6,6 +6,8 @@
 
 package com.zkcarl.zhitang.drivers.aidex.native.data
 
+import com.zkcarl.zhitang.GlucoseValuePlausibility
+
 /**
  * Lightweight container for history entries ready for storage.
  * Matches the private HistoryStoreEntry in AiDexBleManager.
@@ -51,9 +53,10 @@ data class FilterResult(
  */
 object HistoryMerge {
 
-    // Constants matching AiDexBleManager companion object
-    const val MIN_VALID_GLUCOSE_MGDL = 20
-    const val MAX_VALID_GLUCOSE_MGDL = 500
+    // Share the global plausible glucose range so storage rejects the same outliers
+    // that calibration clamps and sync filters.
+    const val MIN_VALID_GLUCOSE_MGDL = GlucoseValuePlausibility.MIN_GLUCOSE_MGDL.toInt()
+    const val MAX_VALID_GLUCOSE_MGDL = GlucoseValuePlausibility.MAX_GLUCOSE_MGDL.toInt()
     const val MAX_PLAUSIBLE_RAW_MMOL = 30f
     const val MGDL_PER_MMOL = com.zkcarl.zhitang.GlucoseUnits.MMOL_PER_MGDL_PROTOCOL
     const val MAX_PLAUSIBLE_RAW_MGDL = MAX_PLAUSIBLE_RAW_MMOL * MGDL_PER_MMOL

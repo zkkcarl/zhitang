@@ -18,11 +18,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LUA_DIR = ROOT / "lua"
+SUPER_DIR = ROOT / "lua_super"
 DIST = ROOT / "dist"
 LUA_FILES = ["main.lua", "cgm_data.lua"]
 ENTRY = "lua/main.lua"
 FACE_ID_PREFIX = "59"  # 9 Pro builds; band10-cgm uses 57
 FACE_NAME = "知糖CGM"
+SUPER_NAME = "超级表盘"
 W, H = 336, 480
 
 
@@ -144,18 +146,67 @@ def pack(face_id_str: str, name: str, files: list[tuple[str, bytes]], preview: b
     return bytes(out)
 
 
-def build(out_dir: Path) -> Path:
-    files = [("lua/" + n, (LUA_DIR / n).read_bytes()) for n in LUA_FILES]
-    png = make_preview_png()
+def make_super_preview_png() -> bytes:
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        import io
+
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+        d = ImageDraw.Draw(img)
+        try:
+            font_lg = ImageFont.truetype(r"C:\Windows\Fonts\msyh.ttc", 52)
+            font_md = ImageFont.truetype(r"C:\Windows\Fonts\msyh.ttc", 28)
+            font_sm = ImageFont.truetype(r"C:\Windows\Fonts\msyh.ttc", 18)
+        except OSError:
+            font_lg = ImageFont.load_default()
+            font_md = font_lg
+            font_sm = font_lg
+        d.text((18, 16), "超级表盘", fill=(94, 234, 212, 255), font=font_sm)
+        d.text((W // 2, 48), "12:34", fill=(248, 250, 252, 255), anchor="mt", font=font_lg)
+        tiles = [
+            (16, 122, "心率", "72"),
+            (174, 122, "步数", "6280"),
+            (16, 240, "电量", "86%"),
+        ]
+        for x, y, title, value in tiles:
+            d.rounded_rectangle([x, y, x + 146, y + 108], radius=22, fill=(18, 24, 31, 255))
+            d.text((x + 14, y + 12), title, fill=(139, 154, 171, 255), font=font_sm)
+            d.text((x + 14, y + 44), value, fill=(248, 250, 252, 255), font=font_md)
+        d.rounded_rectangle([174, 240, 320, 460], radius=22, fill=(16, 36, 42, 255))
+        d.text((188, 252), "知糖", fill=(94, 234, 212, 255), font=font_sm)
+        d.text((247, 310), "6.7", fill=(45, 212, 191, 255), anchor="mt", font=font_lg)
+        d.text((247, 368), "→", fill=(248, 250, 252, 255), anchor="mt", font=font_md)
+        d.text((247, 410), "3 分钟前", fill=(139, 154, 171, 255), anchor="mt", font=font_sm)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return buf.getvalue()
+    except Exception:
+        return make_preview_png()
+
+
+def write_face(out_dir: Path, filename: str, face_name: str, files: list[tuple[str, bytes]], png: bytes, preview_name: str) -> Path:
     preview = image_block_png(png, W, H)
     identifier = face_id(files)
-    name = f"{FACE_NAME} {identifier[-4:]}"
+    name = f"{face_name} {identifier[-4:]}"
     binary = pack(identifier, name, files, preview)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "preview.png").write_bytes(png)
-    path = out_dir / "zhitang-cgm.face"
+    (out_dir / preview_name).write_bytes(png)
+    path = out_dir / filename
     path.write_bytes(binary)
     return path
+
+
+def build(out_dir: Path) -> Path:
+    files = [("lua/" + n, (LUA_DIR / n).read_bytes()) for n in LUA_FILES]
+    return write_face(out_dir, "zhitang-cgm.face", FACE_NAME, files, make_preview_png(), "preview.png")
+
+
+def build_super(out_dir: Path) -> Path:
+    files = [
+        ("lua/main.lua", (SUPER_DIR / "main.lua").read_bytes()),
+        ("lua/cgm_data.lua", (LUA_DIR / "cgm_data.lua").read_bytes()),
+    ]
+    return write_face(out_dir, "zhitang-super.face", SUPER_NAME, files, make_super_preview_png(), "preview-super.png")
 
 
 def main() -> int:
@@ -166,8 +217,14 @@ def main() -> int:
         if not (LUA_DIR / n).is_file():
             print(f"missing {LUA_DIR / n}", file=sys.stderr)
             return 1
-    path = build(Path(args.out))
+    if not (SUPER_DIR / "main.lua").is_file():
+        print(f"missing {SUPER_DIR / 'main.lua'}", file=sys.stderr)
+        return 1
+    out_dir = Path(args.out)
+    path = build(out_dir)
+    super_path = build_super(out_dir)
     print(f"{path} ({path.stat().st_size} bytes)")
+    print(f"{super_path} ({super_path.stat().st_size} bytes)")
     return 0
 
 

@@ -1,5 +1,6 @@
 package com.zkcarl.zhitang.ui
 
+import com.zkcarl.zhitang.ui.theme.SpaceV3
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,6 +47,7 @@ import com.zkcarl.zhitang.xiaomi.XiaomiBandPushSettings
 import com.zkcarl.zhitang.xiaomi.XiaomiBandWire
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -62,12 +67,49 @@ fun XiaomiBandSettingsScreen(navController: NavController) {
     var wearLabel by rememberSaveable { mutableStateOf("") }
     var sleepLabel by rememberSaveable { mutableStateOf("") }
     var dropLabel by rememberSaveable { mutableStateOf("") }
+    var installLabel by rememberSaveable { mutableStateOf("") }
+    var installing by rememberSaveable { mutableStateOf(false) }
+    var pendingInstall by remember { mutableStateOf<ByteArray?>(null) }
+    val scope = rememberCoroutineScope()
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }
+            if (bytes == null) {
+                installLabel = context.getString(R.string.xiaomi_band_install_bad_file)
+            } else {
+                pendingInstall = bytes
+            }
+        }
+    }
 
-    LaunchedEffect(appHost, pushEnabled) {
-        if (appHost && pushEnabled) {
+    fun startInstall(bytes: ByteArray) {
+        if (installing) return
+        installing = true
+        installLabel = context.getString(R.string.xiaomi_band_install_busy)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { XiaomiBandHost.install(context, bytes) }
+            installing = false
+            installLabel = if (result.ok) {
+                context.getString(R.string.xiaomi_band_install_ok)
+            } else if (result.detail == "link" || result.detail == "missing") {
+                context.getString(R.string.xiaomi_band_install_need_link)
+            } else if (result.detail == "not an rpk or watch face" || result.detail == "empty" || result.detail == "too large") {
+                context.getString(R.string.xiaomi_band_install_bad_file)
+            } else {
+                context.getString(R.string.xiaomi_band_install_failed) + " · " + result.detail
+            }
+        }
+    }
+
+    LaunchedEffect(pushEnabled) {
+        if (pushEnabled) {
             withContext(Dispatchers.IO) { XiaomiBandHost.refreshInfo(context) }
         }
         while (true) {
+            appHost = XiaomiBandPushSettings.isAppHost(context)
             linkLabel = bandLinkText(context)
             val snap = XiaomiBandHost.snapshot
             batteryLabel = batteryText(context, snap)
@@ -78,6 +120,12 @@ fun XiaomiBandSettingsScreen(navController: NavController) {
             wearLabel = flagText(context, snap.wearing, R.string.xiaomi_band_worn, R.string.xiaomi_band_not_worn, connected)
             sleepLabel = flagText(context, snap.sleeping, R.string.xiaomi_band_asleep, R.string.xiaomi_band_awake, connected)
             dropLabel = XiaomiBandHost.lastDrop.ifBlank { context.getString(R.string.xiaomi_band_drop_none) }
+            if (installing) {
+                val progress = XiaomiBandHost.installProgress
+                if (progress.isNotEmpty()) {
+                    installLabel = context.getString(R.string.xiaomi_band_install_busy) + " · " + progress
+                }
+            }
             delay(1_000L)
         }
     }
@@ -99,6 +147,7 @@ fun XiaomiBandSettingsScreen(navController: NavController) {
                 SettingsSearchAnchors.forRow(R.string.xiaomi_band_app_host_title),
                 SettingsSearchAnchors.forRow(R.string.xiaomi_band_mac_title),
                 SettingsSearchAnchors.forRow(R.string.xiaomi_band_auth_title),
+                SettingsSearchAnchors.forRow(R.string.xiaomi_band_install_file_title),
             ),
         )
         LazyColumn(
@@ -127,7 +176,7 @@ fun XiaomiBandSettingsScreen(navController: NavController) {
                     )
                     SettingsSwitchItem(
                         title = stringResource(R.string.xiaomi_band_app_host_title),
-                        subtitle = if (appHost) linkLabel else stringResource(R.string.xiaomi_band_app_host_desc),
+                        subtitle = if (pushEnabled) linkLabel else stringResource(R.string.xiaomi_band_app_host_desc),
                         searchAnchor = SettingsSearchAnchors.forRow(R.string.xiaomi_band_app_host_title),
                         checked = appHost,
                         icon = Symbols.Watch,
@@ -234,6 +283,21 @@ fun XiaomiBandSettingsScreen(navController: NavController) {
                 }
             }
 
+            item("band_install") {
+                SectionLabel(stringResource(R.string.xiaomi_band_section_install))
+                Column(verticalArrangement = settingsRowGroupArrangement()) {
+                    SettingsItem(
+                        title = stringResource(R.string.xiaomi_band_install_file_title),
+                        subtitle = installLabel.ifBlank { stringResource(R.string.xiaomi_band_install_file_desc) },
+                        searchAnchor = SettingsSearchAnchors.forRow(R.string.xiaomi_band_install_file_title),
+                        icon = Symbols.Watch,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
+                        position = CardPosition.SINGLE,
+                        onClick = { if (!installing) pickFile.launch(arrayOf("*/*")) },
+                    )
+                }
+            }
+
             item("band_drop") {
                 SectionLabel(stringResource(R.string.xiaomi_band_section_log))
                 Column(verticalArrangement = settingsRowGroupArrangement()) {
@@ -249,6 +313,26 @@ fun XiaomiBandSettingsScreen(navController: NavController) {
         }
     }
 
+    pendingInstall?.let { bytes ->
+        AppAlertDialog(
+            onDismissRequest = { pendingInstall = null },
+            title = { Text(stringResource(R.string.xiaomi_band_section_install)) },
+            text = { Text(stringResource(R.string.xiaomi_band_install_warn)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingInstall = null
+                        startInstall(bytes)
+                    },
+                ) { Text(stringResource(android.R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingInstall = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
     if (showMacDialog) {
         var draft by rememberSaveable { mutableStateOf(mac) }
         val bonded = remember { XiaomiBandGadgetbridge.bondedBands(context) }

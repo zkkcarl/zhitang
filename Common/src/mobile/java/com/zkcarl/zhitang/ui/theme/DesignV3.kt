@@ -58,12 +58,12 @@ object AppTokensV3 {
     val textPrimaryLight = Color(0xFF0B0D11)
     val textSecondaryDark = Color(0xFFB4BCCB)
     val textSecondaryLight = Color(0xFF5A6474)
-    val textTertiaryDark = Color(0xFF7E8898)
-    val textTertiaryLight = Color(0xFF8A93A3)
+    val textTertiaryDark = Color(0xFF8A93A3)
+    val textTertiaryLight = Color(0xFF6B7280)
 
     // One accent
     val accentDark = Color(0xFF8FBAFF)
-    val accentLight = Color(0xFF2F6BFF)
+    val accentLight = Color(0xFF1552D6)
     val onAccent = Color(0xFFFFFFFF)
     val accentWashDark = Color(0xFF122033)
     val accentWashLight = Color(0xFFE4ECFF)
@@ -71,9 +71,9 @@ object AppTokensV3 {
     // Status — digits / chart only
     val statusLow = Color(0xFF3E63DD)
     val statusLowDark = Color(0xFF8AA4F5)
-    val statusHigh = Color(0xFFE5484D)
+    val statusHigh = Color(0xFFC93A3F)
     val statusHighDark = Color(0xFFFF8588)
-    val statusTarget = Color(0xFF1FA887)
+    val statusTarget = Color(0xFF0E7C63)
     val statusTargetDark = Color(0xFF4AE0B8)
 
     val hairlineDark = Color(0x3DFFFFFF)
@@ -436,6 +436,19 @@ fun Modifier.v3GlassChrome(
 @ReadOnlyComposable
 /** Always true — V2 UI has been removed; kept as a stable call site during cleanup. */
 fun isAppStyleV3(): Boolean = true
+
+/** V3 text color roles. Text must use one of these three levels; never apply alpha to text. */
+@Composable
+@ReadOnlyComposable
+fun textPrimary(): Color = if (isAppInDarkTheme()) AppTokensV3.textPrimaryDark else AppTokensV3.textPrimaryLight
+
+@Composable
+@ReadOnlyComposable
+fun textSecondary(): Color = if (isAppInDarkTheme()) AppTokensV3.textSecondaryDark else AppTokensV3.textSecondaryLight
+
+@Composable
+@ReadOnlyComposable
+fun textTertiary(): Color = if (isAppInDarkTheme()) AppTokensV3.textTertiaryDark else AppTokensV3.textTertiaryLight
 
 /** Grouped-list cell fill (secondarySystemGroupedBackground analogue). */
 @Composable

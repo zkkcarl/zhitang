@@ -71,6 +71,7 @@ internal object SensorHandoverNotifier {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(notificationId, notification)
     }

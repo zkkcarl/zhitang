@@ -6179,6 +6179,9 @@ public class Notify {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             NumNotBuilder.setGroup("aa1");
         }
+        if (Build.VERSION.SDK_INT >= 20) {
+            NumNotBuilder.setLocalOnly(phoneNotificationStaysOnPhone());
+        }
         try {
             notificationManager.notify(notid, NumNotBuilder.build());
             if (doLog)

@@ -1023,24 +1023,6 @@ static bool uploadRecentV3(const int sensorid,SensorGlucoseData *sens,const sens
     return true;
     }
 
-//nightsensor persists across restarts and sensor rotations. An index cached for a
-//removed sensor stays past sensors->last() indefinitely, and the upload loops below
-//then visit zero sensors while reporting success: glucose silently stops reaching
-//Nightscout while device-status and treatments keep working, and an ordinary Resend
-//(wakeall) never clears the stale value. Re-seed whenever the cached index is unset
-//or out of range so a pass always covers the live sensor list.
-static int resolveNightStartSensor(const int last,const uint32_t mintime) {
-    const int cached=settings->data()->nightsensor;
-    if(!cached||cached>last) {
-        const int reseeded=sensors->firstafter(mintime);
-        if(reseeded!=cached)
-            LOGGER("nightsensor %d out of range (last=%d), reseeding to %d\n",cached,last,reseeded);
-        settings->data()->nightsensor=reseeded;
-        return reseeded;
-        }
-    return cached;
-    }
-
 /* A Nightscout follower's readings were read from Nightscout. Upload and Follow are exclusive,
    so in Upload mode they are only what is left over from following: posting them sends the
    server its own readings back under this phone's device name, and a Resend posts all of them. */
@@ -1050,9 +1032,33 @@ static bool isNightscoutFollowerSensor(const SensorGlucoseData *sens) {
     return id.size()>=prefix.size()&&id.substr(0,prefix.size())==prefix;
     }
 
-/* One pass over every sensor within the upload window, newest sensor first. It ends early,
-   as interrupted, when a live reading is waiting: the cursors are stored per sensor as each
-   reading is accepted, so the next pass picks the history up where this one stopped. */
+static int nightscoutUploadSensorIndex() {
+    return nightscout_backlog::uploadSensorIndex(sensors->infoblockptr()->current,sensors->last());
+    }
+
+/* Keep a sensor that is not the upload source from accumulating a backlog. Its newest
+   reading stays pending, so choosing it as the main sensor still posts the current value. */
+static void holdSecondaryNightscoutCursor(SensorGlucoseData *sens) {
+    if(!sens)
+        return;
+    const int hold=nightscout_backlog::secondaryHoldCursor(static_cast<int>(sens->getPolldata().size()));
+    if(loadNightiter(sens)<hold)
+        advanceNightiter(sens,hold);
+    }
+
+static void holdSecondaryNightscoutCursors(const int uploadSensor) {
+    const int last=sensors->last();
+    for(int sensorid=0;sensorid<=last;++sensorid) {
+        if(sensorid==uploadSensor)
+            continue;
+        holdSecondaryNightscoutCursor(sensors->getSensorData(sensorid));
+        }
+    }
+
+/* One pass over the main sensor within the upload window. Other sensors stay connected
+   and keep their own history on the phone; Nightscout receives one timeline. The pass
+   ends early, as interrupted, when a live reading is waiting: the cursor is stored as
+   each reading is accepted, so the next pass picks the history up where this one stopped. */
 static nightscout_backlog::Pass uploadCGM3(const bool prioritizeRecent=false) {
     using namespace nightscout_backlog;
     LOGSTRING("upload\n");
@@ -1063,11 +1069,14 @@ static nightscout_backlog::Pass uploadCGM3(const bool prioritizeRecent=false) {
         LOGAR("No sensors");
         return Pass::done;
         }
+    const int uploadSensor=nightscoutUploadSensorIndex();
+    holdSecondaryNightscoutCursors(uploadSensor);
     time_t nu=time(nullptr);
     uint32_t mintime=nu-nighttimeback;
-    int startsensor=resolveNightStartSensor(last,mintime);
+    if(uploadSensor<0)
+        return Pass::done;
 
-    const Sweep swept=sweep(last,startsensor,[&](const int sensorid)->Turn {
+    const Sweep swept=sweep(uploadSensor,uploadSensor,[&](const int sensorid)->Turn {
         SensorGlucoseData *sens=sensors->getSensorData(sensorid);
         if(!sens || isNightscoutFollowerSensor(sens))
             return Turn::idle;
@@ -1117,13 +1126,16 @@ static nightscout_backlog::Pass uploadCGM(const bool prioritizeRecent=false) {
         LOGAR("No sensors");
         return Pass::done;
         }
+    const int uploadSensor=nightscoutUploadSensorIndex();
+    holdSecondaryNightscoutCursors(uploadSensor);
     time_t nu=time(nullptr);
     uint32_t mintime=nu-nighttimeback;
-    int startsensor=resolveNightStartSensor(last,mintime);
+    if(uploadSensor<0)
+        return Pass::done;
     constexpr const int itemsize=512;
     constexpr const int maxuploaditems=120;
 
-    const Sweep swept=sweep(last,startsensor,[&](const int sensorid)->Turn {
+    const Sweep swept=sweep(uploadSensor,uploadSensor,[&](const int sensorid)->Turn {
         SensorGlucoseData *sens=sensors->getSensorData(sensorid);
         if(!sens || isNightscoutFollowerSensor(sens))
             return Turn::idle;

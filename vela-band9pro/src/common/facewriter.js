@@ -38,6 +38,37 @@ export function onStored(cb) {
   listeners = [cb]
 }
 
+function runtimeGlobal() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis) return globalThis
+  } catch (e) {}
+  try {
+    if (typeof global !== 'undefined' && global) return global
+  } catch (e) {}
+  return null
+}
+
+/** app 包和页面包各自打进一份 facewriter。把收发入口挂到全局，页面才能用上 app 里那条连接。 */
+export function publishFaceApi() {
+  var g = runtimeGlobal()
+  if (!g) return
+  g.__zhitangFace = {
+    onStored: onStored,
+    requestSync: requestSync,
+    start: start,
+    resume: resume,
+    stop: stop
+  }
+}
+
+export function faceApi() {
+  var g = runtimeGlobal()
+  if (g && g.__zhitangFace && typeof g.__zhitangFace.requestSync === 'function') {
+    return g.__zhitangFace
+  }
+  return null
+}
+
 function notify(raw) {
   for (var i = 0; i < listeners.length; i++) {
     try {
@@ -338,17 +369,51 @@ export function requestSync() {
   sendUplink({ type: 'sync', v: 1 }, 'sync requested')
 }
 
+var syncRetryTimer = null
+
+function clearSyncRetry() {
+  if (syncRetryTimer) {
+    try {
+      clearTimeout(syncRetryTimer)
+    } catch (e) {}
+    syncRetryTimer = null
+  }
+}
+
+/** 亮屏后通道可能稍晚才就绪，再要一次，避免第一次 sync 落空。 */
+function scheduleSyncRetry() {
+  clearSyncRetry()
+  if (typeof setTimeout !== 'function') return
+  syncRetryTimer = setTimeout(function () {
+    syncRetryTimer = null
+    requestSync()
+  }, 800)
+}
+
+function bindConn() {
+  // 部分固件 default import 的 instance 收不到消息；与 band10-cgm 一样用 require
+  // 官方说明：连接由系统维持，应用不要自己创建或销毁这个单例。
+  var instance = require('@system.interconnect').instance()
+  conn = instance
+  instance.onmessage = function (res) {
+    storePayload(res && res.data !== undefined ? res.data : res)
+  }
+  instance.onopen = function () {
+    console.info('zhitang-band: interconnect open')
+    requestSync()
+  }
+  instance.onclose = function () {
+    console.info('zhitang-band: interconnect closed')
+  }
+  console.info('zhitang-band: facewriter interconnect bound')
+}
+
 export function start() {
   if (conn) return
   msgBuf = ''
   hydrateLastFromStorage()
   try {
-    // 部分固件 default import 的 instance 收不到消息；与 band10-cgm 一样用 require
-    conn = require('@system.interconnect').instance()
-    conn.onmessage = function (res) {
-      storePayload(res && res.data !== undefined ? res.data : res)
-    }
-    console.info('zhitang-band: facewriter interconnect bound')
+    bindConn()
     // 应用已在前台：立刻要一次（手动打开 / launch 冷启动都适用）
     requestSync()
   } catch (e) {
@@ -357,7 +422,27 @@ export function start() {
   }
 }
 
+/**
+ * 抬腕亮屏、知糖回到前台：保持系统单例连接，重新挂上收消息回调，再向手机要最新读数。
+ * 不要 close()：关掉单例后，手机推送进不来。
+ */
+export function resume() {
+  if (!conn) {
+    start()
+    scheduleSyncRetry()
+    return
+  }
+  try {
+    bindConn()
+  } catch (e) {
+    console.warn('zhitang-band: interconnect resume bind', e)
+  }
+  requestSync()
+  scheduleSyncRetry()
+}
+
 export function stop() {
+  clearSyncRetry()
   if (exitTimer) {
     try {
       clearTimeout(exitTimer)

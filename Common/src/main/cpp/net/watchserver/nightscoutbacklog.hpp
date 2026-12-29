@@ -257,4 +257,23 @@ public:
     }
 };
 
+/* Nightscout keeps one glucose timeline. Two sensors posting at once make the current
+   value jump between them, so a pass uploads the main sensor only. `current` is that
+   sensor's slot; when nothing is selected, the newest slot is the one the rest of the
+   app already falls back to. */
+inline int uploadSensorIndex(const int current, const int last) {
+    if (last < 0)
+        return -1;
+    if (current >= 0 && current <= last)
+        return current;
+    return last;
+}
+
+/* A sensor that is not being uploaded keeps only its newest reading pending. Switching
+   to it then sends that reading, and does not replay the history Nightscout already
+   covered with the previous main sensor. */
+inline int secondaryHoldCursor(const int length) {
+    return length > 0 ? length - 1 : 0;
+}
+
 } // namespace nightscout_backlog

@@ -11,8 +11,7 @@ import com.zkcarl.zhitang.settings.SettingsRegistry
 
 /**
  * Toggles for pushing the latest glucose frame to a Xiaomi Vela band RPK
- * (`com.zkcarl.zhitang`) through xms-wearable interconnect, or through the
- * phone as the band host.
+ * (`com.zkcarl.zhitang`) through the phone as the band host.
  *
  * Push default is on. Automatic pushes leave 知糖 closed on the band and do
  * not send a band notification.
@@ -38,9 +37,9 @@ class XiaomiBandPushSettings private constructor() {
     fun setEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
         if (enabled) {
+            if (!isAppHost(context)) setAppHost(context, true)
             XiaomiBandGlucosePush.onEnabled(context)
         } else {
-            XiaomiBandInterconnect.release()
             XiaomiBandHost.stop()
         }
     }
@@ -73,7 +72,7 @@ class XiaomiBandPushSettings private constructor() {
         prefs(context).edit()
             .putString(KEY_AUTH_KEY, XiaomiBandWire.normalizeAuthKey(raw))
             .apply()
-        if (isAppHost(context) && isEnabled(context)) {
+        if (isEnabled(context)) {
             XiaomiBandHost.stop()
             XiaomiBandHost.start(context)
         }
@@ -90,7 +89,7 @@ class XiaomiBandPushSettings private constructor() {
         prefs(context).edit()
             .putString(KEY_MAC, XiaomiBandGadgetbridge.normalizeMac(mac))
             .apply()
-        if (isAppHost(context) && isEnabled(context)) {
+        if (isEnabled(context)) {
             XiaomiBandHost.stop()
             XiaomiBandHost.start(context)
         }

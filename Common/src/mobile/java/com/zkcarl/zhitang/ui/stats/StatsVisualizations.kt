@@ -1,5 +1,8 @@
 package com.zkcarl.zhitang.ui.stats
 
+import com.zkcarl.zhitang.ui.theme.textSecondary
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -389,7 +392,7 @@ internal fun HourlyExposureRibbon(
                     text = String.format(Locale.getDefault(), "%02d", hour),
                     modifier = Modifier.weight(if (index == 0 || index == 4) 0.5f else 1f),
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum, lnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    color = textTertiary(),
                     textAlign = when (index) {
                         0 -> TextAlign.Start
                         4 -> TextAlign.End
@@ -478,7 +481,7 @@ internal fun CalendarHeatGrid(
                                     fontFeatureSettings = "tnum, lnum"
                                 ),
                                 color = if (day != null) {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                                    textSecondary()
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },

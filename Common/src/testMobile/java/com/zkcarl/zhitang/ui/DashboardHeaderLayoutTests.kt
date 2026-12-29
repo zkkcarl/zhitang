@@ -2,6 +2,7 @@ package com.zkcarl.zhitang.ui
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -176,8 +177,68 @@ class DashboardHeaderLayoutTests {
         assertEquals(left("3MH01") + (14 + 8) * 2f, left("5 / 15"), 0f)
     }
 
+    @Test fun spotlightPairWrapsTheReadingAndLeavesTheHomeBodyItsHeight() {
+        val now = System.currentTimeMillis()
+        val at = now - 20_000L
+        val history = listOf(
+            GlucosePoint(
+                value = 4.9f,
+                time = "",
+                timestamp = at,
+                rawValue = 4.9f,
+                sensorSerial = SENSOR
+            )
+        )
+        val snapshot = CurrentDisplaySource.Snapshot(
+            timeMillis = at, rate = 0.4f, sensorId = SENSOR, sensorGen = 0, index = 0, viewMode = 0,
+            source = "test", autoValue = 4.9f, rawValue = 4.9f, sharedDisplayValue = 4.9f, sharedMgdl = 88,
+            isMmol = true,
+            displayValues = DisplayValues(primaryValue = 4.9f, primaryStr = "4.9", fullFormatted = "4.9", secondaryStr = "3.6")
+        )
+        compose.setContent {
+            ZhitangTheme(ThemeMode.LIGHT) {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                    Box(Modifier.fillMaxSize().testTag("viewport")) {
+                        Box(Modifier.width(HEADER_WIDTH_DP.dp).testTag("header")) {
+                            DashboardCombinedHeader(
+                                currentGlucose = "4.9",
+                                currentRate = 0.4f,
+                                viewMode = 0,
+                                latestPoint = history.last(),
+                                sensorName = SENSOR,
+                                daysRemaining = "5 / 15",
+                                sensorStatus = "",
+                                activeSensors = listOf(SENSOR, PEER),
+                                sensorProgress = 0.33f,
+                                currentDay = 5,
+                                history = history,
+                                currentSnapshot = snapshot,
+                                dataState = DisplayDataState.Status(DisplayDataState.Kind.FRESH, true, at, now - at),
+                                isMmol = true,
+                                peerReadings = listOf(
+                                    PeerCurrentReading(PEER, "4.6", "5.4", 0.3f, at)
+                                ),
+                                showSensorPanel = false,
+                                spotlight = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("4.9").assertExists()
+        compose.onNodeWithText("4.6").assertExists()
+        val headerHeight = compose.onNodeWithTag("header").fetchSemanticsNode().boundsInRoot.height
+        val viewportHeight = compose.onNodeWithTag("viewport").fetchSemanticsNode().boundsInRoot.height
+        val readingTop = compose.onNodeWithText("4.9").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("paired spotlight stays a short header, height=$headerHeight viewport=$viewportHeight", headerHeight < viewportHeight / 3f)
+        assertTrue("paired reading stays at the top of the header, top=$readingTop", readingTop < 80f * 2f)
+    }
+
     private companion object {
         const val SENSOR = "3MH01MABCDE"
+        const val PEER = "OTTAIPEER01"
         const val HEADER_WIDTH_DP = 328
     }
 }

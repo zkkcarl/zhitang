@@ -1,5 +1,7 @@
 package com.zkcarl.zhitang.ui.setup
 
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
@@ -214,7 +216,7 @@ fun ManualSensorEntryDialog(
                         batchValid = batch.length in 8..16
                     },
                     label = { Text(stringResource(R.string.batch_code_label)) },
-                    placeholder = { Text(batchExample, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
+                    placeholder = { Text(batchExample, color = textTertiary()) },
                     supportingText = { Text(stringResource(R.string.batch_code_supporting, batchExample)) },
                     singleLine = true,
                     isError = batch.isNotEmpty() && !batchValid,
@@ -227,7 +229,7 @@ fun ManualSensorEntryDialog(
                         serial = it.uppercase().filter { c -> c.isLetterOrDigit() }
                     },
                     label = { Text(stringResource(R.string.serial_number_label)) },
-                    placeholder = { Text(serialExample, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
+                    placeholder = { Text(serialExample, color = textTertiary()) },
                     supportingText = {
                         if (serialTypeMismatch) {
                             Text(
@@ -292,7 +294,7 @@ fun ManualTransmitterEntryDialog(
                     onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() } },
                     label = { Text(stringResource(R.string.transmitter_id_label)) },
                     // ui-guardrails: allow text_literal - an example transmitter ID
-                    placeholder = { Text("TW6CCWHS9L7D", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
+                    placeholder = { Text("TW6CCWHS9L7D", color = textTertiary()) },
                     supportingText = { Text(stringResource(R.string.transmitter_id_supporting)) },
                     singleLine = true,
                     isError = code.isNotEmpty() && !isValid,

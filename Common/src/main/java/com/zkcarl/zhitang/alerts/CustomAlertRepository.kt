@@ -28,6 +28,26 @@ object CustomAlertRepository {
         return list
     }
 
+    /** Custom thresholds are display-unit numbers compared with the live reading. */
+    @JvmStatic
+    fun convertDisplayUnit(fromMmol: Boolean, toMmol: Boolean) {
+        if (fromMmol == toMmol) return
+        if (Applic.app == null) return
+        val current = getAll()
+        if (current.isEmpty()) return
+        saveAll(
+            current.map { alert ->
+                alert.copy(
+                    threshold = AlertThresholdUnits.convertDisplayValue(
+                        alert.threshold,
+                        fromMmol,
+                        toMmol,
+                    ),
+                )
+            },
+        )
+    }
+
     fun saveAll(alerts: List<CustomAlertConfig>) {
         val jsonArray = JSONArray()
         alerts.forEach { 

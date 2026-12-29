@@ -2,6 +2,8 @@
 
 package com.zkcarl.zhitang.ui.alerts
 
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import android.content.Context
 import android.os.VibrationEffect
@@ -1933,7 +1935,7 @@ private fun TimelineVisualization(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = textTertiary(),
                 fontSize = 9.sp
             )
         }

@@ -262,7 +262,21 @@ object OutboundApiSettings {
 
     @JvmStatic
     fun save(context: Context = Applic.app, config: Config) {
-        val normalized = config.copy(enabled = true)
+        synchronized(this) {
+            // The settings screen saves a snapshot it loaded earlier. Delivery
+            // state written since then (message ids, queue stamps) stays with
+            // the live cache so that save cannot roll it back.
+            saveLocked(context, config, preserveRuntimeState = true)
+        }
+    }
+
+    private fun saveLocked(context: Context, config: Config, preserveRuntimeState: Boolean) {
+        val incoming = config.copy(enabled = true)
+        val normalized = if (preserveRuntimeState) {
+            preserveRuntimeState(incoming, cachedConfig)
+        } else {
+            incoming
+        }
         cachedConfig = normalized
         prefs(context).edit()
             .putBoolean(KEY_ENABLED, true)
@@ -271,6 +285,28 @@ object OutboundApiSettings {
         // Adding, editing or disabling an SMS destination has to take effect without
         // waiting for the next reading — the watchdog is what makes it do anything.
         runCatching { com.zkcarl.zhitang.sms.SmsWatchdog.ensureRunning(context) }
+    }
+
+    private fun preserveRuntimeState(incoming: Config, current: Config?): Config {
+        if (current == null) return incoming
+        val live = current.destinations.associateBy { it.id }
+        return incoming.copy(
+            destinations = incoming.destinations.map { destination ->
+                val runtime = live[destination.id] ?: return@map destination
+                destination.copy(
+                    lastQueuedEventId = runtime.lastQueuedEventId,
+                    lastQueuedAtMs = runtime.lastQueuedAtMs,
+                    lastAttemptAtMs = runtime.lastAttemptAtMs,
+                    lastSuccessAtMs = runtime.lastSuccessAtMs,
+                    lastResponseCode = runtime.lastResponseCode,
+                    lastError = runtime.lastError,
+                    lastMessageIdByRecipient = runtime.lastMessageIdByRecipient,
+                    lastSentAtMsByRecipient = runtime.lastSentAtMsByRecipient,
+                    lastSentMgdlByRecipient = runtime.lastSentMgdlByRecipient,
+                    lastStaleAtMsByRecipient = runtime.lastStaleAtMsByRecipient,
+                )
+            },
+        )
     }
 
     @JvmStatic
@@ -357,6 +393,51 @@ object OutboundApiSettings {
     fun recordQueued(context: Context, destinationId: String, eventId: String, nowMs: Long) {
         updateDestination(context, destinationId, persist = false) {
             it.copy(lastQueuedEventId = eventId, lastQueuedAtMs = nowMs)
+        }
+    }
+
+    data class QueueReservation(
+        val destinationId: String,
+        val eventId: String,
+        val previousEventId: String,
+        val previousQueuedAtMs: Long,
+    )
+
+    /**
+     * Claims the rate-limit and dedup slot for one reading. Call this only after
+     * the send can actually enter the queue; [releaseQueueReservation] undoes it
+     * when every recipient is then rejected.
+     */
+    fun reserveQueue(
+        context: Context,
+        destinationId: String,
+        eventId: String,
+        nowMs: Long,
+    ): QueueReservation? {
+        synchronized(this) {
+            val destination = load(context).findDestination(destinationId) ?: return null
+            if (!shouldQueue(context, destination, eventId, nowMs)) return null
+            val reservation = QueueReservation(
+                destinationId = destinationId,
+                eventId = eventId,
+                previousEventId = destination.lastQueuedEventId,
+                previousQueuedAtMs = destination.lastQueuedAtMs,
+            )
+            recordQueued(context, destinationId, eventId, nowMs)
+            return reservation
+        }
+    }
+
+    fun releaseQueueReservation(context: Context, reservation: QueueReservation) {
+        synchronized(this) {
+            val destination = load(context).findDestination(reservation.destinationId) ?: return
+            if (destination.lastQueuedEventId != reservation.eventId) return
+            updateDestination(context, reservation.destinationId, persist = false) {
+                it.copy(
+                    lastQueuedEventId = reservation.previousEventId,
+                    lastQueuedAtMs = reservation.previousQueuedAtMs,
+                )
+            }
         }
     }
 
@@ -454,15 +535,17 @@ object OutboundApiSettings {
         persist: Boolean = true,
         transform: (Destination) -> Destination
     ) {
-        val config = load(context)
-        val updated = config.destinations.map { destination ->
-            if (destination.id == destinationId) transform(destination) else destination
-        }
-        val updatedConfig = config.copy(destinations = updated)
-        if (persist) {
-            save(context, updatedConfig)
-        } else {
-            cachedConfig = updatedConfig
+        synchronized(this) {
+            val config = load(context)
+            val updated = config.destinations.map { destination ->
+                if (destination.id == destinationId) transform(destination) else destination
+            }
+            val updatedConfig = config.copy(destinations = updated)
+            if (persist) {
+                saveLocked(context, updatedConfig, preserveRuntimeState = false)
+            } else {
+                cachedConfig = updatedConfig
+            }
         }
     }
 

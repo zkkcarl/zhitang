@@ -21,6 +21,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.zkcarl.zhitang.MainActivity
+import com.zkcarl.zhitang.PhoneNotificationStay
 import com.zkcarl.zhitang.R
 
 internal object ICanHealthCloudStatusNotifier {
@@ -77,6 +78,7 @@ internal object ICanHealthCloudStatusNotifier {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(notificationId, notification)
     }

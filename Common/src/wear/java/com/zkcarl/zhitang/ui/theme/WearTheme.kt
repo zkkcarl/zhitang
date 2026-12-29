@@ -31,8 +31,8 @@ val PlexDataCondensed = FontFamily(plexFont(500, 85f))
 
 private val WearUiSans = FontFamily(
     Font(R.font.noto_sans_sc_regular, weight = FontWeight.Normal),
-    Font(R.font.noto_sans_sc_regular, weight = FontWeight.Medium),
-    Font(R.font.noto_sans_sc_regular, weight = FontWeight.SemiBold),
+    Font(R.font.noto_sans_sc_medium, weight = FontWeight.Medium),
+    Font(R.font.noto_sans_sc_medium, weight = FontWeight.SemiBold),
 )
 
 /**

@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.zkcarl.zhitang.InsulinPenManager
 import com.zkcarl.zhitang.MainActivity
+import com.zkcarl.zhitang.PhoneNotificationStay
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.ui.PendingNavigation
 
@@ -92,6 +93,7 @@ internal object PenImportNotifier {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setTimeoutAfter(timeoutMillis)
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(NOTIFICATION_ID, notification)
     }

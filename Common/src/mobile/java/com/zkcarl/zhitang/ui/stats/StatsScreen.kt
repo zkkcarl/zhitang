@@ -2,6 +2,8 @@
 
 package com.zkcarl.zhitang.ui.stats
 
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import androidx.compose.material3.LinearWavyProgressIndicator
 import com.zkcarl.zhitang.ui.components.IconButtonTooltip
 import androidx.compose.material3.IconButtonDefaults
@@ -1397,7 +1399,7 @@ internal fun PatternsHeader(subtitle: String, primary: String, secondary: String
                 Text(
                     text = secondary,
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum, lnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    color = textTertiary(),
                     textAlign = TextAlign.End,
                     maxLines = 2
                 )
@@ -1414,7 +1416,7 @@ internal fun PatternsHeader(subtitle: String, primary: String, secondary: String
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
+                color = textTertiary()
             )
         }
     }
@@ -2611,7 +2613,7 @@ private fun PostMealReviewCard(
             Text(
                 text = "列表是索引，点开看分析",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                color = textTertiary(),
             )
             if (meals.isEmpty()) {
                 Text(
@@ -2805,7 +2807,7 @@ private fun PostMealReviewSheetContent(
                 Text(
                     text = "实测 · 餐后 4 小时",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    color = textTertiary(),
                 )
                 MealReviewSparkline(
                     points = sparkPoints,

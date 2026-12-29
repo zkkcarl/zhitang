@@ -1,5 +1,8 @@
 package com.zkcarl.zhitang.ui.stats
 
+import com.zkcarl.zhitang.ui.theme.textPrimary
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import com.zkcarl.zhitang.ui.theme.AppSpace
 import com.zkcarl.zhitang.ui.theme.v3GroupedCellColor
@@ -349,7 +352,7 @@ internal fun ScoreTile(
                         fontFeatureSettings = "tnum, lnum",
                         lineHeight = 18.sp
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.74f),
+                    color = textTertiary(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1201,7 +1204,7 @@ internal fun PinnedMetricChip(
                         maxFontSize = valueStyle.fontSize,
                         stepSize = 0.25.sp
                     ),
-                    color = tone.copy(alpha = 0.92f),
+                    color = textPrimary(),
                     maxLines = 1,
                     softWrap = false,
                     // Whole means nothing clipped. Auto-size exists so the value never

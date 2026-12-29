@@ -17,9 +17,9 @@
 **结论：没有「只更新表盘数据文件、永不弹快应用」的可靠通道。**  
 知糖自动推送不打开手环上的知糖。知糖在运行时写 `cgm.txt`；关掉后表盘停在上一次写好的读数。
 
-**我们采用：CGMBand/知糖已有 interconnect 推送 + band10-cgm 的「RPK 写文件 / Lua 表盘读文件」。**  
-手机 `sendMessage` → 运行中的 RPK 写 `internal://files/cgm.txt` → 主页 Lua 读  
-`/data/quickapp/files/com.zkcarl.zhitang/cgm.txt`。  
+**我们采用：知糖自己连接手环推送 + band10-cgm 的「RPK 写文件 / Lua 表盘读文件」。**  
+手机把读数发给运行中的知糖 → RPK 写 `internal://files/cgm.txt` → 主页 Lua 读  
+`/data/quickapp/files/com.zkcarl.zhitang/cgm.txt`。表盘和快应用可在知糖的小米手环页安装。  
 详见上级 [README](../README.md)。
 
 参考源码：
@@ -33,7 +33,7 @@
 | 产物 | 路径 |
 |---|---|
 | 快应用（写 cgm.txt） | `../dist/com.zkcarl.zhitang.debug.0.1.8.rpk` |
-| Lua 表盘包 | `dist/zhitang-cgm.face`（本目录 `python tools/pack_face.py`） |
+| Lua 表盘包 | `dist/zhitang-cgm.face`、格子表盘 `dist/zhitang-super.face`（本目录 `python tools/pack_face.py`） |
 | EasyFace 工程 | `easyface/`（用 EasyFace / 米坛工具打开 `ZhitangCgm.fprj`） |
 | 数据契约 | `FACE_DATA.md` |
 
@@ -84,7 +84,8 @@ python tools/pack_face.py
 ```
 watchface/
   FACE_DATA.md          # cgm.txt 契约
-  lua/                  # 表盘源码（pack_face 输入）
+  lua/                  # 知糖CGM 表盘源码（pack_face 输入）
+  lua_super/            # 超级表盘：格子里有知糖血糖
   easyface/             # EasyFace 工程副本
   samples/cgm.txt       # 样例数据
   tools/pack_face.py    # → dist/zhitang-cgm.face

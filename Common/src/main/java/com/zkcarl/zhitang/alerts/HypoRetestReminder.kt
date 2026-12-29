@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.zkcarl.zhitang.ExactAlarms
 import com.zkcarl.zhitang.Log
 import com.zkcarl.zhitang.MainActivity
+import com.zkcarl.zhitang.PhoneNotificationStay
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.receivers.HypoRetestReminderReceiver
 
@@ -77,6 +78,7 @@ object HypoRetestReminder {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
+            .setLocalOnly(PhoneNotificationStay.staysOnPhone(app))
             .build()
         manager.notify(NOTIFICATION_ID, notification)
     }

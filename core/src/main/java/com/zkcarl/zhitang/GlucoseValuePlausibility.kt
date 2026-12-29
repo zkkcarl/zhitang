@@ -11,12 +11,17 @@ package com.zkcarl.zhitang
  * data that is about to be stored or synced, not merely shown.
  */
 object GlucoseValuePlausibility {
-    private const val MIN_GLUCOSE_MGDL = 20f
-    private const val MAX_GLUCOSE_MGDL = 600f
+    /** Global glucose value range used after calibration, before storage, and before sync/export. */
+    const val MIN_GLUCOSE_MGDL = 20f
+    const val MAX_GLUCOSE_MGDL = 600f
 
     @JvmStatic
     fun isPlausibleMgdl(value: Float): Boolean =
         value.isFinite() && value in MIN_GLUCOSE_MGDL..MAX_GLUCOSE_MGDL
+
+    @JvmStatic
+    fun clampToPlausibleMgdl(value: Float): Float =
+        value.coerceIn(MIN_GLUCOSE_MGDL, MAX_GLUCOSE_MGDL)
 
     @JvmStatic
     fun isPlausibleDisplayValue(value: Float, isMmol: Boolean): Boolean {

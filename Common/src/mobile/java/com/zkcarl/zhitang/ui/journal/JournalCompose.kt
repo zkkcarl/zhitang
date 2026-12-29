@@ -2,6 +2,8 @@
 
 package com.zkcarl.zhitang.ui.journal
 
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.paperFilterChipShapes
 import com.zkcarl.zhitang.ui.theme.paperIconButtonShapes
@@ -1779,7 +1781,7 @@ private fun JournalDoseAssistCard(
                         color = if (suggestion != null) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            textTertiary()
                         }
                     )
                     FlowRow(
@@ -1822,7 +1824,7 @@ private fun JournalDoseAssistCard(
                         color = if (coveredCarbsSuggestion != null) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            textTertiary()
                         }
                     )
                 }

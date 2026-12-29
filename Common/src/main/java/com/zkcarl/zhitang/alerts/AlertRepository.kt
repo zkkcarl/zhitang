@@ -503,6 +503,40 @@ object AlertRepository {
     }
 
     /**
+     * Rewrites every stored display-unit glucose threshold after the user
+     * switches mmol/L ↔ mg/dL. Native legacy alarms are converted by
+     * [com.zkcarl.zhitang.Natives.setunit]; these preference values are not.
+     * Fall-rate suppression stays in mg/dL per minute and is left alone.
+     */
+    @JvmStatic
+    fun convertDisplayUnit(fromMmol: Boolean, toMmol: Boolean) {
+        if (fromMmol == toMmol) return
+        if (Applic.app == null) return
+        val editor = prefs.edit()
+        for (type in AlertType.entries) {
+            convertPref(editor, keyThreshold(type), fromMmol, toMmol)
+            convertPref(editor, keyDeltaThreshold(type), fromMmol, toMmol)
+            convertPref(editor, keyDeltaBorder(type), fromMmol, toMmol)
+            convertPref(editor, keyRearmMargin(type), fromMmol, toMmol)
+        }
+        editor.apply()
+        invalidateConfigCache()
+    }
+
+    private fun convertPref(
+        editor: SharedPreferences.Editor,
+        key: String,
+        fromMmol: Boolean,
+        toMmol: Boolean,
+    ) {
+        if (!prefs.contains(key)) return
+        val stored = prefs.getFloat(key, 0f)
+        // 0 is a real rearm-margin opt-out and must stay 0.
+        if (!stored.isFinite() || stored <= 0f) return
+        editor.putFloat(key, AlertThresholdUnits.convertDisplayValue(stored, fromMmol, toMmol))
+    }
+
+    /**
      * Save configuration for an alert type.
      * For legacy types, writes to both SharedPreferences and Natives.
      */

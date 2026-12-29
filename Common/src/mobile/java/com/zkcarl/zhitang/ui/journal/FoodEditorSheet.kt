@@ -2,6 +2,8 @@
 
 package com.zkcarl.zhitang.ui.journal
 
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.paperIconButtonShapes
@@ -487,7 +489,7 @@ private fun FoodEditorField(
                                     Text(
                                         text = placeholder,
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+                                        color = textTertiary()
                                     )
                                 }
                                 innerTextField()

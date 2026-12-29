@@ -17,10 +17,16 @@ import javax.crypto.spec.SecretKeySpec
  * as the HMAC input during the handshake.
  */
 object XiaomiBandWire {
+    const val TYPE_NACK = 0
     const val TYPE_ACK = 1
     const val TYPE_SESSION = 2
     const val TYPE_DATA = 3
+    const val SESSION_RESPONSE = 2
+    const val SESSION_KEY_TX_WIN = 3
+    const val SESSION_KEY_SEND_TIMEOUT = 4
+    const val SESSION_KEY_MAX_PACKET = 2
     const val CHANNEL_PROTO = 1
+    const val CHANNEL_MASS = 2
     const val OPCODE_PLAIN = 1
     const val OPCODE_ENCRYPTED = 2
 
@@ -37,13 +43,22 @@ object XiaomiBandWire {
     const val NOTIFY_SEND = 0
     const val NOTIFY_SCREEN_SET = 7
     const val GLUCOSE_NOTIFY_ID = 0x5A17
+    const val CMD_WATCHFACE = 4
+    const val FACE_SET = 1
+    const val FACE_PREPARE = 4
+    const val FACE_INSTALL_RESULT = 5
     const val CMD_RPK = 20
     const val RPK_LIST = 0
+    const val RPK_PREPARE = 1
+    const val RPK_INSTALL_RESULT = 2
     const val RPK_LAUNCH = 4
     const val RPK_LAUNCHED = 6
     const val RPK_SESSION = 7
     const val RPK_MESSAGE = 8
     const val RPK_FROM_BAND = 9
+    const val CMD_MASS = 22
+    const val MASS_PREPARE = 0
+    const val PREPARE_READY = 0
 
     /** Documented phone capability sent during Band 9 authentication. */
     const val PHONE_CAPABILITY = 25_171_686
@@ -53,6 +68,12 @@ object XiaomiBandWire {
     )
 
     data class Frame(val type: Int, val seq: Int, val body: ByteArray)
+
+    data class SessionParams(
+        val txWindow: Int,
+        val sendTimeoutMs: Int,
+        val maxPacketSize: Int,
+    )
 
     data class SessionKeys(
         val decKey: ByteArray,
@@ -73,7 +94,9 @@ object XiaomiBandWire {
         val launchedPackage: String = "",
         val messagePackage: String = "",
         val message: String = "",
+        val messageFingerprint: ByteArray = ByteArray(0),
         val statusPackage: String = "",
+        val statusFingerprint: ByteArray = ByteArray(0),
         val wearing: Boolean? = null,
         val sleeping: Boolean? = null,
         val battery: Int? = null,
@@ -82,6 +105,12 @@ object XiaomiBandWire {
         val model: String = "",
         val serial: String = "",
         val systemFields: String = "",
+        val prepareStatus: Int? = null,
+        val expectedSliceLength: Int = 0,
+        val remainLength: Int = 0,
+        val canReplace: Boolean = false,
+        val installCode: Int? = null,
+        val installId: String = "",
     )
 
     fun normalizeAuthKey(raw: String): String {
@@ -125,6 +154,37 @@ object XiaomiBandWire {
 
     fun ack(seq: Int): ByteArray = encode(TYPE_ACK, seq, ByteArray(0))
 
+    /**
+     * Band session response: opcode, then TLV entries of key, little-endian size, value.
+     * Band 9 class devices often advertise a transmit window of 3.
+     */
+    fun parseSessionConfig(body: ByteArray): SessionParams? {
+        if (body.isEmpty()) return null
+        val opcode = body[0].toInt() and 0xff
+        if (opcode != SESSION_RESPONSE && opcode != 1) return null
+        var txWindow = 0
+        var sendTimeoutMs = 0
+        var maxPacketSize = 0
+        var i = 1
+        while (i + 3 <= body.size) {
+            val key = body[i].toInt() and 0xff
+            val size = (body[i + 1].toInt() and 0xff) or ((body[i + 2].toInt() and 0xff) shl 8)
+            i += 3
+            if (size < 0 || i + size > body.size) break
+            if (size >= 2) {
+                val value = (body[i].toInt() and 0xff) or ((body[i + 1].toInt() and 0xff) shl 8)
+                when (key) {
+                    SESSION_KEY_TX_WIN -> txWindow = value
+                    SESSION_KEY_SEND_TIMEOUT -> sendTimeoutMs = value
+                    SESSION_KEY_MAX_PACKET -> maxPacketSize = value
+                }
+            }
+            i += size
+        }
+        if (txWindow <= 0 && sendTimeoutMs <= 0 && maxPacketSize <= 0) return null
+        return SessionParams(txWindow, sendTimeoutMs, maxPacketSize)
+    }
+
     fun dataFrame(seq: Int, channel: Int, opcode: Int, payload: ByteArray): ByteArray {
         val body = ByteArray(2 + payload.size)
         body[0] = channel.toByte()
@@ -158,7 +218,9 @@ object XiaomiBandWire {
                 i++
                 continue
             }
-            frames.add(Frame(buffer[i + 2].toInt() and 0xff, buffer[i + 3].toInt() and 0xff, body))
+            // Low 4 bits are the packet type. Bit 4 is the FRX flag; Gadgetbridge
+            // and AstroBox both mask it before deciding whether to ACK the frame.
+            frames.add(Frame(buffer[i + 2].toInt() and 0x0f, buffer[i + 3].toInt() and 0xff, body))
             i += 8 + len
         }
         return frames to buffer.copyOfRange(i, buffer.size)
@@ -313,6 +375,38 @@ object XiaomiBandWire {
     fun rpkListCommand(): ByteArray =
         ProtoWriter().varint(1, CMD_RPK).varint(2, RPK_LIST).toByteArray()
 
+    fun watchfacePrepareCommand(faceId: String, fileSize: Int): ByteArray {
+        val info = ProtoWriter().string(1, faceId).varint(2, fileSize).toByteArray()
+        val face = ProtoWriter().message(6, info).toByteArray()
+        return ProtoWriter().varint(1, CMD_WATCHFACE).varint(2, FACE_PREPARE).message(6, face).toByteArray()
+    }
+
+    fun watchfaceSetCommand(faceId: String): ByteArray {
+        val face = ProtoWriter().string(2, faceId).toByteArray()
+        return ProtoWriter().varint(1, CMD_WATCHFACE).varint(2, FACE_SET).message(6, face).toByteArray()
+    }
+
+    fun rpkPrepareCommand(packageName: String, versionCode: Int, packageSize: Int): ByteArray {
+        val request = ProtoWriter()
+            .string(1, packageName)
+            .varint(2, versionCode)
+            .varint(3, packageSize)
+            .toByteArray()
+        val rpk = ProtoWriter().message(2, request).toByteArray()
+        return ProtoWriter().varint(1, CMD_RPK).varint(2, RPK_PREPARE).message(22, rpk).toByteArray()
+    }
+
+    fun massPrepareCommand(dataType: Int, fileMd5: ByteArray, fileLength: Int): ByteArray {
+        val request = ProtoWriter()
+            .varint(1, dataType)
+            .bytes(2, fileMd5)
+            .varint(3, fileLength)
+            .varint(4, 0)
+            .toByteArray()
+        val mass = ProtoWriter().message(1, request).toByteArray()
+        return ProtoWriter().varint(1, CMD_MASS).varint(2, MASS_PREPARE).message(24, mass).toByteArray()
+    }
+
     fun launchCommand(packageName: String, fingerprint: ByteArray, target: String): ByteArray {
         val basic = basicInfo(packageName, fingerprint)
         val launch = ProtoWriter().message(1, basic).string(2, target).toByteArray()
@@ -347,7 +441,9 @@ object XiaomiBandWire {
         var launched = ""
         var messagePackage = ""
         var message = ""
+        var messageFingerprint = ByteArray(0)
         var statusPackage = ""
+        var statusFingerprint = ByteArray(0)
         var wearing: Boolean? = null
         var sleeping: Boolean? = null
         var battery: Int? = null
@@ -356,6 +452,12 @@ object XiaomiBandWire {
         var model = ""
         var serial = ""
         var systemFields = ""
+        var prepareStatus: Int? = null
+        var expectedSliceLength = 0
+        var remainLength = 0
+        var canReplace = false
+        var installCode: Int? = null
+        var installId = ""
         fields.bytes(3)?.let { authBytes ->
             val auth = ProtoReader(authBytes).fields() ?: return@let
             auth.bytes(31)?.let { watchBytes ->
@@ -412,12 +514,62 @@ object XiaomiBandWire {
                     parseApp(item)?.let { apps.add(it) }
                 }
             }
-            rpk.bytes(5)?.let { statusPackage = parseApp(it)?.packageName.orEmpty() }
+            rpk.bytes(5)?.let { statusBytes ->
+                parseApp(statusBytes)?.let { app ->
+                    statusPackage = app.packageName
+                    statusFingerprint = app.fingerprint
+                }
+            }
             if (subtype == RPK_LAUNCHED) launched = statusPackage
             rpk.bytes(9)?.let { msgBytes ->
                 val msg = ProtoReader(msgBytes).fields() ?: return@let
-                messagePackage = msg.bytes(1)?.let { parseApp(it)?.packageName }.orEmpty()
+                msg.bytes(1)?.let { parseApp(it) }?.let { app ->
+                    messagePackage = app.packageName
+                    messageFingerprint = app.fingerprint
+                }
                 message = msg.bytes(2)?.toString(Charsets.UTF_8).orEmpty()
+            }
+            rpk.bytes(3)?.let { prepareBytes ->
+                val prepare = ProtoReader(prepareBytes).fields() ?: return@let
+                prepare.varint(1)?.let { prepareStatus = it }
+                prepare.varint(2)?.let { expectedSliceLength = it }
+            }
+            rpk.bytes(4)?.let { resultBytes ->
+                val result = ProtoReader(resultBytes).fields() ?: return@let
+                result.varint(1)?.let { installCode = it }
+                installId = result.bytes(2)?.toString(Charsets.UTF_8).orEmpty()
+                result.bytes(3)?.let { appBytes ->
+                    val app = ProtoReader(appBytes).fields()
+                    val name = app?.bytes(1)?.toString(Charsets.UTF_8).orEmpty()
+                    if (name.isNotEmpty()) installId = name
+                }
+            }
+        }
+        fields.bytes(6)?.let { faceBytes ->
+            val face = ProtoReader(faceBytes).fields() ?: return@let
+            face.varint(5)?.let {
+                if (subtype == FACE_INSTALL_RESULT) installCode = it else prepareStatus = it
+            }
+            face.bytes(9)?.let { replyBytes ->
+                val reply = ProtoReader(replyBytes).fields() ?: return@let
+                reply.bytes(1)?.toString(Charsets.UTF_8)?.let { if (it.isNotEmpty()) installId = it }
+                reply.varint(2)?.let { prepareStatus = it }
+                reply.varint(4)?.let { expectedSliceLength = it }
+                reply.varint(5)?.let { canReplace = it != 0 }
+            }
+            face.bytes(7)?.let { resultBytes ->
+                val result = ProtoReader(resultBytes).fields() ?: return@let
+                installId = result.bytes(1)?.toString(Charsets.UTF_8).orEmpty()
+                result.varint(2)?.let { installCode = it }
+            }
+        }
+        fields.bytes(24)?.let { massBytes ->
+            val mass = ProtoReader(massBytes).fields() ?: return@let
+            mass.bytes(2)?.let { replyBytes ->
+                val reply = ProtoReader(replyBytes).fields() ?: return@let
+                reply.varint(2)?.let { prepareStatus = it }
+                reply.varint(4)?.let { remainLength = it }
+                reply.varint(5)?.let { expectedSliceLength = it }
             }
         }
         return BandCommand(
@@ -428,7 +580,9 @@ object XiaomiBandWire {
             launchedPackage = launched,
             messagePackage = messagePackage,
             message = message,
+            messageFingerprint = messageFingerprint,
             statusPackage = statusPackage,
+            statusFingerprint = statusFingerprint,
             wearing = wearing,
             sleeping = sleeping,
             battery = battery,
@@ -437,6 +591,12 @@ object XiaomiBandWire {
             model = model,
             serial = serial,
             systemFields = systemFields,
+            prepareStatus = prepareStatus,
+            expectedSliceLength = expectedSliceLength,
+            remainLength = remainLength,
+            canReplace = canReplace,
+            installCode = installCode,
+            installId = installId,
         )
     }
 
@@ -547,8 +707,13 @@ object XiaomiBandWire {
         return cipher.doFinal(input)
     }
 
-    private fun basicInfo(packageName: String, fingerprint: ByteArray): ByteArray =
-        ProtoWriter().string(1, packageName).bytes(2, fingerprint).toByteArray()
+    private fun basicInfo(packageName: String, fingerprint: ByteArray): ByteArray {
+        val info = ProtoWriter().string(1, packageName)
+        // The band accepts a status or message that names the package. An empty
+        // fingerprint field is worse than leaving the sha out.
+        if (fingerprint.isNotEmpty()) info.bytes(2, fingerprint)
+        return info.toByteArray()
+    }
 
     private fun parseApp(bytes: ByteArray): InstalledApp? {
         val fields = ProtoReader(bytes).fields() ?: return null

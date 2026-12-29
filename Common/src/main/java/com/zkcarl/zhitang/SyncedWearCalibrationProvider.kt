@@ -228,10 +228,15 @@ object SyncedWearCalibrationProvider : CalibrationProvider {
             points = resolved,
             tuning = tuning,
         )
-        val correctedSource = com.zkcarl.zhitang.data.calibration.CalibrationMath.sanitizeCalibratedValue(
-            computation.prediction,
-            sourceValue,
+        // sanitizeCalibratedValue clamps to the global plausible mg/dL range.
+        // The prediction is in source units, so convert to mg/dL, sanitize, then
+        // return to source units. The fallback is the input value in mg/dL.
+        val predictedMgdl = computation.prediction * sourceScale
+        val correctedMgdl = com.zkcarl.zhitang.data.calibration.CalibrationMath.sanitizeCalibratedValue(
+            predictedMgdl,
+            value * watchUnitMgdlPerUnit,
         )
+        val correctedSource = correctedMgdl / sourceScale
         val finalSource = if (tuning.applyToPast) {
             correctedSource
         } else {
@@ -243,7 +248,7 @@ object SyncedWearCalibrationProvider : CalibrationProvider {
             )
         }
         if (!finalSource.isFinite() || finalSource <= 0f) return value
-        return (finalSource * sourceScale / watchUnitMgdlPerUnit).toFloat()
+        return finalSource * sourceScale / watchUnitMgdlPerUnit
     }
 
     override fun getIntegratedCalibrationFingerprint(sensorId: String?, isRawMode: Boolean): Long {

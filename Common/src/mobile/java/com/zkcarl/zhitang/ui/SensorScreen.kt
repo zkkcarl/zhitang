@@ -578,7 +578,14 @@ fun SensorScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(fabPadding)
+                    // The tab bar overlays this page, so the FAB sits above that inset.
+                    .padding(
+                        start = fabPadding,
+                        end = fabPadding,
+                        top = fabPadding,
+                        bottom = fabPadding +
+                            com.zkcarl.zhitang.ui.theme.LocalMainChromeBottomInset.current,
+                    )
             ) {
                 Icon(
                     imageVector = Symbols.Add,

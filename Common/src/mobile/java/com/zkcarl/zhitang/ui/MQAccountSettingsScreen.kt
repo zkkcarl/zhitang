@@ -2,6 +2,8 @@
 
 package com.zkcarl.zhitang.ui
 
+import com.zkcarl.zhitang.ui.theme.textSecondary
+
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
@@ -388,7 +390,7 @@ private fun AccountStatusCard(
                 Text(
                     text = secondary,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = visuals.content.copy(alpha = 0.78f),
+                    color = textSecondary(),
                 )
                 if (busyAction != null) {
                     Row(
@@ -404,14 +406,14 @@ private fun AccountStatusCard(
                         Text(
                             text = busyAction,
                             style = MaterialTheme.typography.bodySmall,
-                            color = visuals.content.copy(alpha = 0.78f),
+                            color = textSecondary(),
                         )
                     }
                 } else if (statusText.isNotBlank()) {
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = visuals.content.copy(alpha = 0.78f),
+                        color = textSecondary(),
                     )
                 }
             }

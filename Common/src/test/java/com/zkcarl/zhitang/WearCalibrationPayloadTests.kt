@@ -223,20 +223,23 @@ class WearCalibrationPayloadTests {
             decoded,
         )
         // What the phone's evaluation produces for the same stock value.
+        // sanitizeCalibratedValue works in mg/dL: predict in source units,
+        // convert to mg/dL, sanitize, then convert back to source units.
         val points = stockAnchors.toList().chunked(3).map {
             com.zkcarl.zhitang.data.calibration.CalPoint(it[0], it[1], it[2].toLong())
         }
+        val prediction = com.zkcarl.zhitang.data.calibration.CalibrationMath.computeAlgorithm(
+            tuning.algorithm,
+            stock[0].toDouble(),
+            timestamp,
+            points,
+            tuning,
+        ).prediction
         val expected = com.zkcarl.zhitang.data.calibration.CalibrationMath.sanitizeCalibratedValue(
-            com.zkcarl.zhitang.data.calibration.CalibrationMath.computeAlgorithm(
-                tuning.algorithm,
-                stock[0].toDouble(),
-                timestamp,
-                points,
-                tuning,
-            ).prediction,
-            stock[0],
-        )
-        assertEquals(expected, integrated[0], 0.0001f)
+            prediction * scale,
+            (stock[0] * scale).toFloat(),
+        ).toDouble() / scale
+        assertEquals(expected.toFloat(), integrated[0], 0.0001f)
         assertNotEquals(stock[0], integrated[0], 0.01f)
 
         // And having integrated it, the display path must not correct it again.

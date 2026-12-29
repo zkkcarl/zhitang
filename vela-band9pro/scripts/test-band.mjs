@@ -29,6 +29,8 @@ assert(protocol.displayArrow('→') === '→', 'keep real arrow')
 assert(protocol.formatDelta([120, 126], 'mmol') === '+0.3', 'mmol delta')
 assert(protocol.colorForRange('low', false) === '#f87171', 'low color')
 assert(protocol.isStale(Date.now() - 11 * 60_000, Date.now()) === true, 'stale after 10 min')
+assert(protocol.formatClock(new Date(2026, 11, 27, 9, 5)) === '09:05', 'clock pads hour and minute')
+assert(protocol.formatFaceDate(new Date(2026, 11, 27, 9, 5)) === '12月27日 周日', 'face date uses weekday')
 
 const model = protocol.normalizeReading({
   type: 'glucose',

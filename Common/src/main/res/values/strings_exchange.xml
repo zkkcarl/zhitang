@@ -193,15 +193,15 @@
     <string name="xiaomi_band_page_desc">Connection, battery, and reading push</string>
     <string name="xiaomi_band_page_open">Open the band page for the connection</string>
     <string name="xiaomi_band_page_off">Push is off</string>
-    <string name="xiaomi_band_page_mifitness">Pushing through Mi Fitness</string>
+    <string name="xiaomi_band_page_mifitness">知糖 connects to the band</string>
     <string name="xiaomi_band_section_link">Connection</string>
     <string name="xiaomi_band_section_info">Band info</string>
     <string name="xiaomi_band_section_face">Watch face</string>
     <string name="xiaomi_band_section_log">Connection log</string>
     <string name="xiaomi_band_push_title">Push to Xiaomi Band</string>
-    <string name="xiaomi_band_push_desc">Send the latest reading to the band. No band notification, and 知糖 stays closed. A running 知糖 can write the watch-face file. After 知糖 is closed, the face keeps the last written reading.</string>
-    <string name="xiaomi_band_app_host_title">知糖 hosts the band</string>
-    <string name="xiaomi_band_app_host_desc">知糖 connects to the band with the auth key and sends the reading. Force-stop Mi Fitness while this is on. Only one app can hold the band at a time.</string>
+    <string name="xiaomi_band_push_desc">知糖 connects to the band and sends the latest reading. Enter the Bluetooth address and auth key, and force-stop Mi Fitness. 知糖 notifications stay on the phone, so they do not light the band. Leave 知糖 open on the band; raise the wrist to see the latest reading. After you swipe it closed, the watch face keeps the last written reading.</string>
+    <string name="xiaomi_band_app_host_title">知糖 connects to the band</string>
+    <string name="xiaomi_band_app_host_desc">知糖 connects with the auth key. Only one app can hold the band at a time.</string>
     <string name="xiaomi_band_mac_title">Band Bluetooth address</string>
     <string name="xiaomi_band_mac_desc">Band MAC, for example AA:BB:CC:DD:EE:FF. You can pick a paired device.</string>
     <string name="xiaomi_band_mac_pick">Choose a paired band</string>
@@ -233,6 +233,15 @@
     <string name="xiaomi_band_quiet_desc">The reading goes only to 知糖 on the band, with no notification. The face reads the file 知糖 writes. After 知糖 is closed on the band, it misses that message and the face stays on the previous reading. Opening 知糖 once asks the phone for the latest reading.</string>
     <string name="xiaomi_band_drop_title">Last disconnect</string>
     <string name="xiaomi_band_drop_none">No disconnect recorded yet</string>
+    <string name="xiaomi_band_section_install">Install</string>
+    <string name="xiaomi_band_install_file_title">Install from a file</string>
+    <string name="xiaomi_band_install_file_desc">Choose a Band 9 Pro .rpk, .face, or watch-face .bin</string>
+    <string name="xiaomi_band_install_busy">Installing</string>
+    <string name="xiaomi_band_install_ok">The band confirmed the install</string>
+    <string name="xiaomi_band_install_failed">Install did not finish</string>
+    <string name="xiaomi_band_install_need_link">Connect the band first</string>
+    <string name="xiaomi_band_install_bad_file">This file is not a band quick app or watch face</string>
+    <string name="xiaomi_band_install_warn">Install only Band 9 Pro quick apps and watch faces. A face for another model can keep the band from starting. Install does not write firmware.</string>
 
     <string name="hyperos_island_title">Super Island</string>
     <string name="hyperos_island_desc">Show the latest glucose at the top</string>

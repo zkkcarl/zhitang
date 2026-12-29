@@ -2,6 +2,10 @@
 
 package com.zkcarl.zhitang.ui
 
+import com.zkcarl.zhitang.ui.theme.textPrimary
+import com.zkcarl.zhitang.ui.theme.textSecondary
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import android.view.HapticFeedbackConstants
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
@@ -952,7 +956,7 @@ private fun HeroStatusCaption(
         Text(
             text = statusCopy.title,
             style = MaterialTheme.typography.labelMedium,
-            color = contentColor.copy(alpha = 0.62f),
+            color = textSecondary(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -1039,12 +1043,16 @@ private fun HeroPairedContent(
     paired: PeerCurrentReading,
     modifier: Modifier = Modifier
 ) {
+    // Portrait spotlight wraps the reading. fillMaxSize takes the bounded
+    // home column's full height, so the chart and readings get none.
+    val pairedModifier = if (layout.spotlight) {
+        modifier.fillMaxWidth()
+    } else {
+        modifier.fillMaxSize().heightIn(min = layout.contentMinHeight)
+    }
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .heightIn(min = layout.contentMinHeight)
-            .padding(layout.contentPadding),
-        verticalArrangement = Arrangement.Center
+        modifier = pairedModifier.padding(layout.contentPadding),
+        verticalArrangement = if (layout.spotlight) Arrangement.Top else Arrangement.Center
     ) {
         DashboardHeroSensorPair(
             primarySensorId = peers.mainSensorId,
@@ -1110,7 +1118,7 @@ private fun HeroStackedReadingContent(
                         text = range,
                         style = MaterialTheme.typography.labelMedium
                             .copy(fontFeatureSettings = "tnum, lnum"),
-                        color = reading.valueColor.copy(alpha = 0.55f),
+                        color = textTertiary(),
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -1136,20 +1144,20 @@ private fun HeroStackedReadingContent(
                 Text(
                     text = reading.secondaryText ?: "",
                     style = layout.secondaryStackStyle,
-                    color = reading.contentColor.copy(alpha = 0.90f),
+                    color = textPrimary(),
                     softWrap = false,
                     maxLines = 1
                 )
                 Text(
                     text = "·",
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum, lnum"),
-                    color = reading.contentColor.copy(alpha = 0.40f),
+                    color = textTertiary(),
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
                 Text(
                     text = reading.tertiaryText ?: "",
                     style = layout.tertiaryStackStyle,
-                    color = reading.contentColor.copy(alpha = 0.66f),
+                    color = textSecondary(),
                     softWrap = false,
                     maxLines = 1
                 )
@@ -1192,7 +1200,7 @@ private fun SpotlightHeroReadingContent(
             Text(
                 text = reading.unitLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = reading.contentColor.copy(alpha = 0.45f),
+                color = textTertiary(),
                 maxLines = 1,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
@@ -1213,7 +1221,7 @@ private fun SpotlightHeroReadingContent(
                         Text(
                             text = caption,
                             style = MaterialTheme.typography.trendCaption,
-                            color = reading.contentColor.copy(alpha = 0.55f),
+                            color = textTertiary(),
                             maxLines = 1,
                         )
                     }
@@ -1221,7 +1229,7 @@ private fun SpotlightHeroReadingContent(
                         Text(
                             text = delta,
                             style = MaterialTheme.typography.trendCaption.copy(fontFeatureSettings = "tnum, lnum"),
-                            color = reading.contentColor.copy(alpha = 0.45f),
+                            color = textTertiary(),
                             maxLines = 1,
                         )
                     }
@@ -1232,7 +1240,7 @@ private fun SpotlightHeroReadingContent(
             Text(
                 text = range,
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum, lnum"),
-                color = reading.valueColor.copy(alpha = 0.45f),
+                color = textTertiary(),
                 maxLines = 1,
                 softWrap = false,
             )
@@ -1515,7 +1523,7 @@ internal fun DashboardHeroSensorPair(
                             freshnessColor = primaryFreshnessColor,
                         )
                         support?.let {
-                            Text(it, style = primarySecondaryStyle.scaleForHero(scale), color = contentColor.copy(alpha = 0.72f), maxLines = 1, softWrap = false)
+                            Text(it, style = primarySecondaryStyle.scaleForHero(scale), color = textSecondary(), maxLines = 1, softWrap = false)
                         }
                     }
                     // Optical scaling follows the reading cluster; touch padding stays fixed.
@@ -1523,7 +1531,7 @@ internal fun DashboardHeroSensorPair(
                     HeroTrendWithDelta(shown.trend, shown.arrowColor, shown.delta, contentColor, 32.dp * scale)
                 }
                 range?.let {
-                    Text(it, style = rangeStyle, color = shown.primaryColor.copy(alpha = 0.65f),
+                    Text(it, style = rangeStyle, color = textSecondary(),
                         modifier = Modifier.padding(top = 4.dp), maxLines = 1, softWrap = false)
                 }
             }
@@ -1542,7 +1550,7 @@ internal fun DashboardHeroSensorPair(
                     Text(value, style = peerStyle.scaleForHero(scale), color = peerColor, maxLines = 1, softWrap = false)
                 }
                 peerSupport?.let {
-                    Text(it, style = peerSupportStyle.scaleForHero(scale), color = peerColor.copy(alpha = 0.72f), maxLines = 1, softWrap = false)
+                    Text(it, style = peerSupportStyle.scaleForHero(scale), color = textSecondary(), maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(4.dp * scale))
                 com.zkcarl.zhitang.ui.components.TrendIndicator(peerTrend, Modifier.size(24.dp * scale), peerColor)
@@ -1618,7 +1626,7 @@ private fun DashboardHeroPeerStrip(
                             Text(
                                 text = secondary,
                                 style = (valueStyle ?: MaterialTheme.typography.titleSmall).scaleForHero(0.72f),
-                                color = textColor.copy(alpha = 0.72f),
+                                color = textSecondary(),
                                 softWrap = false,
                                 maxLines = 1
                             )
@@ -1630,7 +1638,7 @@ private fun DashboardHeroPeerStrip(
                         Text(
                             text = " · $secondary",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum, lnum"),
-                            color = textColor.copy(alpha = 0.72f),
+                            color = textSecondary(),
                             softWrap = false,
                             maxLines = 1
                         )
@@ -1856,7 +1864,7 @@ private fun DashboardHeroValueCluster(
                         Text(
                             text = secondaryText.orEmpty(),
                             style = scaledSecondaryStyle,
-                            color = contentColor.copy(alpha = 0.90f),
+                            color = textPrimary(),
                             textAlign = TextAlign.Start,
                             softWrap = false,
                             maxLines = 1
@@ -1864,7 +1872,7 @@ private fun DashboardHeroValueCluster(
                         Text(
                             text = tertiaryText.orEmpty(),
                             style = scaledTertiaryStyle,
-                            color = contentColor.copy(alpha = 0.70f),
+                            color = textSecondary(),
                             textAlign = TextAlign.Start,
                             softWrap = false,
                             overflow = TextOverflow.Clip,
@@ -2554,7 +2562,7 @@ fun SignalQualityIndicator(
         Text(
             text = String.format(java.util.Locale.getDefault(), "%.1f", noiseLevel),
             style = MaterialTheme.typography.labelSmall,
-            color = color.copy(alpha = 0.9f)
+            color = textPrimary()
         )
     }
 }

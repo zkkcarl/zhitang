@@ -26,6 +26,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * The band accepts one host. Mi Fitness and Gadgetbridge must release it
  * before this link can authenticate with the user's own auth key.
+ *
+ * SPP v2 accepts data packets strictly in sequence. The band's transmit
+ * window is often 3, and every data frame from the band needs an ACK or the
+ * link is dropped.
  */
 object XiaomiBandHost {
     private const val LOG_ID = "XiaomiBandHost"
@@ -33,6 +37,9 @@ object XiaomiBandHost {
     private const val APP_ID = "com.zkcarl.zhitang"
     private const val STATUS_CONNECTED = 1
     private const val KEEPALIVE_MS = 20_000L
+    private const val DEFAULT_TX_WINDOW = 3
+    private const val DEFAULT_SEND_TIMEOUT_MS = 10_000
+    private const val MAX_SEND_TIMEOUTS = 3
 
     enum class LinkState { OFF, CONNECTING, READY, FAILED }
 
@@ -55,17 +62,32 @@ object XiaomiBandHost {
         private set
     @Volatile var lastDrop: String = ""
         private set
+    @Volatile var installProgress: String = ""
+        private set
 
     private val wanted = AtomicBoolean(false)
-    private val lock = Object()
+    private val installActive = AtomicBoolean(false)
+    private val writeLock = Object()
+    private val windowLock = Object()
     private var worker: Thread? = null
+    private var reader: Thread? = null
     private var keepalive: Thread? = null
+    private var resender: Thread? = null
     private var socket: BluetoothSocket? = null
-    private var seq = 0
+    private val sendWindow = XiaomiBandSendWindow()
+    private var txWindow = DEFAULT_TX_WINDOW
+    private var sendTimeoutMs = DEFAULT_SEND_TIMEOUT_MS
+    private var maxPacketSize = 0
+    private val installLock = Object()
+    @Volatile private var installWait: CountDownLatch? = null
+    @Volatile private var installReply: XiaomiBandWire.BandCommand? = null
+    private var oldestUnackedAt = 0L
+    private var sendTimeouts = 0
     private var keys: XiaomiBandWire.SessionKeys? = null
-    private var fingerprint = ByteArray(0)
+    @Volatile private var fingerprint = ByteArray(0)
     private var wearing: Boolean? = null
     private var sleeping: Boolean? = null
+    private var sessionLatch: CountDownLatch? = null
     private var authLatch: CountDownLatch? = null
     private var authOk = false
     private var listLatch: CountDownLatch? = null
@@ -78,10 +100,13 @@ object XiaomiBandHost {
     private var rxFrames = 0
     private var txFrames = 0
     private var lastSystemReply = ""
+    @Volatile private var readerFailure: Throwable? = null
 
     fun start(context: Context) {
         val app = context.applicationContext
-        if (!XiaomiBandPushSettings.isAppHost(app)) {
+        if ((!XiaomiBandPushSettings.isEnabled(app) || !XiaomiBandPushSettings.isAppHost(app)) &&
+            !installActive.get()
+        ) {
             stop()
             return
         }
@@ -104,6 +129,7 @@ object XiaomiBandHost {
         worker?.interrupt()
         worker = null
         stopKeepalive()
+        stopResender()
         setState(LinkState.OFF, "")
     }
 
@@ -118,22 +144,52 @@ object XiaomiBandHost {
             Log.w(LOG_ID, "send skipped: band link not ready (${linkSummary()})")
             return false
         }
-        return synchronized(lock) {
+        return try {
+            if (fingerprint.isEmpty() && !ensureFingerprint()) {
+                Log.w(LOG_ID, "send skipped: 知糖 fingerprint missing ${linkSummary()}")
+                return false
+            }
+            writeCommand(
+                XiaomiBandWire.appMessageCommand(APP_ID, fingerprint, frame),
+                encrypted = true,
+            )
+            true
+        } catch (th: Throwable) {
+            if (th is VirtualMachineError) throw th
+            Log.stack(LOG_ID, "send failed ${linkSummary()}", th)
+            false
+        }
+    }
+
+    data class InstallResult(val ok: Boolean, val detail: String)
+
+    /**
+     * Install one RPK or watch face. Success is the band install result.
+     * Automatic glucose pushes keep 知糖 closed; this call does the same.
+     */
+    fun install(context: Context, bytes: ByteArray): InstallResult {
+        val info = try {
+            XiaomiBandPackage.inspect(bytes)
+        } catch (th: Throwable) {
+            return InstallResult(false, th.message ?: "file")
+        }
+        synchronized(installLock) {
+            installActive.set(true)
+            installProgress = "connecting"
             try {
-                if (fingerprint.isEmpty()) {
-                    ensureFingerprint()
+                start(context)
+                if (!awaitReady(20_000L)) {
+                    return InstallResult(false, "link")
                 }
-                writeCommand(
-                    XiaomiBandWire.appMessageCommand(APP_ID, fingerprint, frame),
-                    encrypted = true,
-                )
-                true
+                return installLocked(info)
             } catch (th: Throwable) {
                 if (th is VirtualMachineError) throw th
-                Log.stack(LOG_ID, "send failed ${linkSummary()}", th)
-                noteDrop("send failed: ${th.javaClass.simpleName}", th)
-                closeSocket()
-                false
+                Log.stack(LOG_ID, "install failed ${linkSummary()}", th)
+                return InstallResult(false, th.message ?: "install")
+            } finally {
+                installProgress = ""
+                installActive.set(false)
+                if (!XiaomiBandPushSettings.isEnabled(context)) stop()
             }
         }
     }
@@ -141,20 +197,20 @@ object XiaomiBandHost {
     fun refreshInfo(context: Context) {
         start(context)
         if (!isReady()) return
-        synchronized(lock) {
-            try {
-                requestBandInfo()
-            } catch (th: Throwable) {
-                if (th is VirtualMachineError) throw th
-                Log.stack(LOG_ID, "band info request failed ${linkSummary()}", th)
-            }
+        try {
+            requestBandInfo()
+        } catch (th: Throwable) {
+            if (th is VirtualMachineError) throw th
+            Log.stack(LOG_ID, "band info request failed ${linkSummary()}", th)
         }
     }
 
     private fun loop(context: Context) {
         var backoff = 2_000L
         while (wanted.get()) {
-            if (!XiaomiBandPushSettings.isEnabled(context) || !XiaomiBandPushSettings.isAppHost(context)) {
+            if ((!XiaomiBandPushSettings.isEnabled(context) || !XiaomiBandPushSettings.isAppHost(context)) &&
+                !installActive.get()
+            ) {
                 Log.i(LOG_ID, "host loop exit: push or host switch is off")
                 break
             }
@@ -182,6 +238,9 @@ object XiaomiBandHost {
                 closeSocket()
                 keys = null
                 stopKeepalive()
+                stopResender()
+                reader?.interrupt()
+                reader = null
             }
             if (!wanted.get()) break
             Log.i(LOG_ID, "reconnect in ${backoff}ms lastDrop=$lastDrop")
@@ -205,67 +264,85 @@ object XiaomiBandHost {
         val connected = openSocket(device)
         socket = connected
         val input = connected.inputStream
-        seq = 0
+        sendWindow.clear()
+        txWindow = DEFAULT_TX_WINDOW
+        sendTimeoutMs = DEFAULT_SEND_TIMEOUT_MS
+        maxPacketSize = 0
+        oldestUnackedAt = 0L
+        sendTimeouts = 0
         keys = null
         fingerprint = ByteArray(0)
         wearing = null
         sleeping = null
         snapshot = BandSnapshot()
         authOk = false
+        sessionLatch = CountDownLatch(1)
         authLatch = CountDownLatch(1)
+        readerFailure = null
         connectedAtElapsed = SystemClock.elapsedRealtime()
         lastRxElapsed = connectedAtElapsed
         lastTxElapsed = connectedAtElapsed
         rxFrames = 0
         txFrames = 0
-        synchronized(lock) { writeRaw(XiaomiBandWire.SESSION_CONFIG) }
         val phoneNonce = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
-        var pending = ByteArray(0)
-        var nonceSent = false
-        val deadline = System.currentTimeMillis() + 15_000L
-        while (wanted.get() && System.currentTimeMillis() < deadline && !authOk) {
-            pending = readMore(input, pending)
-            val taken = XiaomiBandWire.takeFrames(pending)
-            pending = taken.second
-            for (frame in taken.first) {
-                handleFrame(frame, authKey, phoneNonce, nonceSent)
-                if (frame.type == XiaomiBandWire.TYPE_SESSION && !nonceSent) {
-                    synchronized(lock) {
-                        writeCommand(XiaomiBandWire.phoneNonceCommand(phoneNonce), encrypted = false)
-                    }
-                    nonceSent = true
-                }
-            }
-            if (nonceSent && authLatch?.count == 0L) break
+        startReader(input, authKey, phoneNonce)
+        writeRaw(XiaomiBandWire.SESSION_CONFIG)
+        if (sessionLatch?.await(15, TimeUnit.SECONDS) != true) {
+            throw IllegalStateException("session config timed out")
         }
-        if (!authOk) throw IllegalStateException("auth failed")
+        writeCommand(XiaomiBandWire.phoneNonceCommand(phoneNonce), encrypted = false)
+        if (authLatch?.await(15, TimeUnit.SECONDS) != true || !authOk) {
+            throw IllegalStateException("auth failed")
+        }
         setState(LinkState.READY, "")
-        synchronized(lock) {
-            writeCommand(
-                XiaomiBandWire.clockCommand(
-                    Calendar.getInstance(),
-                    java.util.TimeZone.getDefault().id,
-                    DateFormat.is24HourFormat(context),
-                ),
-                encrypted = true,
-            )
-            requestBandInfo()
-            writeCommand(XiaomiBandWire.rpkListCommand(), encrypted = true)
-        }
-        Log.i(LOG_ID, "band authenticated ${linkSummary()}")
+        writeCommand(
+            XiaomiBandWire.clockCommand(
+                Calendar.getInstance(),
+                java.util.TimeZone.getDefault().id,
+                DateFormat.is24HourFormat(context),
+            ),
+            encrypted = true,
+        )
+        requestBandInfo()
+        writeCommand(XiaomiBandWire.rpkListCommand(), encrypted = true)
+        Log.i(LOG_ID, "band authenticated ${linkSummary()} window=$txWindow")
+        startResender()
         startKeepalive()
         XiaomiBandGlucosePush.flush("reconnect")
-        while (wanted.get() && connected.isConnected) {
-            pending = readMore(input, pending)
-            val taken = XiaomiBandWire.takeFrames(pending)
-            pending = taken.second
-            if (taken.first.isEmpty() && pending.isEmpty() && !connected.isConnected) break
-            for (frame in taken.first) {
-                handleFrame(frame, authKey, phoneNonce, true)
-            }
+        while (wanted.get() && reader?.isAlive == true) {
+            sleep(200L)
         }
+        readerFailure?.let { throw it }
         if (wanted.get()) {
             throw IllegalStateException("band socket no longer connected")
+        }
+    }
+
+    private fun startReader(input: InputStream, authKey: ByteArray, phoneNonce: ByteArray) {
+        reader = Thread({
+            var pending = ByteArray(0)
+            try {
+                while (wanted.get() && socket?.isConnected == true) {
+                    pending = readMore(input, pending)
+                    val taken = XiaomiBandWire.takeFrames(pending)
+                    pending = taken.second
+                    for (frame in taken.first) {
+                        handleFrame(frame, authKey, phoneNonce)
+                    }
+                }
+            } catch (th: Throwable) {
+                if (th is VirtualMachineError) throw th
+                if (wanted.get()) readerFailure = th
+            } finally {
+                authLatch?.countDown()
+                sessionLatch?.countDown()
+                listLatch?.countDown()
+                installWait?.countDown()
+                synchronized(windowLock) { windowLock.notifyAll() }
+            }
+        }, "xiaomi-band-reader").also {
+            it.isDaemon = true
+            it.start()
         }
     }
 
@@ -273,18 +350,53 @@ object XiaomiBandHost {
         frame: XiaomiBandWire.Frame,
         authKey: ByteArray,
         phoneNonce: ByteArray,
-        nonceAlreadySent: Boolean,
     ) {
         lastRxElapsed = SystemClock.elapsedRealtime()
         rxFrames++
-        if (frame.type == XiaomiBandWire.TYPE_ACK) return
-        if (frame.type != XiaomiBandWire.TYPE_DATA || frame.body.size < 2) {
+        when (frame.type) {
+            XiaomiBandWire.TYPE_ACK -> {
+                onBandAck(frame.seq)
+                return
+            }
+            XiaomiBandWire.TYPE_NACK -> {
+                onBandNack(frame.seq)
+                return
+            }
+            XiaomiBandWire.TYPE_SESSION -> {
+                XiaomiBandWire.parseSessionConfig(frame.body)?.let { params ->
+                    if (params.txWindow > 0) txWindow = params.txWindow.coerceIn(1, 32)
+                    if (params.sendTimeoutMs > 0) sendTimeoutMs = params.sendTimeoutMs
+                    if (params.maxPacketSize > 0) maxPacketSize = params.maxPacketSize
+                    Log.i(
+                        LOG_ID,
+                        "session window=$txWindow timeout=${sendTimeoutMs}ms max=${params.maxPacketSize}",
+                    )
+                }
+                sessionLatch?.countDown()
+                return
+            }
+            XiaomiBandWire.TYPE_DATA -> Unit
+            else -> {
+                Log.i(LOG_ID, "rx type=${frame.type} seq=${frame.seq} len=${frame.body.size}")
+                return
+            }
+        }
+        if (frame.body.size < 2) {
             Log.i(LOG_ID, "rx type=${frame.type} seq=${frame.seq} len=${frame.body.size}")
             return
         }
-        synchronized(lock) { writeRaw(XiaomiBandWire.ack(frame.seq)) }
+        writeRaw(XiaomiBandWire.ack(frame.seq))
+        val channel = frame.body[0].toInt() and 0xff
         val opcode = frame.body[1].toInt() and 0xff
         var payload = frame.body.copyOfRange(2, frame.body.size)
+        if (channel == XiaomiBandWire.CHANNEL_MASS) {
+            Log.i(LOG_ID, "mass channel seq=${frame.seq} opcode=$opcode bytes=${payload.size}")
+            return
+        }
+        if (channel != XiaomiBandWire.CHANNEL_PROTO) {
+            Log.i(LOG_ID, "rx channel=$channel seq=${frame.seq} bytes=${frame.body.size}")
+            return
+        }
         val session = keys
         if (opcode == XiaomiBandWire.OPCODE_ENCRYPTED) {
             if (session == null) {
@@ -308,18 +420,16 @@ object XiaomiBandHost {
             }
             keys = derived
             val region = Locale.getDefault().country.ifBlank { "CN" }
-            synchronized(lock) {
-                writeCommand(
-                    XiaomiBandWire.authConfirmCommand(
-                        derived,
-                        phoneNonce,
-                        watch.nonce,
-                        Build.MODEL ?: "Android",
-                        region,
-                    ),
-                    encrypted = false,
-                )
-            }
+            writeCommand(
+                XiaomiBandWire.authConfirmCommand(
+                    derived,
+                    phoneNonce,
+                    watch.nonce,
+                    Build.MODEL ?: "Android",
+                    region,
+                ),
+                encrypted = false,
+            )
             return
         }
         if (command.type == XiaomiBandWire.CMD_AUTH && command.subtype == XiaomiBandWire.AUTH_CONFIRM) {
@@ -327,7 +437,8 @@ object XiaomiBandHost {
             authLatch?.countDown()
             return
         }
-        if (!nonceAlreadySent) return
+        if (keys == null) return
+        rememberInstallReply(command)
         if (command.type == XiaomiBandWire.CMD_SYSTEM) {
             lastSystemReply = "subtype=${command.subtype} fields=${command.systemFields.ifBlank { "-" }}"
             Log.i(
@@ -339,20 +450,30 @@ object XiaomiBandHost {
         rememberBandInfo(command)
         if (command.apps.isNotEmpty()) {
             command.apps.firstOrNull { it.packageName == APP_ID }?.let {
-                fingerprint = it.fingerprint
+                rememberFingerprint(it.fingerprint)
                 Log.i(LOG_ID, "found 知糖 on band, fingerprint ${it.fingerprint.size}B")
             }
             listLatch?.countDown()
         }
-        if (command.subtype == XiaomiBandWire.RPK_LAUNCHED && command.statusPackage == APP_ID) {
-            replyStatus(command.statusPackage)
+        if (command.type == XiaomiBandWire.CMD_RPK) {
+            Log.i(
+                LOG_ID,
+                "rpk subtype=${command.subtype} status=${command.statusPackage.ifBlank { "-" }} " +
+                    "from=${command.messagePackage.ifBlank { "-" }} sha=${fingerprint.size}B",
+            )
         }
-        if (command.type == XiaomiBandWire.CMD_RPK && command.subtype == 6 &&
+        // Opening 知糖 on the band sends 20/6. The band waits for 20/7 connected
+        // before interconnect delivers messages, including the sync uplink.
+        if (command.type == XiaomiBandWire.CMD_RPK &&
+            command.subtype == XiaomiBandWire.RPK_LAUNCHED &&
             command.statusPackage == APP_ID
         ) {
-            replyStatus(APP_ID)
+            rememberFingerprint(command.statusFingerprint)
+            replyStatus()
+            XiaomiBandGlucosePush.flush("band-open")
         }
         if (command.subtype == XiaomiBandWire.RPK_FROM_BAND && command.messagePackage == APP_ID) {
+            rememberFingerprint(command.messageFingerprint)
             val type = try {
                 JSONObject(command.message).optString("type")
             } catch (_: Throwable) {
@@ -363,6 +484,30 @@ object XiaomiBandHost {
                 XiaomiBandGlucosePush.flush("band-sync")
             }
         }
+    }
+
+    private fun rememberFingerprint(sha: ByteArray) {
+        if (sha.isNotEmpty()) fingerprint = sha
+    }
+
+    private fun onBandAck(sequence: Int) {
+        val released = sendWindow.onAck(sequence)
+        synchronized(windowLock) {
+            if (sendWindow.unackedCount() == 0) {
+                oldestUnackedAt = 0L
+                sendTimeouts = 0
+            } else if (released > 0) {
+                oldestUnackedAt = SystemClock.elapsedRealtime()
+                sendTimeouts = 0
+            }
+            windowLock.notifyAll()
+        }
+    }
+
+    private fun onBandNack(expectedSequence: Int) {
+        sendWindow.onNack(expectedSequence)
+        Log.w(LOG_ID, "band nack, expects seq=$expectedSequence ${linkSummary()}")
+        resendUnacked()
     }
 
     private fun rememberBandInfo(command: XiaomiBandWire.BandCommand) {
@@ -404,6 +549,143 @@ object XiaomiBandHost {
         }
     }
 
+    private fun rememberInstallReply(command: XiaomiBandWire.BandCommand) {
+        val waiting = installWait ?: return
+        val interesting = command.type == XiaomiBandWire.CMD_WATCHFACE ||
+            command.type == XiaomiBandWire.CMD_MASS ||
+            (command.type == XiaomiBandWire.CMD_RPK &&
+                (command.subtype == XiaomiBandWire.RPK_PREPARE ||
+                    command.subtype == XiaomiBandWire.RPK_INSTALL_RESULT))
+        if (!interesting) return
+        installReply = command
+        waiting.countDown()
+    }
+
+    private fun awaitInstallReply(
+        timeoutMs: Long,
+        match: (XiaomiBandWire.BandCommand) -> Boolean,
+    ): XiaomiBandWire.BandCommand? {
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < end) {
+            val latch = CountDownLatch(1)
+            installReply = null
+            installWait = latch
+            val left = end - SystemClock.elapsedRealtime()
+            if (left <= 0L) break
+            latch.await(left, TimeUnit.MILLISECONDS)
+            val reply = installReply
+            installWait = null
+            if (reply != null && match(reply)) return reply
+            if (!isReady() && socket == null) return null
+        }
+        installWait = null
+        return null
+    }
+
+    private fun installLocked(info: XiaomiBandPackage.Info): InstallResult {
+        val md5 = XiaomiBandMass.md5(info.bytes)
+        val massType = if (info.kind == XiaomiBandPackage.Kind.WATCHFACE) {
+            XiaomiBandMass.TYPE_WATCHFACE
+        } else {
+            XiaomiBandMass.TYPE_QUICK_APP
+        }
+        installProgress = "preparing"
+        val prepare = if (info.kind == XiaomiBandPackage.Kind.WATCHFACE) {
+            XiaomiBandWire.watchfacePrepareCommand(info.id, info.bytes.size)
+        } else {
+            XiaomiBandWire.rpkPrepareCommand(info.id, info.versionCode, info.bytes.size)
+        }
+        val prepareReply = sendAndWait(prepare, 15_000L) { reply ->
+            if (info.kind == XiaomiBandPackage.Kind.WATCHFACE) {
+                reply.type == XiaomiBandWire.CMD_WATCHFACE && reply.subtype == XiaomiBandWire.FACE_PREPARE
+            } else {
+                reply.type == XiaomiBandWire.CMD_RPK && reply.subtype == XiaomiBandWire.RPK_PREPARE
+            }
+        } ?: return InstallResult(false, "prepare timeout")
+        val prepareStatus = prepareReply.prepareStatus
+        val ready = prepareStatus == null ||
+            prepareStatus == XiaomiBandWire.PREPARE_READY ||
+            prepareReply.canReplace
+        if (!ready) return InstallResult(false, "prepare $prepareStatus")
+
+        installProgress = "mass"
+        val massReply = sendAndWait(
+            XiaomiBandWire.massPrepareCommand(massType, md5, info.bytes.size),
+            15_000L,
+        ) { reply ->
+            reply.type == XiaomiBandWire.CMD_MASS
+        } ?: return InstallResult(false, "mass timeout")
+        val massStatus = massReply.prepareStatus
+        if (massStatus != null && massStatus != XiaomiBandWire.PREPARE_READY) {
+            return InstallResult(false, "mass $massStatus")
+        }
+        val sentLength = if (massReply.remainLength in 1 until info.bytes.size) {
+            info.bytes.size - massReply.remainLength
+        } else {
+            0
+        }
+        val slice = XiaomiBandMass.segmentLength(
+            massReply.expectedSliceLength.takeIf { it > 6 } ?: prepareReply.expectedSliceLength,
+            maxPacketSize,
+        )
+        val parts = XiaomiBandMass.parts(info.bytes, massType, md5, slice, sentLength)
+        for ((index, part) in parts.withIndex()) {
+            installProgress = "sending ${index + 1}/${parts.size}"
+            writeMass(part)
+        }
+
+        installProgress = "installing"
+        val result = awaitInstallReply(60_000L) { reply ->
+            if (info.kind == XiaomiBandPackage.Kind.WATCHFACE) {
+                reply.type == XiaomiBandWire.CMD_WATCHFACE &&
+                    reply.subtype == XiaomiBandWire.FACE_INSTALL_RESULT &&
+                    reply.installCode != null
+            } else {
+                reply.type == XiaomiBandWire.CMD_RPK &&
+                    reply.subtype == XiaomiBandWire.RPK_INSTALL_RESULT &&
+                    reply.installCode != null
+            }
+        } ?: return InstallResult(false, "install timeout")
+        val code = result.installCode ?: return InstallResult(false, "install result")
+        if (code != 0) return InstallResult(false, "install $code")
+        if (info.kind == XiaomiBandPackage.Kind.WATCHFACE) {
+            writeCommand(XiaomiBandWire.watchfaceSetCommand(info.id), encrypted = true)
+        } else if (info.id == APP_ID) {
+            fingerprint = ByteArray(0)
+            ensureFingerprint()
+        }
+        Log.i(LOG_ID, "install ok kind=${info.kind} id=${info.id}")
+        return InstallResult(true, info.id)
+    }
+
+    private fun sendAndWait(
+        command: ByteArray,
+        timeoutMs: Long,
+        match: (XiaomiBandWire.BandCommand) -> Boolean,
+    ): XiaomiBandWire.BandCommand? {
+        var latch = CountDownLatch(1)
+        installReply = null
+        installWait = latch
+        writeCommand(command, encrypted = true)
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (true) {
+            val left = end - SystemClock.elapsedRealtime()
+            if (left <= 0L) break
+            latch.await(left, TimeUnit.MILLISECONDS)
+            val reply = installReply
+            if (reply != null && match(reply)) {
+                installWait = null
+                return reply
+            }
+            if (socket == null) break
+            latch = CountDownLatch(1)
+            installReply = null
+            installWait = latch
+        }
+        installWait = null
+        return null
+    }
+
     private fun requestBandInfo() {
         writeCommand(XiaomiBandWire.deviceStateCommand(), encrypted = true)
         writeCommand(XiaomiBandWire.batteryCommand(), encrypted = true)
@@ -417,16 +699,14 @@ object XiaomiBandHost {
                 sleep(KEEPALIVE_MS)
                 if (!wanted.get() || !isReady()) break
                 val idleRx = SystemClock.elapsedRealtime() - lastRxElapsed
-                synchronized(lock) {
-                    try {
-                        requestBandInfo()
-                        Log.i(LOG_ID, "keepalive ${linkSummary()} idleRx=${idleRx}ms")
-                    } catch (th: Throwable) {
-                        if (th is VirtualMachineError) throw th
-                        noteDrop("keepalive failed: ${th.javaClass.simpleName}", th)
-                        Log.stack(LOG_ID, "keepalive failed ${linkSummary()}", th)
-                        closeSocket()
-                    }
+                try {
+                    requestBandInfo()
+                    Log.i(LOG_ID, "keepalive ${linkSummary()} idleRx=${idleRx}ms")
+                } catch (th: Throwable) {
+                    if (th is VirtualMachineError) throw th
+                    noteDrop("keepalive failed: ${th.javaClass.simpleName}", th)
+                    Log.stack(LOG_ID, "keepalive failed ${linkSummary()}", th)
+                    closeSocket()
                 }
             }
         }, "xiaomi-band-keepalive").also {
@@ -440,18 +720,55 @@ object XiaomiBandHost {
         keepalive = null
     }
 
-    private fun replyStatus(packageName: String) {
-        if (packageName != APP_ID || !isReady()) return
-        synchronized(lock) {
-            try {
-                writeCommand(
-                    XiaomiBandWire.phoneStatusCommand(APP_ID, fingerprint, STATUS_CONNECTED),
-                    encrypted = true,
-                )
-            } catch (th: Throwable) {
-                if (th is VirtualMachineError) throw th
-                Log.stack(LOG_ID, "phone status reply failed ${linkSummary()}", th)
+    private fun startResender() {
+        stopResender()
+        resender = Thread({
+            while (wanted.get() && socket != null) {
+                sleep(1_000L)
+                val oldestAt = oldestUnackedAt
+                if (oldestAt == 0L || sendWindow.unackedCount() == 0) continue
+                val waited = SystemClock.elapsedRealtime() - oldestAt
+                if (waited < sendTimeoutMs) continue
+                val timeouts = ++sendTimeouts
+                if (timeouts >= MAX_SEND_TIMEOUTS) {
+                    noteDrop("no ack for seq=${sendWindow.oldestSequence()} after ${timeouts} timeouts", null)
+                    closeSocket()
+                    break
+                }
+                Log.w(LOG_ID, "resend unacked seq=${sendWindow.oldestSequence()} waited=${waited}ms")
+                try {
+                    resendUnacked()
+                } catch (th: Throwable) {
+                    if (th is VirtualMachineError) throw th
+                    Log.stack(LOG_ID, "resend failed ${linkSummary()}", th)
+                    closeSocket()
+                    break
+                }
             }
+        }, "xiaomi-band-resend").also {
+            it.isDaemon = true
+            it.start()
+        }
+    }
+
+    private fun stopResender() {
+        resender?.interrupt()
+        resender = null
+    }
+
+    private fun replyStatus() {
+        // Auth finishes on this reader thread before the worker marks READY.
+        // 知糖 can open in that gap, and the status reply still has to go out.
+        if (keys == null || socket == null) return
+        try {
+            writeCommand(
+                XiaomiBandWire.phoneStatusCommand(APP_ID, fingerprint, STATUS_CONNECTED),
+                encrypted = true,
+            )
+            Log.i(LOG_ID, "phone status connected sha=${fingerprint.size}B")
+        } catch (th: Throwable) {
+            if (th is VirtualMachineError) throw th
+            Log.stack(LOG_ID, "phone status reply failed ${linkSummary()}", th)
         }
     }
 
@@ -486,12 +803,60 @@ object XiaomiBandHost {
             command
         }
         val opcode = if (encrypted) XiaomiBandWire.OPCODE_ENCRYPTED else XiaomiBandWire.OPCODE_PLAIN
-        val frame = XiaomiBandWire.dataFrame(seq and 0xff, XiaomiBandWire.CHANNEL_PROTO, opcode, payload)
-        seq = (seq + 1) and 0xff
-        writeRaw(frame)
+        writeChannel(XiaomiBandWire.CHANNEL_PROTO, opcode, payload)
+    }
+
+    private fun writeMass(part: ByteArray) {
+        writeChannel(XiaomiBandWire.CHANNEL_MASS, XiaomiBandWire.OPCODE_PLAIN, part)
+    }
+
+    private fun writeChannel(channel: Int, opcode: Int, payload: ByteArray) {
+        while (true) {
+            if (Thread.currentThread() !== reader) waitForWindow()
+            synchronized(writeLock) {
+                if (Thread.currentThread() !== reader && sendWindow.unackedCount() >= txWindow && socket != null) {
+                    return@synchronized
+                }
+                val sequence = sendWindow.nextSequence()
+                val frame = XiaomiBandWire.dataFrame(sequence, channel, opcode, payload)
+                writeRawLocked(frame)
+                sendWindow.onSent(sequence, frame)
+                synchronized(windowLock) {
+                    if (oldestUnackedAt == 0L) oldestUnackedAt = SystemClock.elapsedRealtime()
+                }
+                return
+            }
+        }
+    }
+
+    private fun waitForWindow() {
+        val deadline = SystemClock.elapsedRealtime() + sendTimeoutMs * MAX_SEND_TIMEOUTS
+        synchronized(windowLock) {
+            while (wanted.get() && socket != null && sendWindow.unackedCount() >= txWindow) {
+                val left = deadline - SystemClock.elapsedRealtime()
+                if (left <= 0L) throw IllegalStateException("band send window blocked")
+                windowLock.wait(left.coerceAtMost(500L))
+            }
+        }
+        if (socket == null) throw IllegalStateException("socket closed")
+    }
+
+    private fun resendUnacked() {
+        val frames = sendWindow.unackedFrames()
+        if (frames.isEmpty()) return
+        synchronized(writeLock) {
+            for (frame in frames) writeRawLocked(frame.bytes)
+        }
+        synchronized(windowLock) {
+            oldestUnackedAt = SystemClock.elapsedRealtime()
+        }
     }
 
     private fun writeRaw(bytes: ByteArray) {
+        synchronized(writeLock) { writeRawLocked(bytes) }
+    }
+
+    private fun writeRawLocked(bytes: ByteArray) {
         val out = socket?.outputStream ?: throw IllegalStateException("socket closed")
         out.write(bytes)
         out.flush()
@@ -545,7 +910,10 @@ object XiaomiBandHost {
         socket = null
         if (current != null) runCatching { current.close() }
         authLatch?.countDown()
+        sessionLatch?.countDown()
         listLatch?.countDown()
+        installWait?.countDown()
+        synchronized(windowLock) { windowLock.notifyAll() }
     }
 
     private fun watchLink(context: Context) {
@@ -596,7 +964,7 @@ object XiaomiBandHost {
         val connected = socket?.isConnected == true
         return "state=$state detail=$detail up=${up}ms rxAge=${rxAge}ms txAge=${txAge}ms " +
             "rx=$rxFrames tx=$txFrames socket=$connected mac=${bandMac.ifBlank { "-" }} " +
-            "lastSystem=${lastSystemReply.ifBlank { "-" }}"
+            "lastSystem=${lastSystemReply.ifBlank { "-" }} window=$txWindow unacked=${sendWindow.unackedCount()}"
     }
 
     private fun bluetoothSummary(context: Context): String {

@@ -68,7 +68,7 @@ const val DEFAULT_XIAOMI_BAND_PUSH_ENABLED = true
 /** Automatic pushes leave 知糖 closed on the band. */
 const val DEFAULT_XIAOMI_BAND_LAUNCH_WEAR_APP = false
 const val DEFAULT_XIAOMI_BAND_GADGETBRIDGE_HOST = false
-const val DEFAULT_XIAOMI_BAND_APP_HOST = false
+const val DEFAULT_XIAOMI_BAND_APP_HOST = true
 const val DEFAULT_XIAOMI_BAND_MAC = ""
 const val DEFAULT_XIAOMI_BAND_AUTH_KEY = ""
 

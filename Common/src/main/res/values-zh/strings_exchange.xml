@@ -194,15 +194,15 @@
     <string name="xiaomi_band_page_desc">连接、电量和读数推送</string>
     <string name="xiaomi_band_page_open">打开手环页查看连接</string>
     <string name="xiaomi_band_page_off">推送已关闭</string>
-    <string name="xiaomi_band_page_mifitness">经小米运动健康推送</string>
+    <string name="xiaomi_band_page_mifitness">知糖直接连接手环</string>
     <string name="xiaomi_band_section_link">连接</string>
     <string name="xiaomi_band_section_info">手环信息</string>
     <string name="xiaomi_band_section_face">表盘</string>
     <string name="xiaomi_band_section_log">连接记录</string>
     <string name="xiaomi_band_push_title">推送到小米手环</string>
-    <string name="xiaomi_band_push_desc">把最新血糖发到手环。不发手环通知，也不打开手环上的知糖。知糖正在运行时可以写表盘文件；知糖关掉后，表盘停在上一次写好的读数。</string>
-    <string name="xiaomi_band_app_host_title">知糖当手环主机</string>
-    <string name="xiaomi_band_app_host_desc">知糖用认证密钥直接连接手环并发送读数。打开后请强停小米运动健康。手环同一时间只能被一个应用连接。</string>
+    <string name="xiaomi_band_push_desc">知糖自己连接手环并发送最新血糖。请先填写蓝牙地址和认证密钥，并强停小米运动健康。知糖通知留在手机上，手环屏幕不会被通知点亮。把手环上的知糖留在前台，抬腕亮屏就能看到最新读数。右滑退出后，主页表盘停在上一次写好的读数。</string>
+    <string name="xiaomi_band_app_host_title">知糖连接手环</string>
+    <string name="xiaomi_band_app_host_desc">知糖用认证密钥直接连接手环。手环同一时间只能被一个应用连接。</string>
     <string name="xiaomi_band_mac_title">手环蓝牙地址</string>
     <string name="xiaomi_band_mac_desc">填写手环 MAC，例如 AA:BB:CC:DD:EE:FF。可从已配对设备里选。</string>
     <string name="xiaomi_band_mac_pick">选择已配对的手环</string>
@@ -234,6 +234,15 @@
     <string name="xiaomi_band_quiet_desc">读数只发给手环上的知糖，不发通知。表盘读取知糖写下的文件。知糖在手环上关掉后收不到这条消息，表盘不会跟着新读数变化。打开一次知糖后，它会向手机补要最新读数。</string>
     <string name="xiaomi_band_drop_title">最近一次断开</string>
     <string name="xiaomi_band_drop_none">还没有断开记录</string>
+    <string name="xiaomi_band_section_install">安装</string>
+    <string name="xiaomi_band_install_file_title">从文件安装</string>
+    <string name="xiaomi_band_install_file_desc">选择手环 9 Pro 的 .rpk、.face 或表盘 .bin</string>
+    <string name="xiaomi_band_install_busy">正在安装</string>
+    <string name="xiaomi_band_install_ok">手环已确认安装</string>
+    <string name="xiaomi_band_install_failed">安装没有完成</string>
+    <string name="xiaomi_band_install_need_link">请先连接手环</string>
+    <string name="xiaomi_band_install_bad_file">这个文件不是手环快应用或表盘</string>
+    <string name="xiaomi_band_install_warn">请只安装手环 9 Pro 的快应用和表盘。其他型号的表盘可能让手环无法开机。安装过程不会刷写固件。</string>
 
     <string name="hyperos_island_title">超级岛</string>
     <string name="hyperos_island_desc">在顶部显示最新血糖</string>

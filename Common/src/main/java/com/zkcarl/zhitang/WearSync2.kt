@@ -340,7 +340,14 @@ object WearSync2 {
             // time with the same shared maths.
             buf.putInt(triples[base + 1].toInt())
             val raw10 = triples[base + 2].toInt()
-            buf.putInt(if (GlucoseValuePlausibility.isPlausibleMgdl(raw10 / 10f)) raw10 else 0)
+            val rawMgdl = raw10 / 10f
+            // Preserve 0 as the "no reading" sentinel, but clamp out-of-range
+            // positive values to the global plausible range so the watch does not
+            // show "--" for a bad calibration that merely overshot the limits.
+            val outRaw10 = if (rawMgdl > 0f) {
+                (GlucoseValuePlausibility.clampToPlausibleMgdl(rawMgdl) * 10).toInt()
+            } else 0
+            buf.putInt(outRaw10)
         }
         return MessageSender.sendSyncMessageAwait(WearMessagePath.SYNC2_CHUNK, buf.array(), timeoutSeconds = 5L)
     }

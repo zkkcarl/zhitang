@@ -1,5 +1,7 @@
 package com.zkcarl.zhitang.ui
 
+import com.zkcarl.zhitang.ui.theme.textPrimary
+
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import androidx.compose.animation.core.LinearEasing
@@ -174,7 +176,7 @@ internal fun SensorOutOfReachChip(
                         stringResource(R.string.sensor_out_of_reach_battery, it)
                     } ?: stringResource(R.string.sensor_out_of_reach_body),
                     style = MaterialTheme.typography.bodySmall,
-                    color = content.copy(alpha = 0.86f),
+                    color = textPrimary(),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

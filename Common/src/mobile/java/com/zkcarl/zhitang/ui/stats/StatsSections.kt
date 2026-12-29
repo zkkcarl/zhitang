@@ -2,6 +2,8 @@
 
 package com.zkcarl.zhitang.ui.stats
 
+import com.zkcarl.zhitang.ui.theme.textTertiary
+
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
 import androidx.compose.animation.AnimatedVisibility
@@ -295,7 +297,7 @@ private fun RiskIndexRow(
         Text(
             text = description,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+            color = textTertiary()
         )
     }
 }
@@ -970,7 +972,7 @@ private fun DaySheetStat(
                 MaterialTheme.typography.titleMediumEmphasized.copy(fontFeatureSettings = "tnum, lnum")
             },
             color = if (valueMuted) {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                textTertiary()
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
