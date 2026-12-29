@@ -197,12 +197,12 @@ internal object CalibrationMath {
 
     fun sanitizeCalibratedValue(calibrated: Double, fallback: Float): Float {
         if (!calibrated.isFinite()) return fallback
-        // Use the same plausible range as storage and sync so outliers are not
-        // misread as "no reading" (0) or allowed to spike past the global ceiling.
-        return calibrated.coerceIn(
-            GlucoseValuePlausibility.MIN_GLUCOSE_MGDL.toDouble(),
-            GlucoseValuePlausibility.MAX_GLUCOSE_MGDL.toDouble(),
-        ).toFloat()
+        // Keep the global upper ceiling so a single bad prediction cannot report
+        // impossibly high glucose, but do NOT enforce the storage lower bound
+        // (20 mg/dL) here: calibration may run in display units (mmol/L), and
+        // clamping values below 20 mmol/L up to 20 would turn ordinary readings
+        // (e.g. 5–8 mmol/L) into a flat "20".
+        return calibrated.coerceIn(0.0, GlucoseValuePlausibility.MAX_GLUCOSE_MGDL.toDouble()).toFloat()
     }
 
 

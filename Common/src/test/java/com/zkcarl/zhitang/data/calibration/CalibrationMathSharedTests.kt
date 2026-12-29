@@ -159,9 +159,10 @@ class CalibrationMathSharedTests {
 
     @Test
     fun plausibleRangeClampsOutliersToGlobalBounds() {
-        // Below the global plausible floor -> clamped to 20 mg/dL.
-        assertEquals(20f, CalibrationMath.sanitizeCalibratedValue(0.5, 100f), 1e-9f)
-        assertEquals(20f, CalibrationMath.sanitizeCalibratedValue(-10.0, 100f), 1e-9f)
+        // Negative predictions are calibration math artifacts, not real glucose;
+        // clamp to 0 rather than forcing them to the storage plausible floor.
+        assertEquals(0.5f, CalibrationMath.sanitizeCalibratedValue(0.5, 100f), 1e-9f)
+        assertEquals(0f, CalibrationMath.sanitizeCalibratedValue(-10.0, 100f), 1e-9f)
         // Above the global plausible ceiling -> clamped to 600 mg/dL.
         assertEquals(600f, CalibrationMath.sanitizeCalibratedValue(1200.0, 100f), 1e-9f)
         // In-range values pass through.
