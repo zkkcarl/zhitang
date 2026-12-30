@@ -40,7 +40,7 @@ import com.zkcarl.zhitang.R
  * App look. Only [V3] is active; [V1]/[V2] remain for prefs migration / compile compatibility
  * and resolve to V3 tokens via [DesignV2].
  */
-enum class AppStyle { V1, V2, V3, MD }
+enum class AppStyle { V1, V2, V3, MD, APPLE, LIQUID }
 
 val LocalAppStyle = staticCompositionLocalOf { AppStyle.V3 }
 
@@ -369,16 +369,29 @@ class ChartV2 private constructor() {
 }
 
 /**
- * Active theme resolver. [AppStyle.MD] is the parallel Oura-paper look;
- * every other value still resolves to V3 glass.
+ * Active theme resolver. [AppStyle.MD] is the Oura-paper look;
+ * [AppStyle.APPLE] is the Apple parchment look; [AppStyle.LIQUID] is liquid glass;
+ * every other value resolves to V3.
  */
 object DesignV2 {
-    fun colorScheme(darkTheme: Boolean, style: AppStyle = AppStyle.V3): ColorScheme =
-        if (style == AppStyle.MD) ColorSchemeMd.scheme(darkTheme) else ColorSchemeV3.scheme(darkTheme)
+    fun colorScheme(darkTheme: Boolean, style: AppStyle = AppStyle.V3): ColorScheme = when (style) {
+        AppStyle.MD -> ColorSchemeMd.scheme(darkTheme)
+        AppStyle.APPLE -> ColorSchemeApple.scheme(darkTheme)
+        AppStyle.LIQUID -> ColorSchemeLiquid.scheme(darkTheme)
+        else -> ColorSchemeV3.scheme(darkTheme)
+    }
 
-    fun typography(style: AppStyle = AppStyle.V3): Typography =
-        if (style == AppStyle.MD) TypographyMd.material else TypographyV3.material
+    fun typography(style: AppStyle = AppStyle.V3): Typography = when (style) {
+        AppStyle.MD -> TypographyMd.material
+        AppStyle.APPLE -> TypographyApple.material
+        AppStyle.LIQUID -> TypographyLiquid
+        else -> TypographyV3.material
+    }
 
-    fun shapes(style: AppStyle = AppStyle.V3): Shapes =
-        if (style == AppStyle.MD) ShapesMd.material else ShapesV3.material
+    fun shapes(style: AppStyle = AppStyle.V3): Shapes = when (style) {
+        AppStyle.MD -> ShapesMd.material
+        AppStyle.APPLE -> ShapesApple.material
+        AppStyle.LIQUID -> ShapesLiquid.material
+        else -> ShapesV3.material
+    }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,6 +85,7 @@ import androidx.navigation.NavBackStackEntry
 import com.zkcarl.zhitang.ui.theme.AppStyle
 import com.zkcarl.zhitang.ui.theme.LocalV3GlassElevated
 import com.zkcarl.zhitang.ui.theme.ProvideChromeHaze
+import com.zkcarl.zhitang.ui.theme.liquidAtmosphere
 import com.zkcarl.zhitang.ui.theme.v3ChromeBlur
 import com.zkcarl.zhitang.ui.theme.v3ChromeSource
 import com.zkcarl.zhitang.ui.util.ExpressiveMotion
@@ -889,6 +891,14 @@ private fun TabSelectedWash(
     selected: Boolean,
     content: @Composable () -> Unit,
 ) {
+    if (com.zkcarl.zhitang.ui.theme.isAppStyleApple()) {
+        Box(
+            modifier = Modifier.size(width = 48.dp, height = 28.dp),
+            contentAlignment = Alignment.Center,
+            content = { content() },
+        )
+        return
+    }
     val wash by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = ExpressiveMotion.fastEffects(),
@@ -1240,9 +1250,17 @@ private fun MainAppContent(
     // Tab overlays content so Haze can blur scroll-under pixels; lists read this inset.
     val chromeBottomInset = if (!isLandscape) tabBarHeight + navBarBottom else 0.dp
 
-    ProvideChromeHaze(enabled = appStyle != AppStyle.MD, bottomInset = chromeBottomInset) {
+    ProvideChromeHaze(
+        enabled = appStyle == AppStyle.V3 || appStyle == AppStyle.LIQUID,
+        bottomInset = chromeBottomInset,
+    ) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0), // Child screens apply their own insets.
+        containerColor = if (appStyle == AppStyle.LIQUID) {
+            Color.Transparent
+        } else {
+            MaterialTheme.colorScheme.background
+        },
         snackbarHost = {
             androidx.compose.material3.SnackbarHost(
                 hostState = undoSnackbarHostState,
@@ -1257,7 +1275,17 @@ private fun MainAppContent(
         // Overlay Tab/Rail below — Scaffold bottomBar stays empty so content scrolls underneath.
         bottomBar = {},
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (appStyle == AppStyle.LIQUID) {
+                        Modifier.liquidAtmosphere()
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -1317,13 +1345,29 @@ private fun MainAppContent(
         }
         if (!isLandscape) {
             val navLabelSize = rememberNavigationLabelSize(navItems.map { it.label })
+            val appleHairline = com.zkcarl.zhitang.ui.theme.lookHairline()
             CompositionLocalProvider(LocalV3GlassElevated provides chromeElevated) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .v3ChromeBlur(),
+                    .then(
+                        if (appStyle == AppStyle.APPLE) {
+                            Modifier
+                                .background(MaterialTheme.colorScheme.surface)
+                                .drawBehind {
+                                    drawLine(
+                                        color = appleHairline,
+                                        start = androidx.compose.ui.geometry.Offset.Zero,
+                                        end = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                                        strokeWidth = 0.5.dp.toPx(),
+                                    )
+                                }
+                        } else {
+                            Modifier.v3ChromeBlur()
+                        }
+                    ),
             ) {
                 ShortNavigationBar(
                     modifier = Modifier.height(tabBarHeight),
@@ -1383,7 +1427,13 @@ private fun MainAppContent(
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
                     .width(chromeRailWidth)
-                    .v3ChromeBlur(),
+                    .then(
+                        if (appStyle == AppStyle.APPLE) {
+                            Modifier.background(MaterialTheme.colorScheme.surface)
+                        } else {
+                            Modifier.v3ChromeBlur()
+                        }
+                    ),
             ) {
                 WideNavigationRail(
                     arrangement = Arrangement.Center,

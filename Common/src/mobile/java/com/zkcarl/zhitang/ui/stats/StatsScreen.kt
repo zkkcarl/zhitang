@@ -306,7 +306,9 @@ fun StatsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(
+                com.zkcarl.zhitang.ui.theme.lookPageFill(MaterialTheme.colorScheme.background),
+            )
             .statusBarsPadding()
             .clickable(
                 indication = null,

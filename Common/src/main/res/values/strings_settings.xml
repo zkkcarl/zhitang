@@ -15,7 +15,11 @@
 
     <string name="app_style_md">Warm paper (MD)</string>
 
-    <string name="app_style_desc">Switch between the glass look and the warm-paper look.</string>
+    <string name="app_style_apple">Apple parchment</string>
+
+    <string name="app_style_liquid">Liquid glass</string>
+
+    <string name="app_style_desc">Switch between glass, liquid glass, warm paper, and Apple parchment.</string>
 
     <string name="choose_app_style">Choose look</string>
 

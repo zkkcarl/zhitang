@@ -279,8 +279,12 @@ fun ExpressiveSettingsScreen(
         ThemeMode.DARK -> stringResource(R.string.theme_dark)
     }
     val appStyleLabel = stringResource(
-        if (appStyle == com.zkcarl.zhitang.ui.theme.AppStyle.MD) R.string.app_style_md
-        else R.string.app_style_v3
+        when (appStyle) {
+            com.zkcarl.zhitang.ui.theme.AppStyle.MD -> R.string.app_style_md
+            com.zkcarl.zhitang.ui.theme.AppStyle.APPLE -> R.string.app_style_apple
+            com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID -> R.string.app_style_liquid
+            else -> R.string.app_style_v3
+        }
     )
     val graphSmoothingLabel = if (chartSmoothingMinutes <= 0) {
         stringResource(R.string.settings_smoothing_off_desc)
@@ -803,12 +807,15 @@ private fun AppStylePickerDialog(
         title = stringResource(R.string.choose_app_style),
         options = listOf(
             stringResource(R.string.app_style_v3) to com.zkcarl.zhitang.ui.theme.AppStyle.V3,
+            stringResource(R.string.app_style_liquid) to com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID,
             stringResource(R.string.app_style_md) to com.zkcarl.zhitang.ui.theme.AppStyle.MD,
+            stringResource(R.string.app_style_apple) to com.zkcarl.zhitang.ui.theme.AppStyle.APPLE,
         ),
-        selected = if (current == com.zkcarl.zhitang.ui.theme.AppStyle.MD) {
-            com.zkcarl.zhitang.ui.theme.AppStyle.MD
-        } else {
-            com.zkcarl.zhitang.ui.theme.AppStyle.V3
+        selected = when (current) {
+            com.zkcarl.zhitang.ui.theme.AppStyle.MD -> com.zkcarl.zhitang.ui.theme.AppStyle.MD
+            com.zkcarl.zhitang.ui.theme.AppStyle.APPLE -> com.zkcarl.zhitang.ui.theme.AppStyle.APPLE
+            com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID -> com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID
+            else -> com.zkcarl.zhitang.ui.theme.AppStyle.V3
         },
         onSelect = onSelect,
         onDismiss = onDismiss,

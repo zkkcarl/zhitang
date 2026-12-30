@@ -98,7 +98,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             action = SettingsSearchAction.APP_STYLE,
             restrictedGate = SettingsRestrictedGate.ALWAYS,
-            searchKeywords = listOf(R.string.app_style_v3, R.string.app_style_md),
+            searchKeywords = listOf(R.string.app_style_v3, R.string.app_style_liquid, R.string.app_style_md, R.string.app_style_apple),
             searchable = false,
         ),
         SettingsHomeRowSpec(

@@ -349,7 +349,7 @@ object ElevationV3 {
  * Place before clip so the shadow is not cut off.
  */
 fun Modifier.v3LightCardLift(shape: Shape): Modifier = composed {
-    if (isAppInDarkTheme()) this
+    if (isAppInDarkTheme() || isAppStyleApple() || isAppStyleLiquid()) this
     else this.shadow(
         elevation = if (isAppStyleMd()) 3.dp else 6.dp,
         shape = shape,
@@ -367,21 +367,29 @@ fun Modifier.v3FloatingGlass(
     shape: Shape = RoundedCornerShape(ShapesV3.card),
 ): Modifier = composed {
     val dark = isAppInDarkTheme()
-    val md = isAppStyleMd()
+    val quiet = isQuietLook()
+    val liquid = isAppStyleLiquid()
     val fill = when {
-        md && dark -> AppTokensMd.surfaceDark
-        md -> AppTokensMd.surfaceLight
+        quiet -> lookSurface(dark)
+        liquid && dark -> AppTokensLiquid.overlayDark
+        liquid -> AppTokensLiquid.overlayLight
         dark -> AppTokensV3.surface2Dark.copy(alpha = 0.80f)
         else -> AppTokensV3.surface1Light
     }
     val sheen = when {
-        md -> Color.Transparent
+        quiet -> Color.Transparent
+        liquid && dark -> Color(0x88FFFFFF)
+        liquid -> Color(0x99FFFFFF)
         dark -> Color(0x66FFFFFF)
         else -> Color(0x33FFFFFF)
     }
     val rim = when {
-        md && dark -> AppTokensMd.hairlineDark
-        md -> AppTokensMd.hairlineLight
+        quiet && isAppStyleApple() && dark -> AppTokensApple.hairlineDark
+        quiet && isAppStyleApple() -> AppTokensApple.hairlineLight
+        quiet && dark -> AppTokensMd.hairlineDark
+        quiet -> AppTokensMd.hairlineLight
+        liquid && dark -> AppTokensLiquid.hairlineDark
+        liquid -> AppTokensLiquid.hairlineLight
         dark -> Color(0x73FFFFFF)
         else -> AppTokensV3.hairlineLight
     }
@@ -390,7 +398,7 @@ fun Modifier.v3FloatingGlass(
         .clip(shape)
         .background(fill, shape)
         .then(
-            if (md) {
+            if (quiet) {
                 Modifier
             } else {
                 Modifier.drawWithContent {
@@ -426,33 +434,49 @@ fun Modifier.v3GlassChrome(
 ): Modifier = composed {
     val dark = isAppInDarkTheme()
     val elevated = LocalV3GlassElevated.current
-    val md = isAppStyleMd()
+    val quiet = isQuietLook()
+    val liquid = isAppStyleLiquid()
     val wash = when {
-        md -> Color.Transparent
+        quiet -> Color.Transparent
+        liquid && elevated && dark -> Color(0x33101828)
+        liquid && elevated -> Color(0x33FFFFFF)
+        liquid && dark -> Color(0x22101828)
+        liquid -> Color(0x28FFFFFF)
         elevated && dark -> AppTokensV3.bgDark.copy(alpha = 0.30f)
         elevated -> Color(0x22FFFFFF)
         dark -> AppTokensV3.bgDark.copy(alpha = 0.19f)
         else -> Color(0x14FFFFFF)
     }
     // Light cards sit opaque white with a soft lift; dark cards keep frost.
+    // Liquid keeps both themes see-through so the colour field refracts through the pane.
     val fillSolid = when {
-        md && dark -> AppTokensMd.surfaceDark
-        md -> AppTokensMd.surfaceLight
+        quiet -> lookSurface(dark)
+        liquid && elevated && dark -> AppTokensLiquid.overlayDark
+        liquid && elevated -> AppTokensLiquid.overlayLight
+        liquid -> lookSurface(dark)
         elevated && dark -> AppTokensV3.surface1Dark.copy(alpha = 0.88f)
         elevated -> AppTokensV3.surface1Light
         dark -> AppTokensV3.surface1Dark.copy(alpha = 0.72f)
         else -> AppTokensV3.surface1Light
     }
     val sheen = when {
-        md -> Color.Transparent
+        quiet -> Color.Transparent
+        liquid && elevated && dark -> Color(0x77FFFFFF)
+        liquid && elevated -> Color(0x66FFFFFF)
+        liquid && dark -> Color(0x80FFFFFF)
+        liquid -> Color(0xB3FFFFFF)
         elevated && dark -> Color(0x55FFFFFF)
         elevated -> Color(0x28FFFFFF)
         dark -> Color(0x66FFFFFF)
         else -> Color(0x22FFFFFF)
     }
     val rim = when {
-        md && dark -> AppTokensMd.hairlineDark
-        md -> AppTokensMd.hairlineLight
+        quiet && isAppStyleApple() && dark -> AppTokensApple.hairlineDark
+        quiet && isAppStyleApple() -> AppTokensApple.hairlineLight
+        quiet && dark -> AppTokensMd.hairlineDark
+        quiet -> AppTokensMd.hairlineLight
+        liquid && dark -> AppTokensLiquid.hairlineDark
+        liquid -> AppTokensLiquid.hairlineLight
         dark -> Color(0x55FFFFFF)
         else -> AppTokensV3.hairlineLight
     }
@@ -478,12 +502,15 @@ fun Modifier.v3GlassChrome(
             drawRect(brush = sheenBrush)
         }
     }
-    withSheen.border(width = 0.5.dp, color = rim, shape = shape)
+    withSheen.border(width = if (liquid) 1.dp else 0.5.dp, color = rim, shape = shape)
 }
 
 @Composable
 @ReadOnlyComposable
-fun isAppStyleV3(): Boolean = LocalAppStyle.current != AppStyle.MD
+fun isAppStyleV3(): Boolean =
+    LocalAppStyle.current != AppStyle.MD &&
+        LocalAppStyle.current != AppStyle.APPLE &&
+        LocalAppStyle.current != AppStyle.LIQUID
 
 /** Text color roles. Text must use one of these three levels; never apply alpha to text. */
 @Composable
@@ -498,10 +525,11 @@ fun textSecondary(): Color = lookStone(isAppInDarkTheme())
 @ReadOnlyComposable
 fun textTertiary(): Color {
     val dark = isAppInDarkTheme()
-    return if (isAppStyleMd()) {
-        if (dark) AppTokensMd.ashDark else AppTokensMd.ashLight
-    } else {
-        if (dark) AppTokensV3.textTertiaryDark else AppTokensV3.textTertiaryLight
+    return when {
+        isAppStyleLiquid() -> if (dark) AppTokensLiquid.ashDark else AppTokensLiquid.ashLight
+        isAppStyleApple() -> if (dark) AppTokensApple.ashDark else AppTokensApple.ashLight
+        isAppStyleMd() -> if (dark) AppTokensMd.ashDark else AppTokensMd.ashLight
+        else -> if (dark) AppTokensV3.textTertiaryDark else AppTokensV3.textTertiaryLight
     }
 }
 
@@ -518,10 +546,18 @@ fun v3GroupedCellColor(): Color = lookSurface()
 @ReadOnlyComposable
 fun v3SheetContainerColor(): Color {
     val dark = isAppInDarkTheme()
-    if (isAppStyleMd()) {
-        return if (dark) AppTokensMd.surfaceDark else AppTokensMd.surfaceLight
+    if (isQuietLook()) {
+        return lookSurface(dark)
     }
     val open = supportsWindowBackdropBlur()
+    if (isAppStyleLiquid()) {
+        return when {
+            dark && open -> AppTokensLiquid.overlayDark
+            dark -> AppTokensLiquid.surfaceDark
+            open -> AppTokensLiquid.overlayLight
+            else -> Color(0xD9FFFFFF)
+        }
+    }
     return when {
         dark && open -> AppTokensV3.surface1Dark.copy(alpha = 0.72f)
         dark -> AppTokensV3.surface1Dark.copy(alpha = 0.95f)
@@ -540,7 +576,7 @@ fun v3SheetScrimColor(): Color = AppTokensV3.scrim
  */
 fun Modifier.v3ChartFrostOverlay(): Modifier = composed {
     val dark = isAppInDarkTheme()
-    if (isAppStyleMd()) return@composed this
+    if (isQuietLook()) return@composed this
     // Tighter bands — keep the plot middle clean; frost only kisses the edges.
     val topSheen = if (dark) Color(0x18FFFFFF) else Color(0x22FFFFFF)
     val bottomWash = if (dark) AppTokensV3.bgDark.copy(alpha = 0.30f) else Color(0x22F6F8FB)

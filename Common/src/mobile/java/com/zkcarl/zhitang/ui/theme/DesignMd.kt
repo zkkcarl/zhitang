@@ -269,10 +269,11 @@ object ShapesMd {
 @ReadOnlyComposable
 fun lookCanvas(): Color {
     val dark = isAppInDarkTheme()
-    return if (isAppStyleMd()) {
-        if (dark) AppTokensMd.canvasDark else AppTokensMd.canvasLight
-    } else {
-        if (dark) AppTokensV3.bgDark else AppTokensV3.bgLight
+    return when {
+        isAppStyleLiquid() -> if (dark) AppTokensLiquid.canvasDark else AppTokensLiquid.canvasLight
+        isAppStyleApple() -> if (dark) AppTokensApple.canvasDark else AppTokensApple.canvasLight
+        isAppStyleMd() -> if (dark) AppTokensMd.canvasDark else AppTokensMd.canvasLight
+        else -> if (dark) AppTokensV3.bgDark else AppTokensV3.bgLight
     }
 }
 
@@ -280,48 +281,66 @@ fun lookCanvas(): Color {
 @ReadOnlyComposable
 fun lookSurface(): Color {
     val dark = isAppInDarkTheme()
-    return if (isAppStyleMd()) {
-        if (dark) AppTokensMd.surfaceDark else AppTokensMd.surfaceLight
-    } else {
-        if (dark) AppTokensV3.surface1Dark else AppTokensV3.surface1Light
-    }
+    return lookSurface(dark)
 }
 
 @Composable
 @ReadOnlyComposable
 fun lookHairline(): Color {
     val dark = isAppInDarkTheme()
-    return if (isAppStyleMd()) {
-        if (dark) AppTokensMd.hairlineDark else AppTokensMd.hairlineLight
-    } else {
-        if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight
+    return when {
+        isAppStyleLiquid() -> if (dark) AppTokensLiquid.hairlineDark else AppTokensLiquid.hairlineLight
+        isAppStyleApple() -> if (dark) AppTokensApple.hairlineDark else AppTokensApple.hairlineLight
+        isAppStyleMd() -> if (dark) AppTokensMd.hairlineDark else AppTokensMd.hairlineLight
+        else -> if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight
     }
 }
 
-fun lookSurface(dark: Boolean): Color =
-    if (isAppStyleMd()) {
-        if (dark) AppTokensMd.surfaceDark else AppTokensMd.surfaceLight
-    } else {
-        if (dark) AppTokensV3.surface1Dark else AppTokensV3.surface1Light
-    }
+fun lookSurface(dark: Boolean): Color = when {
+    isAppStyleLiquid() -> if (dark) AppTokensLiquid.surfaceDark else AppTokensLiquid.surfaceLight
+    isAppStyleApple() -> if (dark) AppTokensApple.surfaceDark else AppTokensApple.surfaceLight
+    isAppStyleMd() -> if (dark) AppTokensMd.surfaceDark else AppTokensMd.surfaceLight
+    else -> if (dark) AppTokensV3.surface1Dark else AppTokensV3.surface1Light
+}
 
-fun lookWell(dark: Boolean): Color =
-    if (isAppStyleMd()) {
-        if (dark) AppTokensMd.wellDark else AppTokensMd.wellLight
-    } else {
-        if (dark) AppTokensV3.surface2Dark else AppTokensV3.surface2Light
-    }
+fun lookWell(dark: Boolean): Color = when {
+    isAppStyleLiquid() -> if (dark) AppTokensLiquid.wellDark else AppTokensLiquid.wellLight
+    isAppStyleApple() -> if (dark) AppTokensApple.wellDark else AppTokensApple.wellLight
+    isAppStyleMd() -> if (dark) AppTokensMd.wellDark else AppTokensMd.wellLight
+    else -> if (dark) AppTokensV3.surface2Dark else AppTokensV3.surface2Light
+}
 
-fun lookInk(dark: Boolean): Color =
-    if (isAppStyleMd()) {
-        if (dark) AppTokensMd.inkDark else AppTokensMd.inkLight
-    } else {
-        if (dark) AppTokensV3.textPrimaryDark else AppTokensV3.textPrimaryLight
-    }
+fun lookInk(dark: Boolean): Color = when {
+    isAppStyleLiquid() -> if (dark) AppTokensLiquid.inkDark else AppTokensLiquid.inkLight
+    isAppStyleApple() -> if (dark) AppTokensApple.inkDark else AppTokensApple.inkLight
+    isAppStyleMd() -> if (dark) AppTokensMd.inkDark else AppTokensMd.inkLight
+    else -> if (dark) AppTokensV3.textPrimaryDark else AppTokensV3.textPrimaryLight
+}
 
-fun lookStone(dark: Boolean): Color =
-    if (isAppStyleMd()) {
-        if (dark) AppTokensMd.stoneDark else AppTokensMd.stoneLight
-    } else {
-        if (dark) AppTokensV3.textSecondaryDark else AppTokensV3.textSecondaryLight
-    }
+fun lookStone(dark: Boolean): Color = when {
+    isAppStyleLiquid() -> if (dark) AppTokensLiquid.stoneDark else AppTokensLiquid.stoneLight
+    isAppStyleApple() -> if (dark) AppTokensApple.stoneDark else AppTokensApple.stoneLight
+    isAppStyleMd() -> if (dark) AppTokensMd.stoneDark else AppTokensMd.stoneLight
+    else -> if (dark) AppTokensV3.textSecondaryDark else AppTokensV3.textSecondaryLight
+}
+
+fun lookCardRadius(): androidx.compose.ui.unit.Dp = when {
+    isAppStyleLiquid() -> ShapesLiquid.card
+    isAppStyleApple() -> ShapesApple.card
+    isAppStyleMd() -> ShapesMd.card
+    else -> ShapesV3.card
+}
+
+fun lookGroupedRadius(): androidx.compose.ui.unit.Dp = when {
+    isAppStyleLiquid() -> ShapesLiquid.card
+    isAppStyleApple() -> ShapesApple.grouped
+    isAppStyleMd() -> ShapesMd.card
+    else -> ShapesV3.card
+}
+
+fun lookSheetRadius(): androidx.compose.ui.unit.Dp = when {
+    isAppStyleLiquid() -> ShapesLiquid.sheet
+    isAppStyleApple() -> ShapesApple.sheet
+    isAppStyleMd() -> ShapesMd.sheet
+    else -> ShapesV3.sheet
+}

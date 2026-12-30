@@ -1,6 +1,7 @@
 package com.zkcarl.zhitang.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,20 +56,27 @@ fun PaperSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val resolvedShape = shape ?: RoundedCornerShape(
-        if (com.zkcarl.zhitang.ui.theme.isAppStyleMd()) {
-            com.zkcarl.zhitang.ui.theme.ShapesMd.card
-        } else {
-            ShapesV3.card
-        }
+        com.zkcarl.zhitang.ui.theme.lookCardRadius()
     )
     val resolvedElevation = elevation ?: when {
         isAppInDarkTheme() -> 0.dp
+        com.zkcarl.zhitang.ui.theme.isAppStyleApple() -> 0.dp
+        com.zkcarl.zhitang.ui.theme.isAppStyleLiquid() -> 0.dp
         com.zkcarl.zhitang.ui.theme.isAppStyleMd() -> 3.dp
         else -> 6.dp
     }
     val resolvedPad = contentPadding ?: SpaceV3.cardPad
+    val liquidRim = com.zkcarl.zhitang.ui.theme.lookHairline()
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (com.zkcarl.zhitang.ui.theme.isAppStyleLiquid()) {
+                    Modifier.border(1.dp, liquidRim, resolvedShape)
+                } else {
+                    Modifier
+                },
+            ),
         shape = resolvedShape,
         colors = CardDefaults.cardColors(containerColor = v3GroupedCellColor()),
         border = null,

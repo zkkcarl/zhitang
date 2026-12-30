@@ -58,21 +58,21 @@ val AppButtonPressedShape = ShapesV2.controlShape
 
 @Composable
 fun paperButtonShapes(
-    shape: Shape = if (isAppStyleMd()) CircleShape else AppButtonShape,
-    pressedShape: Shape = if (isAppStyleMd()) CircleShape else AppButtonPressedShape,
+    shape: Shape = if (isQuietLook()) CircleShape else AppButtonShape,
+    pressedShape: Shape = if (isQuietLook()) CircleShape else AppButtonPressedShape,
 ) = ButtonDefaults.shapes(shape = shape, pressedShape = pressedShape)
 
 @Composable
 fun paperIconButtonShapes(
-    shape: Shape = if (isAppStyleMd()) CircleShape else AppButtonShape,
-    pressedShape: Shape = if (isAppStyleMd()) CircleShape else AppButtonPressedShape,
+    shape: Shape = if (isQuietLook()) CircleShape else AppButtonShape,
+    pressedShape: Shape = if (isQuietLook()) CircleShape else AppButtonPressedShape,
 ) = IconButtonDefaults.shapes(shape = shape, pressedShape = pressedShape)
 
 @Composable
 fun paperFilterChipShapes() = FilterChipDefaults.shapes(
-    shape = if (isAppStyleMd()) CircleShape else AppButtonShape,
-    pressedShape = if (isAppStyleMd()) CircleShape else AppButtonPressedShape,
-    selectedShape = if (isAppStyleMd()) CircleShape else AppButtonShape,
+    shape = if (isQuietLook()) CircleShape else AppButtonShape,
+    pressedShape = if (isQuietLook()) CircleShape else AppButtonPressedShape,
+    selectedShape = if (isQuietLook()) CircleShape else AppButtonShape,
 )
 
 /** Shared FilterChip colours — selected is accent pill, unselected a surface well. */

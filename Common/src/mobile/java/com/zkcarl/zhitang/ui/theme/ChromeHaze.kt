@@ -87,10 +87,15 @@ fun rememberV3ChromeBlurStyle(
     } else {
         HazeMaterials.ultraThin(containerColor = container)
     }
-    return remember(dark, elevated, base) {
+    val liquid = isAppStyleLiquid()
+    return remember(dark, elevated, liquid, base) {
         base.then {
             blurRadius(
                 when {
+                    liquid && elevated && dark -> 36.dp
+                    liquid && elevated -> 40.dp
+                    liquid && dark -> 32.dp
+                    liquid -> 36.dp
                     elevated && dark -> 28.dp
                     elevated -> 32.dp
                     dark -> 24.dp
@@ -125,15 +130,24 @@ fun Modifier.v3ChromeBlur(
     val style = rememberV3ChromeBlurStyle(elevated = elevated)
     // Under-blur wash so regular tint (~0.73/0.80) still hides busy scroll-under noise.
     // Alpha ≈ 0.22 dark / 0.28 light; home chrome keeps a clear stack.
+    val liquid = isAppStyleLiquid()
     val wash = when {
-        isAppStyleMd() && dark -> AppTokensMd.canvasDark
-        isAppStyleMd() -> AppTokensMd.canvasLight
+        isQuietLook() && dark -> lookCanvas()
+        isQuietLook() -> lookCanvas()
+        liquid && elevated && dark -> AppTokensLiquid.surfaceDark
+        liquid && elevated -> AppTokensLiquid.surfaceLight
+        liquid && dark -> AppTokensLiquid.wellDark
+        liquid -> AppTokensLiquid.wellLight
         elevated && dark -> AppTokensV3.surface1Dark.copy(alpha = 0.22f)
         elevated -> AppTokensV3.surface1Light.copy(alpha = 0.72f)
         dark -> null
         else -> AppTokensV3.bgLight.copy(alpha = 0.58f)
     }
     val sheen = when {
+        liquid && elevated && dark -> Color(0x77FFFFFF)
+        liquid && elevated -> Color(0x66FFFFFF)
+        liquid && dark -> Color(0x70FFFFFF)
+        liquid -> Color(0x88FFFFFF)
         elevated && dark -> Color(0x55FFFFFF)
         elevated -> Color(0x33FFFFFF)
         dark -> Color(0x48FFFFFF)
@@ -158,5 +172,5 @@ fun Modifier.v3ChromeBlur(
                 ),
             )
         }
-        .border(width = 0.5.dp, color = rim, shape = shape)
+        .border(width = if (liquid) 1.dp else 0.5.dp, color = rim, shape = shape)
 }

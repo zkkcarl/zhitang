@@ -68,11 +68,7 @@ internal fun RestrictedAllowedSettings(
     }
 
     val groupShape = RoundedCornerShape(
-        if (com.zkcarl.zhitang.ui.theme.isAppStyleMd()) {
-            com.zkcarl.zhitang.ui.theme.ShapesMd.card
-        } else {
-            ShapesV3.card
-        }
+        com.zkcarl.zhitang.ui.theme.lookGroupedRadius()
     )
     Column(
         modifier = Modifier

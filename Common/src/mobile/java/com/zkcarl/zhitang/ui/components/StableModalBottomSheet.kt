@@ -80,11 +80,7 @@ fun StableModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val heightPolicy = remember(sheetState, contentKey) { StableSheetHeightPolicy() }
-    val sheetRadius = if (com.zkcarl.zhitang.ui.theme.isAppStyleMd()) {
-        com.zkcarl.zhitang.ui.theme.ShapesMd.sheet
-    } else {
-        ShapesV3.sheet
-    }
+    val sheetRadius = com.zkcarl.zhitang.ui.theme.lookSheetRadius()
     val resolvedShape = shape ?: RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius)
     val resolvedContainer = containerColor ?: v3SheetContainerColor()
     val resolvedScrim = scrimColor ?: v3SheetScrimColor()

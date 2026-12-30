@@ -80,7 +80,7 @@ gh release create 1.2.99 ^
 
 ## 设计指导思想
 
-合集在 [`docs/design/awesome-design-md/`](docs/design/awesome-design-md/)，改编说明在根目录 [`DESIGN.md`](DESIGN.md)。设置 → 通用 → 外观风格 可在现有玻璃外观（V3）与暖纸外观（MD）之间切换。
+合集在 [`docs/design/awesome-design-md/`](docs/design/awesome-design-md/)，改编说明在根目录 [`DESIGN.md`](DESIGN.md)。设置 → 通用 → 外观风格 可在玻璃（V3）、液态玻璃、暖纸（MD）与 Apple 羊皮纸之间切换。
 
 ## 说明
 

@@ -34,6 +34,8 @@ object MobileComposeHost : ComposeHost {
                 mutableStateOf(
                     when (savedStyle) {
                         AppStyle.MD.name -> AppStyle.MD
+                        AppStyle.APPLE.name -> AppStyle.APPLE
+                        AppStyle.LIQUID.name -> AppStyle.LIQUID
                         else -> AppStyle.V3
                     }
                 )
@@ -53,7 +55,12 @@ object MobileComposeHost : ComposeHost {
                     },
                     appStyle = appStyle,
                     onAppStyleChanged = { newStyle ->
-                        val resolved = if (newStyle == AppStyle.MD) AppStyle.MD else AppStyle.V3
+                        val resolved = when (newStyle) {
+                            AppStyle.MD -> AppStyle.MD
+                            AppStyle.APPLE -> AppStyle.APPLE
+                            AppStyle.LIQUID -> AppStyle.LIQUID
+                            else -> AppStyle.V3
+                        }
                         appStyle = resolved
                         prefs.edit().putString("app_style", resolved.name).apply()
                     },
