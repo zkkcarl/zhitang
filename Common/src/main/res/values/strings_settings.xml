@@ -349,7 +349,7 @@
 
     <string name="settings_section_display">Display</string>
 
-    <string name="settings_section_sharing">Sharing and integrations</string>
+    <string name="settings_section_sharing">Sharing</string>
 
     <string name="settings_section_backup">Backup and restore</string>
 
@@ -409,17 +409,17 @@
 
     <string name="settings_phone_apps_title">Apps on this phone</string>
 
-    <string name="settings_phone_apps_desc">Broadcasts and Health Connect on this device</string>
+    <string name="settings_phone_apps_desc">Broadcasts on this device</string>
 
     <string name="settings_phone_apps_none">Not sending to any app</string>
 
     <string name="settings_app_name_patched_libre">Patched Libre</string>
 
-    <string name="settings_mirror_desc">Family follow: scan a code and read this phone’s glucose. No account.</string>
+    <string name="settings_mirror_desc">Send or receive readings between your devices</string>
     <string name="family_follow_title">Family follow</string>
     <string name="family_follow_banner">The other phone opens Zhitang, taps Get readings, and scans the code shown here. They can only watch. There is no account.</string>
 
-    <string name="settings_webserver_desc">Local glucose API for Zhitang clients (watch and companion apps). Set an API secret before exposing beyond this device.</string>
+    <string name="settings_webserver_desc">Nightscout API on this phone</string>
 
     <string name="share_and_follow_title">Share and follow</string>
 
@@ -468,6 +468,7 @@
     <string name="settings_glucodata_desc">Share live glucose with other apps on this phone</string>
 
     <string name="settings_health_connect_desc">Share readings with health apps</string>
+    <string name="settings_health_connect_on">Export glucose readings</string>
 
     <string name="settings_broadcast_options">Broadcast options</string>
 

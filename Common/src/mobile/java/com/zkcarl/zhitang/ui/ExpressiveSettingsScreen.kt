@@ -163,6 +163,7 @@ fun ExpressiveSettingsScreen(
     val insulinPensEnabled by com.zkcarl.zhitang.InsulinPenManager.enabled.collectAsStateWithLifecycle()
     val licenseStatus by com.zkcarl.zhitang.license.LicenseManager.status.collectAsStateWithLifecycle()
     var nightscoutActive by remember { mutableStateOf(isNightscoutActive(context)) }
+    var webServerActive by remember { mutableStateOf(PhoneAppsSettings.webServerEnabled()) }
     var healthConnectEnabled by remember { mutableStateOf(PhoneAppsSettings.healthConnectEnabled()) }
     var otherTrendConsumer by remember { mutableStateOf(PhoneAppsSettings.hasOtherTrendConsumer()) }
 
@@ -176,6 +177,7 @@ fun ExpressiveSettingsScreen(
                 floatingOverlayAllowed = android.provider.Settings.canDrawOverlays(context)
                 aodServiceEnabled = isAodAccessibilityEnabled(context)
                 nightscoutActive = isNightscoutActive(context)
+                webServerActive = PhoneAppsSettings.webServerEnabled()
                 healthConnectEnabled = PhoneAppsSettings.healthConnectEnabled()
                 otherTrendConsumer = PhoneAppsSettings.hasOtherTrendConsumer()
                 phoneBroadcastAdvanced = labFlag(context, LAB_PHONE_BROADCAST_ADVANCED)
@@ -355,7 +357,23 @@ fun ExpressiveSettingsScreen(
         if (aodServiceEnabled) R.string.settings_lock_screen_desc
         else R.string.settings_lock_screen_off_desc
     )
-    val shareHubSubtitle = stringResource(R.string.share_and_follow_desc)
+    val phoneAppsLabel = buildList {
+        if (patchedLibreEnabled) add(stringResource(R.string.settings_app_name_patched_libre))
+        if (glucodataBroadcastEnabled) add(stringResource(R.string.settings_app_name_glucodata))
+    }.joinToString(" · ").ifEmpty { stringResource(R.string.settings_phone_apps_none) }
+    val healthConnectLabel = stringResource(
+        if (healthConnectEnabled) R.string.settings_health_connect_on
+        else R.string.settings_health_connect_desc
+    )
+    val nightscoutLabel = stringResource(R.string.nightscout_desc)
+    val libreViewLabel = stringResource(R.string.libreview_desc)
+    val dexcomShareLabel = stringResource(R.string.dexcom_share_desc)
+    val mqAccountLabel = stringResource(R.string.settings_mq_account_desc)
+    val mirrorLabel = stringResource(R.string.settings_mirror_desc)
+    val webServerLabel = stringResource(R.string.settings_webserver_desc)
+    val outboundApiLabel = stringResource(R.string.outbound_api_desc)
+    val mqFollowerLabel = stringResource(R.string.mq_follower_settings_subtitle)
+    val apiSourceLabel = stringResource(R.string.api_source_desc)
     val watchSubtitle = stringResource(R.string.settings_watch_desc)
     val xiaomiBandSubtitle = stringResource(R.string.xiaomi_band_page_desc)
     val insulinPensSubtitle = stringResource(R.string.insulin_pens_desc)
@@ -451,7 +469,33 @@ fun ExpressiveSettingsScreen(
             },
             onClick = { navController.navigate(SettingsRoutes.AOD_DISPLAY) },
         ),
-        "share_hub" to SettingsHomeBinding.Nav(subtitle = shareHubSubtitle, onClick = { navController.navigate(ShareFollowRoutes.HUB) }),
+        "phone_apps" to SettingsHomeBinding.Nav(subtitle = phoneAppsLabel, onClick = { navController.navigate(ShareFollowRoutes.PHONE_APPS) }),
+        "health_connect" to SettingsHomeBinding.Nav(subtitle = healthConnectLabel, onClick = { navController.navigate(ShareFollowRoutes.HEALTH_CONNECT) }),
+        "nightscout" to SettingsHomeBinding.NavSwitch(
+            subtitle = nightscoutLabel,
+            checked = nightscoutActive,
+            onCheckedChange = {
+                setNightscoutActive(context, it)
+                nightscoutActive = it
+            },
+            onClick = { navController.navigate(ShareFollowRoutes.NIGHTSCOUT) },
+        ),
+        "libreview" to SettingsHomeBinding.Nav(subtitle = libreViewLabel, onClick = { navController.navigate(ShareFollowRoutes.LIBREVIEW) }),
+        "dexcom_share" to SettingsHomeBinding.Nav(subtitle = dexcomShareLabel, onClick = { navController.navigate(ShareFollowRoutes.DEXCOM_SHARE) }),
+        "mq_account" to SettingsHomeBinding.Nav(subtitle = mqAccountLabel, onClick = { navController.navigate(ShareFollowRoutes.MQ_ACCOUNT) }),
+        "mirror" to SettingsHomeBinding.Nav(subtitle = mirrorLabel, onClick = { navController.navigate(ShareFollowRoutes.MIRROR) }),
+        "webserver" to SettingsHomeBinding.NavSwitch(
+            subtitle = webServerLabel,
+            checked = webServerActive,
+            onCheckedChange = {
+                PhoneAppsSettings.setWebServerEnabled(it)
+                webServerActive = it
+            },
+            onClick = { navController.navigate(ShareFollowRoutes.WEB_SERVER) },
+        ),
+        "outbound_api" to SettingsHomeBinding.Nav(subtitle = outboundApiLabel, onClick = { navController.navigate(ShareFollowRoutes.OUTBOUND_API) }),
+        "mq_follower" to SettingsHomeBinding.Nav(subtitle = mqFollowerLabel, onClick = { navController.navigate(ShareFollowRoutes.MQ_FOLLOWER) }),
+        "api_source" to SettingsHomeBinding.Nav(subtitle = apiSourceLabel, onClick = { navController.navigate(ShareFollowRoutes.API_SOURCE) }),
         "watch" to SettingsHomeBinding.Nav(subtitle = watchSubtitle, onClick = { navController.navigate(SettingsRoutes.WATCH) }),
         "xiaomi_band" to SettingsHomeBinding.Nav(subtitle = xiaomiBandSubtitle, onClick = { navController.navigate(SettingsRoutes.XIAOMI_BAND) }),
         "insulin_pens" to SettingsHomeBinding.NavSwitch(
@@ -465,7 +509,15 @@ fun ExpressiveSettingsScreen(
         "sensor_connection" to SettingsHomeBinding.Nav(subtitle = sensorConnectionSubtitle, onClick = { navController.navigate(SettingsRoutes.SENSOR_CONNECTION) }),
         "readiness" to SettingsHomeBinding.Nav(subtitle = readinessSubtitle, onClick = { navController.navigate(SettingsRoutes.CGM_READINESS) }),
         "data_management" to SettingsHomeBinding.Nav(subtitle = dataManagementSubtitle, onClick = { navController.navigate(SettingsRoutes.DATA_MANAGEMENT) }),
-    )
+    ).filterKeys { id ->
+        when (id) {
+            "health_connect" -> PhoneAppsSettings.healthConnectSupported
+            "libreview" -> showLibreView
+            "dexcom_share" -> showDexcomShare
+            "mq_account" -> showMqAccount
+            else -> true
+        }
+    }
 
     LazyColumn(
         modifier = Modifier

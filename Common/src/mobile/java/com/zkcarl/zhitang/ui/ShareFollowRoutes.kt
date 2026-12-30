@@ -24,6 +24,7 @@ internal object ShareFollowRoutes {
     const val LIBREVIEW = "settings/libreview"
     const val MIRROR = "settings/mirror"
     const val PHONE_APPS = "settings/phone-apps"
+    const val HEALTH_CONNECT = "settings/health-connect"
 
     fun hub(followTab: Boolean = false): String =
         if (followTab) HUB_FOLLOW else HUB

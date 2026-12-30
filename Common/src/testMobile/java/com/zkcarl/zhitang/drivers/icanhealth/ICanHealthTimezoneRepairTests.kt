@@ -51,7 +51,8 @@ class ICanHealthTimezoneRepairTests {
     @Before fun setUp() {
         context = RuntimeEnvironment.getApplication() as Applic
         Applic.app = context
-        prefs().edit().clear().commit()
+        prefs().edit().clear()
+            .putInt(ICanHealthConstants.PREF_HISTORY_TZ_REPAIR_PREFIX + sensor, -1).commit()
         ICanTimezoneRepairNatives.reset()
         HistoryRepositoryAccess.register(Proxy.newProxyInstance(HistoryRepositoryBridge::class.java.classLoader,
             arrayOf(HistoryRepositoryBridge::class.java)) { _, method, args ->
@@ -71,7 +72,14 @@ class ICanHealthTimezoneRepairTests {
                     }
                     HistoryReplaceOutcome.REPLACED
                 }
-                "storeHistoryBatchBlocking" -> { plainStores++; store(args!!); true }
+                "storeMissingHistoryBatchBlocking" -> {
+                    plainStores++
+                    val times = args!![1] as LongArray
+                    val values = args[2] as FloatArray
+                    times.indices.filter { times[it] !in deletedByUser && times[it] !in room }
+                        .map { index -> times[index].also { room[it] = values[index] } }.toLongArray()
+                }
+                "getDeletedHistoryTimestampsForSensorBlocking" -> deletedByUser.toLongArray()
                 "getHistoryForNotificationForSensor" ->
                     if (roomReadable) room.tailMap(args!![1] as Long).map { (time, value) ->
                         GlucosePoint(time, value, 0f).also { it.sensorSerial = sensor }
@@ -314,6 +322,49 @@ class ICanHealthTimezoneRepairTests {
         assertEquals(12f, ICanTimezoneRepairNatives.stream[at(61) / 1000L]!!, 0.001f)
     }
 
+    @Test fun liveWritesPastDay15KeepNativeHistoryWhenTheActualCapacityFits() {
+        val originMs = seedOldNativeStream(28 * 1440)
+        storeLive(110f, at(0))
+        storeLive(120f, at(1))
+
+        assertEquals(listOf(originMs / 1000L, at(-1) / 1000L, at(0) / 1000L, at(1) / 1000L),
+            ICanTimezoneRepairNatives.stream.keys.toList())
+        assertEquals(ICanTimezoneRepairNatives.activeName, ICanTimezoneRepairNatives.capacityName)
+        assertTrue(ICanTimezoneRepairNatives.rebases.isEmpty())
+        assertEquals(originMs, ICanTimezoneRepairNatives.startMs)
+        assertEquals(9f, ICanTimezoneRepairNatives.stream.getValue(originMs / 1000L), 0f)
+        assertEquals(12f, ICanTimezoneRepairNatives.stream.getValue(at(1) / 1000L), 0f)
+        assertEquals(31.5f, ICanTimezoneRepairNatives.temperatures.getValue(originMs / 1000L), 0f)
+    }
+
+    @Test fun anUnavailableCapacityLookupDoesNotClearNativeHistory() {
+        val originMs = seedOldNativeStream(0)
+        storeLive(110f, at(0))
+        assertTrue(ICanTimezoneRepairNatives.rebases.isEmpty())
+        assertEquals(originMs, ICanTimezoneRepairNatives.startMs)
+        assertEquals(listOf(originMs / 1000L, at(-1) / 1000L, at(0) / 1000L),
+            ICanTimezoneRepairNatives.stream.keys.toList())
+    }
+
+    @Test fun aKnownInsufficientCapacityStillUsesTheExistingMirrorWindow() {
+        seedOldNativeStream(15 * 1440)
+        storeLive(110f, at(0))
+        val windowStartSec = at(0) / 1000L - 15L * 24L * 3600L + 60L
+        assertEquals(listOf(windowStartSec), ICanTimezoneRepairNatives.rebases)
+        assertEquals(listOf(at(0) / 1000L), ICanTimezoneRepairNatives.stream.keys.toList())
+    }
+
+    private fun seedOldNativeStream(capacity: Int): Long {
+        val originMs = base - Duration.ofDays(16).toMillis()
+        ICanTimezoneRepairNatives.activeName = checkNotNull(ICanHealthConstants.nativeLookupSensorAlias(sensor))
+        ICanTimezoneRepairNatives.startMs = originMs
+        ICanTimezoneRepairNatives.capacity = capacity
+        ICanTimezoneRepairNatives.write(originMs / 1000L, 9f, 31.5f)
+        val previous = if (capacity > 0) minOf(at(-1), originMs + (capacity - 1) * 60_000L) else at(-1)
+        ICanTimezoneRepairNatives.write(previous / 1000L, 10f, 32f)
+        return originMs
+    }
+
     @Test fun aSmallBatchIsAnOrdinaryImport() {
         seedLive(0..60)
         assertTrue(flush(61..70))
@@ -345,11 +396,14 @@ class ICanHealthTimezoneRepairTests {
         val record = ICanHealthBleManager::class.java.getDeclaredMethod("recordHistoryBackfillSample",
             Int::class.java, Long::class.java, Float::class.java, Float::class.java, Float::class.java)
             .apply { isAccessible = true }
+        ICanHealthBleManager::class.java.getDeclaredField("historyRepairTransfer")
+            .apply { isAccessible = true }.set(manager, true)
         slots.forEach { record.invoke(manager, (it + 1) * 3, at(it), 200f, Float.NaN, temperatureC) }
-        ICanHealthBleManager::class.java.getDeclaredMethod("flushImportedGlucoseHistory")
-            .apply { isAccessible = true }.invoke(manager)
         val historyImport = ICanHealthBleManager::class.java.getDeclaredField("historyImport")
             .apply { isAccessible = true }.get(manager) as ICanHealthHistoryImport
+        historyImport.completeTransfer()
+        ICanHealthBleManager::class.java.getDeclaredMethod("persistUnsavedHistory")
+            .apply { isAccessible = true }.invoke(manager)
         return !historyImport.hasUnsaved()
     }
 
@@ -364,7 +418,7 @@ class ICanHealthTimezoneRepairTests {
         shadowOf(handler().looper).pause()
     }
 
-    private fun handler() = ICanHealthBleManager::class.java.getDeclaredField("handler")
+    private fun handler() = ICanHealthBleManager::class.java.getDeclaredField("historyWorker")
         .apply { isAccessible = true }.get(manager) as Handler
 
     private fun retryOnTimer() = shadowOf(handler().looper).idleFor(Duration.ofMinutes(2))
@@ -391,6 +445,25 @@ class ICanHealthTimezoneRepairTests {
 
     private fun repaired() = prefs().getInt(ICanHealthConstants.PREF_HISTORY_TZ_REPAIR_PREFIX + sensor, 0) ==
         ICanHealthConstants.HISTORY_TIMEZONE_REPAIR_GENERATION
+
+    @Test fun aRecoveredReadingBecomesTheCurrentOneAsSoonAsItIsStored() {
+        val now = System.currentTimeMillis()
+        fun method(name: String, vararg types: Class<*>) =
+            ICanHealthBleManager::class.java.getDeclaredMethod(name, *types).apply { isAccessible = true }
+        prefs().edit().clear().commit()
+        method("rememberDriverCurrentReading", Float::class.java, Long::class.java).invoke(manager, 100f, now - 300_000L)
+        method("recordHistoryBackfillSample", Int::class.java, Long::class.java, Float::class.java, Float::class.java,
+            Float::class.java).invoke(manager, 66, now - 60_000L, 58f, Float.NaN, Float.NaN)
+        (ICanHealthBleManager::class.java.getDeclaredField("historyImport").apply { isAccessible = true }
+            .get(manager) as ICanHealthHistoryImport).completeTransfer()
+        try {
+            method("persistUnsavedHistory").invoke(manager)
+            assertEquals(1, plainStores)
+            assertEquals(now - 60_000L, manager.getCurrentSnapshot(330_000L)?.timeMillis)
+        } finally {
+            com.zkcarl.zhitang.alerts.AlertRuntimeManager.resetForTests()
+        }
+    }
 }
 
 @Implements(value = Natives::class, callThroughByDefault = false)
@@ -403,6 +476,9 @@ class ICanTimezoneRepairNatives {
         var writesRefused = false
         var refusedAt = 0L
         var startMs = 0L
+        var activeName: String? = null
+        var capacity = 0
+        var capacityName: String? = null
 
         fun reset() {
             rebases.clear()
@@ -412,6 +488,9 @@ class ICanTimezoneRepairNatives {
             writesRefused = false
             refusedAt = 0L
             startMs = 0L
+            activeName = null
+            capacity = 0
+            capacityName = null
         }
 
         fun write(time: Long, glucose: Float, temperatureC: Float): Boolean {
@@ -421,11 +500,17 @@ class ICanTimezoneRepairNatives {
             return true
         }
 
+        @JvmStatic @Implementation fun activeSensors(): Array<String>? = activeName?.let { arrayOf(it) }
+        @JvmStatic @Implementation fun getSensorStreamCapacity(name: String): Int {
+            capacityName = name
+            return if (name == activeName) capacity else 0
+        }
         @JvmStatic @Implementation fun str2sensorptr(name: String): Long = if (startMs > 0L) 1L else 0L
         @JvmStatic @Implementation fun getSensorStartmsecFromSensorptr(sensorPtr: Long): Long = startMs
         @JvmStatic @Implementation fun __staticInitializer__() {}
         @JvmStatic @Implementation fun rebaseDirectStreamWindow(sensorId: String, startTimeSec: Long) {
             rebases += startTimeSec
+            if (activeName != null) startMs = startTimeSec * 1000L
             stream.clear()
             temperatures.clear()
             check(!diesAfterRebase)

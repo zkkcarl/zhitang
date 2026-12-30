@@ -53,6 +53,13 @@ interface HistoryRepositoryBridge {
         liveRate: HistoryLiveRate? = null,
     ): Boolean
 
+    /** Returns the timestamps inserted in vacant minutes, or null on failure. */
+    fun storeMissingHistoryBatchBlocking(
+        sensorSerial: String,
+        timestamps: LongArray,
+        valuesMgdl: FloatArray,
+    ): LongArray? = null
+
     fun storeHistoryBatchWithSourceBlocking(
         sensorSerial: String,
         timestamps: LongArray,

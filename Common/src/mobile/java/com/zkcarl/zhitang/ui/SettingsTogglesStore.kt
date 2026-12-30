@@ -47,6 +47,12 @@ internal object PhoneAppsSettings {
         otherConsumer: Boolean = hasOtherTrendConsumer(),
     ): Boolean =
         computedTrend || patchedLibreEnabled || glucodataEnabled || otherConsumer
+
+    fun webServerEnabled(): Boolean = Natives.getusexdripwebserver()
+
+    fun setWebServerEnabled(enabled: Boolean) {
+        Natives.setusexdripwebserver(enabled)
+    }
 }
 
 /** Native and preference state behind the "Connection and handover" screen. */

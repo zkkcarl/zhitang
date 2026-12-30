@@ -377,6 +377,22 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
          */
         @Keep
         @JvmStatic
+        fun getDeletedHistoryTimestampsForSensorBlocking(
+            sensorSerial: String,
+            startTime: Long,
+            endTime: Long,
+        ): LongArray? {
+            val resolvedSerial = sensorSerial.takeIf { it.isNotBlank() } ?: return LongArray(0)
+            if (endTime < startTime) return LongArray(0)
+            return kotlinx.coroutines.runBlocking {
+                runCatching {
+                    HistoryRepository().getDeletedHistoryTimestampsForSensor(resolvedSerial, startTime, endTime)
+                }.getOrNull()
+            }
+        }
+
+        @Keep
+        @JvmStatic
         fun getDeletedPastHistoryTimestampsForSensorBlocking(
             sensorSerial: String,
             startTime: Long,
@@ -788,6 +804,20 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
             BucketReplaceOutcome.FAILED -> HistoryReplaceOutcome.FAILED
         }
 
+        fun storeMissingHistoryBatchBlocking(
+            sensorSerial: String,
+            timestamps: LongArray,
+            valuesMgdl: FloatArray,
+        ): LongArray? {
+            var stored = LongArray(0)
+            val outcome = storeHistoryBatch(
+                sensorSerial, timestamps, valuesMgdl, FloatArray(timestamps.size),
+                GlucoseReadingSource.SENSOR, emptyList(), preserveExistingBuckets = true,
+                onStored = { readings -> stored = readings.map(HistoryReading::timestamp).toLongArray() },
+            )
+            return stored.takeUnless { outcome == BucketReplaceOutcome.FAILED }
+        }
+
         private fun storeHistoryBatch(
             sensorSerial: String,
             timestamps: LongArray,
@@ -795,6 +825,8 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
             rawValues: FloatArray,
             source: String,
             replacedIntervalsMs: List<LongRange>,
+            preserveExistingBuckets: Boolean = false,
+            onStored: (List<HistoryReading>) -> Unit = {},
         ): BucketReplaceOutcome {
             val roomSerial = SensorIdentity.resolveRoomStorageSensorId(sensorSerial) ?: sensorSerial
             if (roomSerial.isBlank()) return BucketReplaceOutcome.FAILED
@@ -834,6 +866,8 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
                         readings = readings,
                         bucketDurationMs = SENSOR_MINUTE_BUCKET_MS,
                         replacedIntervalsMs = replacedIntervalsMs,
+                        preserveExistingBuckets = preserveExistingBuckets,
+                        onStored = onStored,
                         invalidateAutoDisplayRecords = runCatching {
                             com.zkcarl.zhitang.drivers.ManagedSensorRuntime.integratesUserCalibration(sensorSerial, false) ||
                                 com.zkcarl.zhitang.drivers.ManagedSensorRuntime.rewritesAutoHistory(sensorSerial)
@@ -1067,6 +1101,8 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
         invalidateAutoDisplayRecords: Boolean = false,
         invalidateRawDisplayRecords: Boolean = false,
         replacedIntervalsMs: List<LongRange> = emptyList(),
+        preserveExistingBuckets: Boolean = false,
+        onStored: (List<HistoryReading>) -> Unit = {},
     ): BucketReplaceOutcome {
         if (sensorSerial.isBlank() || readings.isEmpty()) return BucketReplaceOutcome.NOTHING_TO_STORE
 
@@ -1093,6 +1129,28 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
                     collapsedReadings = collapsedReadings,
                     bucketDurationMs = bucketDurationMs,
                 ) ?: return@withContext BucketReplaceOutcome.NOTHING_TO_STORE
+                if (preserveExistingBuckets) {
+                    val storedReadings = database.withTransaction {
+                        val serials = (resolveQuerySensorSerials(sensorSerial) + sensorSerial).distinct()
+                        val occupiedBuckets = HashSet<Long>()
+                        val start = collapsedReadings.first().timestamp / bucketDurationMs * bucketDurationMs
+                        val end = (collapsedReadings.last().timestamp / bucketDurationMs + 1) * bucketDurationMs - 1
+                        dao.getTimestampsForSensors(serials, start, end).forEach {
+                            occupiedBuckets += it / bucketDurationMs
+                        }
+                        dao.getDeletedTimestampsForSensors(serials, start, end).forEach {
+                            occupiedBuckets += it / bucketDurationMs
+                        }
+                        val missing = collapsedReadings.filter { it.timestamp / bucketDurationMs !in occupiedBuckets }
+                        if (missing.isNotEmpty()) dao.insertAll(missing)
+                        missing
+                    }
+                    if (storedReadings.isNotEmpty()) onStored(storedReadings)
+                    if (storedReadings.isEmpty()) return@withContext BucketReplaceOutcome.NOTHING_TO_STORE
+                    runCatching { forwardBackfillToExchanges(storedReadings) }
+                        .onFailure { Log.e(TAG, "Error forwarding stored history for $sensorSerial", it) }
+                    return@withContext BucketReplaceOutcome.STORED
+                }
                 val storedReadings = database.withTransaction {
                     val existingProvenance = HashMap<Long, HistoryReading>()
                     for (range in plan.bucketRanges) {
@@ -1185,6 +1243,7 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
                 // The rows are committed: an uploader that throws must not report them as not stored.
                 runCatching { forwardBackfillToExchanges(storedReadings) }
                     .onFailure { Log.e(TAG, "Error forwarding stored history for $sensorSerial", it) }
+                if (storedReadings.isNotEmpty()) onStored(storedReadings)
                 BucketReplaceOutcome.STORED
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -1706,6 +1765,12 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
      * query could not be answered. By minute, because a stored row need not carry the exact time the
      * driver gave the reading: a live one is stored at its whole second.
      */
+    suspend fun getDeletedHistoryTimestampsForSensor(serial: String, startTime: Long, endTime: Long): LongArray {
+        val storageSerial = SensorIdentity.resolveRoomStorageSensorId(serial) ?: serial
+        val serials = (resolveQuerySensorSerials(serial) + storageSerial).distinct()
+        return dao.getDeletedTimestampsForSensors(serials, startTime, endTime).toLongArray()
+    }
+
     suspend fun isMinuteDeletedByUser(serial: String, timestamp: Long): Boolean? {
         val storageSerial = SensorIdentity.resolveRoomStorageSensorId(serial) ?: serial
         val serials = (resolveQuerySensorSerials(serial) + storageSerial).distinct()

@@ -324,6 +324,12 @@ interface HistoryDao {
 
     @Query("""
         SELECT timestamp FROM history_deleted_readings
+        WHERE sensorSerial IN (:serials) AND timestamp BETWEEN :startTime AND :endTime
+    """)
+    suspend fun getDeletedTimestampsForSensors(serials: List<String>, startTime: Long, endTime: Long): List<Long>
+
+    @Query("""
+        SELECT timestamp FROM history_deleted_readings
         WHERE sensorSerial IN (:serials)
           AND timestamp >= :startTime
           AND timestamp <= :endTime

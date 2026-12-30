@@ -52,7 +52,7 @@ internal object SettingsSearchAnchors {
     const val NOTIFICATION_IOB = "notification/iob"
     const val PATCHED_LIBRE = "phone-apps/patched-libre"
     const val GLUCODATA = "phone-apps/glucodata"
-    const val HEALTH_CONNECT = "phone-apps/health-connect"
+    const val HEALTH_CONNECT = "health-connect/glucose"
     const val APP_TREND = "phone-apps/app-trend"
     const val HANDOVER = "connection/handover"
     const val TURBO = "connection/turbo"
@@ -281,13 +281,13 @@ internal object SettingsSearchIndex {
     private val FLOATING = DISPLAY + R.string.floatglucose
     private val LOCK_SCREEN = DISPLAY + R.string.settings_lock_screen_title
     private val SHARING = listOf(R.string.settings_section_sharing)
-    private val SHARE_AND_FOLLOW = SHARING + R.string.share_and_follow_title
-    private val PHONE_APPS = SHARE_AND_FOLLOW + R.string.settings_phone_apps_title
-    private val NIGHTSCOUT = SHARE_AND_FOLLOW + R.string.nightscout_settings_title
-    private val LIBREVIEW = SHARE_AND_FOLLOW + R.string.libreview_config
-    private val MIRROR = SHARE_AND_FOLLOW + R.string.family_follow_title
+    private val PHONE_APPS = SHARING + R.string.settings_phone_apps_title
+    private val HEALTH_CONNECT = SHARING + R.string.health_connect_title
+    private val NIGHTSCOUT = SHARING + R.string.nightscout_settings_title
+    private val LIBREVIEW = SHARING + R.string.libreview_config
+    private val MIRROR = SHARING + R.string.mirror
     private val CLONE_NETWORK = MIRROR + R.string.clone_network_settings
-    private val WEB_SERVER = SHARE_AND_FOLLOW + R.string.webserver
+    private val WEB_SERVER = SHARING + R.string.webserver
     private val DEVICES = listOf(R.string.settings_section_devices)
     private val WATCH = DEVICES + R.string.watches
     private val CONNECTION = DEVICES + R.string.settings_sensor_connection_title
@@ -583,7 +583,7 @@ internal object SettingsSearchIndex {
             route(SettingsRoutes.AOD_DISPLAY), anchor = row(R.string.show_chart)),
 
         // Sharing
-        SettingsSearchEntry(R.string.settings_phone_apps_title, SHARE_AND_FOLLOW, Symbols.PhoneAndroidFilled, T, route(ShareFollowRoutes.PHONE_APPS),
+        SettingsSearchEntry(R.string.settings_phone_apps_title, SHARING, Symbols.PhoneAndroidFilled, T, route(ShareFollowRoutes.PHONE_APPS),
             keywords = listOf(R.string.settings_phone_apps_desc),
             terms = listOf("xDrip", "AAPS", "AndroidAPS", "GlucoDataHandler", "GDH", "Zhitang", "LibreLink", "broadcast")),
         SettingsSearchEntry(R.string.settings_patched_libre_title, PHONE_APPS, Symbols.Share, T,
@@ -596,19 +596,20 @@ internal object SettingsSearchIndex {
             otherwise = SettingsSearchAnchors.PATCHED_LIBRE),
         SettingsSearchEntry(R.string.settings_glucodata_title, PHONE_APPS, Symbols.SendFilled, T,
             route(ShareFollowRoutes.PHONE_APPS), terms = listOf("GlucoDataHandler", "GDH"), anchor = SettingsSearchAnchors.GLUCODATA),
-        SettingsSearchEntry(R.string.health_connect_title, PHONE_APPS, Symbols.HealthAndSafetyFilled, T,
-            route(ShareFollowRoutes.PHONE_APPS), condition = SettingsSearchCondition.HEALTH_CONNECT,
+        SettingsSearchEntry(R.string.health_connect_title, SHARING, Symbols.HealthAndSafetyFilled, T,
+            route(ShareFollowRoutes.HEALTH_CONNECT), condition = SettingsSearchCondition.HEALTH_CONNECT,
+            keywords = listOf(R.string.settings_health_connect_desc),
             anchor = SettingsSearchAnchors.HEALTH_CONNECT),
         SettingsSearchEntry(R.string.settings_app_trend_title, PHONE_APPS, Symbols.TrendingUp, T,
             route(ShareFollowRoutes.PHONE_APPS), keywords = listOf(R.string.settings_app_trend_desc),
             condition = SettingsSearchCondition.APP_TREND, anchor = SettingsSearchAnchors.APP_TREND),
-        SettingsSearchEntry(R.string.share_and_follow_title, SHARING, Symbols.HubFilled, T, route(ShareFollowRoutes.HUB),
-            keywords = listOf(R.string.share_and_follow_desc), terms = listOf("Nightscout", "mirror", "follower", "upload")),
-        SettingsSearchEntry(R.string.nightscout_upload_title, SHARE_AND_FOLLOW, Symbols.CloudUpload, T,
+        SettingsSearchEntry(R.string.nightscout_settings_title, SHARING, Symbols.CloudUploadFilled, T,
+            route(ShareFollowRoutes.NIGHTSCOUT), keywords = listOf(R.string.nightscout_desc)),
+        SettingsSearchEntry(R.string.nightscout_upload_title, NIGHTSCOUT, Symbols.CloudUpload, T,
             route(ShareFollowRoutes.NIGHTSCOUT_UPLOAD),
             keywords = listOf(R.string.nightscout_upload_hub_desc, R.string.nightscout_desc),
             condition = SettingsSearchCondition.NIGHTSCOUT_UPLOAD),
-        SettingsSearchEntry(R.string.nightscout_follow_title, SHARE_AND_FOLLOW, Symbols.CloudDownloadFilled, T,
+        SettingsSearchEntry(R.string.nightscout_follow_title, NIGHTSCOUT, Symbols.CloudDownloadFilled, T,
             route(ShareFollowRoutes.NIGHTSCOUT_FOLLOW),
             keywords = listOf(R.string.nightscout_follow_desc, R.string.nightscout_desc),
             condition = SettingsSearchCondition.NIGHTSCOUT_FOLLOW),
@@ -639,7 +640,7 @@ internal object SettingsSearchIndex {
         SettingsSearchEntry(R.string.nightscout_use_v3_api, NIGHTSCOUT, Symbols.ApiFilled, T,
             route(ShareFollowRoutes.NIGHTSCOUT_UPLOAD), terms = listOf("API", "JWT"), condition = SettingsSearchCondition.NIGHTSCOUT_UPLOAD,
             anchor = SettingsSearchAnchors.NIGHTSCOUT_V3),
-        SettingsSearchEntry(R.string.libreview_config, SHARE_AND_FOLLOW, Symbols.Cloud, T, route(ShareFollowRoutes.LIBREVIEW),
+        SettingsSearchEntry(R.string.libreview_config, SHARING, Symbols.Cloud, T, route(ShareFollowRoutes.LIBREVIEW),
             keywords = listOf(R.string.libreview_desc, R.string.libreview_hub_desc), terms = listOf("Abbott"),
             condition = SettingsSearchCondition.LIBREVIEW),
         SettingsSearchEntry(R.string.libreview_russia, LIBREVIEW, Symbols.PublicFilled, T, route(ShareFollowRoutes.LIBREVIEW),
@@ -653,17 +654,17 @@ internal object SettingsSearchIndex {
         SettingsSearchEntry(R.string.libreview_official_end, SHARING + R.string.libreview_config, Symbols.EventBusyFilled, T,
             route(ShareFollowRoutes.LIBREVIEW), condition = SettingsSearchCondition.LIBREVIEW,
             anchor = SettingsSearchAnchors.LIBREVIEW_OFFICIAL_END),
-        SettingsSearchEntry(R.string.dexcom_share_title, SHARE_AND_FOLLOW, Symbols.CloudUpload, T, route(ShareFollowRoutes.DEXCOM_SHARE),
+        SettingsSearchEntry(R.string.dexcom_share_title, SHARING, Symbols.CloudUpload, T, route(ShareFollowRoutes.DEXCOM_SHARE),
             keywords = listOf(R.string.dexcom_share_desc), condition = SettingsSearchCondition.DEXCOM_SHARE),
-        SettingsSearchEntry(R.string.mq_account_title, SHARE_AND_FOLLOW, Symbols.AccountCircleFilled, T, route(ShareFollowRoutes.MQ_ACCOUNT),
+        SettingsSearchEntry(R.string.mq_account_title, SHARING, Symbols.AccountCircleFilled, T, route(ShareFollowRoutes.MQ_ACCOUNT),
             keywords = listOf(R.string.settings_mq_account_desc), terms = listOf("Glutec"),
             condition = SettingsSearchCondition.MQ_ACCOUNT),
-        SettingsSearchEntry(R.string.mq_follower_settings_title, SHARE_AND_FOLLOW, Symbols.PersonAddFilled, T,
+        SettingsSearchEntry(R.string.mq_follower_settings_title, SHARING, Symbols.PersonAddFilled, T,
             route(ShareFollowRoutes.MQ_FOLLOWER), keywords = listOf(R.string.mq_follower_settings_subtitle), terms = listOf("Glutec", "follower")),
         SettingsSearchEntry(R.string.ottai_setup_title, DEVICES, Symbols.SensorsFilled, P, route(SettingsRoutes.OTTAI),
             keywords = listOf(R.string.settings_ottai_desc), condition = SettingsSearchCondition.OTTAI),
-        SettingsSearchEntry(R.string.family_follow_title, SHARE_AND_FOLLOW, Symbols.Devices, T, route(ShareFollowRoutes.MIRROR),
-            keywords = listOf(R.string.settings_mirror_desc, R.string.mirror_send_data, R.string.mirror_receive_data, R.string.mirror),
+        SettingsSearchEntry(R.string.mirror, SHARING, Symbols.DevicesFilled, T, route(ShareFollowRoutes.MIRROR),
+            keywords = listOf(R.string.settings_mirror_desc, R.string.mirror_send_data, R.string.mirror_receive_data, R.string.family_follow_title),
             terms = listOf("clone", "follower", "QR", "family", "家人", "关注")),
         SettingsSearchEntry(R.string.mirror_background_liveness, MIRROR, Symbols.BatterySaverFilled, T,
             route(ShareFollowRoutes.MIRROR), condition = SettingsSearchCondition.MIRROR_CONNECTIONS,
@@ -686,17 +687,17 @@ internal object SettingsSearchIndex {
             anchor = row(R.string.verify_rendezvous_certificate), otherwise = row(R.string.use_custom_rendezvous_server)),
         SettingsSearchEntry(R.string.use_custom_turn_server, CLONE_NETWORK, Symbols.CloudQueueFilled, T,
             route(SettingsRoutes.TURN_SERVER), terms = listOf("TURN"), anchor = row(R.string.use_custom_turn_server)),
-        SettingsSearchEntry(R.string.webserver, SHARE_AND_FOLLOW, Symbols.Dns, T, route(ShareFollowRoutes.WEB_SERVER),
-            keywords = listOf(R.string.settings_webserver_desc), terms = listOf("HTTP", "HTTPS", "17580", "local API")),
+        SettingsSearchEntry(R.string.webserver, SHARING, Symbols.DnsFilled, T, route(ShareFollowRoutes.WEB_SERVER),
+            keywords = listOf(R.string.settings_webserver_desc), terms = listOf("HTTP", "HTTPS", "17580", "local API", "Nightscout")),
         SettingsSearchEntry(R.string.localonly, WEB_SERVER, Symbols.Devices, T, route(ShareFollowRoutes.WEB_SERVER),
             anchor = row(R.string.localonly)),
         SettingsSearchEntry(R.string.port, WEB_SERVER, Symbols.SettingsEthernetFilled, T, route(ShareFollowRoutes.WEB_SERVER),
             terms = listOf("17580"), anchor = row(R.string.port)),
         SettingsSearchEntry(R.string.usessl, WEB_SERVER, Symbols.Lock, T, route(ShareFollowRoutes.WEB_SERVER),
             terms = listOf("HTTPS", "TLS", "certificate"), anchor = row(R.string.usessl)),
-        SettingsSearchEntry(R.string.outbound_api_title, SHARE_AND_FOLLOW, Symbols.WebhookFilled, T, route(ShareFollowRoutes.OUTBOUND_API),
+        SettingsSearchEntry(R.string.outbound_api_title, SHARING, Symbols.WebhookFilled, T, route(ShareFollowRoutes.OUTBOUND_API),
             keywords = listOf(R.string.outbound_api_desc), terms = listOf("Telegram", "Slack", "webhook", "SMS")),
-        SettingsSearchEntry(R.string.api_source_title, SHARE_AND_FOLLOW, Symbols.ApiFilled, T, route(ShareFollowRoutes.API_SOURCE),
+        SettingsSearchEntry(R.string.api_source_title, SHARING, Symbols.ApiFilled, T, route(ShareFollowRoutes.API_SOURCE),
             keywords = listOf(R.string.api_source_desc, R.string.api_source_master_desc),
             terms = listOf("Telegram", "VK", "follower", "API")),
 

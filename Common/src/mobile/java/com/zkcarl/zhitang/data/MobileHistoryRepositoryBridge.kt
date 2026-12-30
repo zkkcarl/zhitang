@@ -60,6 +60,12 @@ object MobileHistoryRepositoryBridge : HistoryRepositoryBridge {
         sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, liveRate,
     )
 
+    override fun storeMissingHistoryBatchBlocking(
+        sensorSerial: String,
+        timestamps: LongArray,
+        valuesMgdl: FloatArray,
+    ): LongArray? = HistoryRepository.storeMissingHistoryBatchBlocking(sensorSerial, timestamps, valuesMgdl)
+
     override fun storeHistoryBatchWithSourceBlocking(
         sensorSerial: String,
         timestamps: LongArray,
@@ -96,6 +102,12 @@ object MobileHistoryRepositoryBridge : HistoryRepositoryBridge {
         startTime: Long,
         endTime: Long,
     ): LongArray? = HistoryRepository.getHistoryTimestampsForSensorBlocking(sensorSerial, startTime, endTime)
+
+    override fun getDeletedHistoryTimestampsForSensorBlocking(
+        sensorSerial: String,
+        startTime: Long,
+        endTime: Long,
+    ): LongArray? = HistoryRepository.getDeletedHistoryTimestampsForSensorBlocking(sensorSerial, startTime, endTime)
 
     override fun getDeletedPastHistoryTimestampsForSensorBlocking(
         sensorSerial: String,

@@ -25,7 +25,7 @@ data class ICanHealthGlucoseField(
 )
 
 object ICanHealthConstants {
-    // Pure ASCII validators — avoids compiling ICU native java.util.regex.Pattern
+    // Pure ASCII validators — avoids compiling 6 ICU native java.util.regex.Pattern
     // objects inside <clinit> on the main thread when SensorIdentity first touches this object.
     private fun isAsciiDigit(c: Char): Boolean = c in '0'..'9'
     private fun isAsciiLetter(c: Char): Boolean = (c in 'A'..'Z') || (c in 'a'..'z')
@@ -399,10 +399,10 @@ object ICanHealthConstants {
 
     /**
      * True when [advertisedName] carries a serial token that belongs to a different sensor than
-     * [onboardingDeviceSn]. Only a DIS-shaped 16-character serial is judged. Some firmware
-     * advertises a longer opaque token such as `NGNOBc52Xks3Umxzezt0wJOU0`; that token is
-     * not a sensor serial, so the candidate stays eligible and the post-connection identity
-     * gate decides. Names without a serial (`CGM`, `Sinocare CGM`) also stay eligible.
+     * [onboardingDeviceSn]. Only a token that is actually present is judged: names without one
+     * (`CGM`, `Sinocare CGM`) stay eligible, because the name check is deliberately broad so
+     * unknown OEM rebrands still pair, and the post-connection identity gate rejects a device
+     * that turns out not to be the onboarding sensor.
      */
     @JvmStatic
     fun advertisedNameConflictsWithOnboarding(
@@ -416,18 +416,9 @@ object ICanHealthConstants {
         if (name.isEmpty()) {
             return false
         }
-        val serialToken = advertisedDisSerialToken(name) ?: return false
+        val serialToken = findAdvertisedSerialToken(name) ?: return false
         return !matchesOnboardingIdentity(onboardingDeviceSn, serialToken) &&
             !matchesOnboardingIdentity(onboardingDeviceSn, name)
-    }
-
-    /**
-     * DIS serials on these sensors are 16 alphanumeric characters. A longer advertisement
-     * token is an opaque radio name, not a serial that can be compared with the box code.
-     */
-    private fun advertisedDisSerialToken(name: String): String? {
-        val token = findAdvertisedSerialToken(name) ?: return null
-        return token.takeIf { it.length == MAX_NATIVE_SENSOR_ID_CHARS }
     }
 
     private fun sanitizeSensorIdentity(source: String?): String =
@@ -765,38 +756,6 @@ object ICanHealthConstants {
         return isLikelyPersistedSensorName(trimmed)
     }
 
-    /**
-     * Nearby-add scan filter. Family names and persisted serial-like advertisement
-     * names are enough on their own: some firmware advertises a 12-32 character
-     * token instead of "Sinocare CGM". Unnamed advertisements that carry 0x181F
-     * are also candidates. Other brands that share 0x181F stay off the default
-     * list unless the user asks to see every device; DIS after connect is the
-     * identity check.
-     */
-    @JvmStatic
-    fun looksLikeNearbyICanAdvertisement(
-        advertisedName: String?,
-        advertisesCgmService: Boolean,
-    ): Boolean {
-        val name = advertisedName?.trim().orEmpty()
-        if (isKnownICanFamilyName(name) || isICanHealthDevice(name)) {
-            return true
-        }
-        if (!advertisesCgmService) {
-            return false
-        }
-        return name.isEmpty()
-    }
-
-    @JvmStatic
-    fun isKnownICanFamilyName(name: String?): Boolean {
-        val trimmed = name?.trim().orEmpty()
-        if (trimmed.isEmpty()) return false
-        if (trimmed.equals(DEFAULT_DISPLAY_NAME, ignoreCase = true)) return true
-        if (trimmed.equals("CGM", ignoreCase = true)) return true
-        return KNOWN_PREFIXES.any { trimmed.startsWith(it, ignoreCase = true) }
-    }
-
     // ---- Onboarding candidate verification ----
 
     /** Generic Access and Generic Attribute: every BLE peripheral has them, so they say nothing. */
@@ -1086,11 +1045,11 @@ object ICanHealthConstants {
      * Builds before this generation parsed the 0x2AAA session start as UTC even when the sensor
      * had sent a local wall clock, so any backfilled record older than the device's UTC offset was
      * stored one whole offset late — a ghost copy of the curve interleaved with the real one.
-     * Bump this to schedule another one-time repull-and-replace for every iCan sensor.
+     * The marker is written only after a confirmed legacy repair commits.
      */
     const val HISTORY_TIMEZONE_REPAIR_GENERATION = 1
 
-    /** Preference key prefix for the repair generation already applied to a given iCan sensor */
+    /** Per-sensor repair state. Missing means unconfirmed; -1 means skew was detected. */
     const val PREF_HISTORY_TZ_REPAIR_PREFIX = "icanhealth_history_tz_repair_"
 
     /** Wall-clock time of a full legacy pull, retained across callback recreation and process death. */

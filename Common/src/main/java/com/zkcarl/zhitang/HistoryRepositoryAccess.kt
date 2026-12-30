@@ -177,6 +177,26 @@ object HistoryRepositoryAccess {
     ): LongArray = getHistoryTimestampsForSensorOrNull(sensorSerial, startTime, endTime) ?: LongArray(0)
 
     @JvmStatic
+    fun storeMissingHistoryBatchBlocking(
+        sensorSerial: String,
+        timestamps: LongArray,
+        valuesMgdl: FloatArray,
+    ): LongArray? =
+        runCatching { bridge?.storeMissingHistoryBatchBlocking(sensorSerial, timestamps, valuesMgdl) }
+            .onFailure { Log.stack(TAG, "storeMissingHistoryBatchBlocking failed", it) }
+            .getOrNull()
+
+    @JvmStatic
+    fun getDeletedHistoryTimestampsForSensorOrNull(
+        sensorSerial: String,
+        startTime: Long,
+        endTime: Long,
+    ): LongArray? =
+        runCatching { bridge?.getDeletedHistoryTimestampsForSensorBlocking(sensorSerial, startTime, endTime) }
+            .onFailure { Log.stack(TAG, "getDeletedHistoryTimestampsForSensorOrNull failed", it) }
+            .getOrNull()
+
+    @JvmStatic
     fun getDeletedPastHistoryTimestampsForSensorOrNull(
         sensorSerial: String,
         startTime: Long,

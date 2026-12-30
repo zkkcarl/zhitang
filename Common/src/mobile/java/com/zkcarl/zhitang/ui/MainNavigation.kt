@@ -1501,6 +1501,7 @@ private fun NavGraphBuilder.appDestinations(
     gatedComposable(SettingsRoutes.WATCH) { WatchSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.XIAOMI_BAND) { XiaomiBandSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.PHONE_APPS) { PhoneAppsSettingsScreen(navController, dashboardViewModel) }
+    gatedComposable(ShareFollowRoutes.HEALTH_CONNECT) { HealthConnectSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.SENSOR_CONNECTION) { SensorConnectionSettingsScreen(navController) }
     // Keep legacy route for backward compatibility.
     gatedComposable(SettingsRoutes.WEAR_TRANSPORT) { WatchSettingsScreen(navController) }

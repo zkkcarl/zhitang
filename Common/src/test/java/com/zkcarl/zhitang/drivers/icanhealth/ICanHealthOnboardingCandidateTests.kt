@@ -1,7 +1,6 @@
 package com.zkcarl.zhitang.drivers.icanhealth
 
 import java.util.UUID
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -141,38 +140,6 @@ class ICanHealthOnboardingCandidateTests {
         // The Anytime transmitter from the trace: matched by the broad name check, then
         // rejected once its GATT table shows no CGM service.
         assertFalse(ICanHealthConstants.advertisedNameConflictsWithOnboarding("ZA1OR03MSE50", "SN9150002398"))
-    }
-
-    @Test
-    fun anOpaqueAdvertisementNameIsNotTreatedAsAnotherSensorsSerial() {
-        // Production iCan firmware can advertise a 25-character token instead of the DIS
-        // serial. ZP1Y6090X2448 maps to DIS prefix 01Y6090X; the opaque name must stay
-        // pairable so the post-connection identity gate can read the real serial.
-        assertEquals("01Y6090X", ICanHealthConstants.onboardingIdentityPrefix("ZP1Y6090X2448"))
-        assertFalse(
-            ICanHealthConstants.advertisedNameConflictsWithOnboarding(
-                "ZP1Y6090X2448",
-                "NGNOBc52Xks3Umxzezt0wJOU0",
-            )
-        )
-        assertFalse(
-            ICanHealthConstants.advertisedNameConflictsWithOnboarding(
-                "ZP1Y6090X2448",
-                "NZ8MMHGwfA6m1eanhnf7jQzyM",
-            )
-        )
-        assertTrue(
-            ICanHealthConstants.advertisedNameConflictsWithOnboarding(
-                "ZP1Y6090X2448",
-                "01OR03MS00070101",
-            )
-        )
-        assertFalse(
-            ICanHealthConstants.advertisedNameConflictsWithOnboarding(
-                "ZP1Y6090X2448",
-                "01Y6090X00030101",
-            )
-        )
     }
 
     @Test

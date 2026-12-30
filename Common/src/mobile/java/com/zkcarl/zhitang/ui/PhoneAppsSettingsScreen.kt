@@ -11,9 +11,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,16 +27,14 @@ import com.zkcarl.zhitang.ui.components.RevealSettingsSearchAnchor
 import com.zkcarl.zhitang.ui.components.SectionLabel
 import com.zkcarl.zhitang.ui.components.SettingsItem
 import com.zkcarl.zhitang.ui.components.SettingsSwitchItem
-import com.zkcarl.zhitang.ui.util.findActivity
 import com.zkcarl.zhitang.ui.viewmodel.DashboardViewModel
 import com.zkcarl.zhitang.ui.symbols.Symbols
 import com.zkcarl.zhitang.ui.settings.LAB_PHONE_BROADCAST_ADVANCED
 import com.zkcarl.zhitang.ui.settings.labFlag
 
 /**
- * Everything that hands readings to another app on the same phone: the broadcast
- * formats and Health Connect. Network destinations (Nightscout, Mirror, …) stay on the
- * Settings tab, because each of them has a screen of its own.
+ * Same-phone glucose broadcast formats. Health Connect and network destinations
+ * (Nightscout, Mirror, …) each have their own screen on the Settings tab.
  */
 @Composable
 fun PhoneAppsSettingsScreen(
@@ -50,9 +45,6 @@ fun PhoneAppsSettingsScreen(
     val patchedLibreEnabled by viewModel.patchedLibreBroadcastEnabled.collectAsStateWithLifecycle()
     val glucodataBroadcastEnabled by viewModel.glucodataBroadcastEnabled.collectAsStateWithLifecycle()
     val broadcastComputedTrend by viewModel.broadcastComputedTrend.collectAsStateWithLifecycle()
-    var healthConnectEnabled by rememberSaveable { mutableStateOf(PhoneAppsSettings.healthConnectEnabled()) }
-    val healthConnectSupported = PhoneAppsSettings.healthConnectSupported
-
     val broadcastAdvanced = labFlag(context, LAB_PHONE_BROADCAST_ADVANCED)
     val showAppTrend = PhoneAppsSettings.showsAppTrend(
         patchedLibreEnabled, glucodataBroadcastEnabled, broadcastComputedTrend
@@ -75,7 +67,6 @@ fun PhoneAppsSettingsScreen(
             setOfNotNull(
                 SettingsSearchAnchors.PATCHED_LIBRE.takeIf { broadcastAdvanced },
                 SettingsSearchAnchors.GLUCODATA,
-                SettingsSearchAnchors.HEALTH_CONNECT.takeIf { healthConnectSupported },
                 SettingsSearchAnchors.APP_TREND.takeIf { showAppTrend },
             )
         )
@@ -116,25 +107,10 @@ fun PhoneAppsSettingsScreen(
                         checked = glucodataBroadcastEnabled,
                         icon = Symbols.SendFilled,
                         iconTint = appColor,
-                        position = if (healthConnectSupported) CardPosition.MIDDLE else CardPosition.BOTTOM,
+                        position = CardPosition.BOTTOM,
                         searchAnchor = SettingsSearchAnchors.GLUCODATA,
                         onCheckedChange = { viewModel.toggleGlucodataBroadcast(it) }
                     )
-                    if (healthConnectSupported) {
-                        SettingsSwitchItem(
-                            title = stringResource(R.string.health_connect_title),
-                            subtitle = stringResource(R.string.settings_health_connect_desc),
-                            checked = healthConnectEnabled,
-                            icon = Symbols.HealthAndSafetyFilled,
-                            iconTint = appColor,
-                            position = CardPosition.BOTTOM,
-                            searchAnchor = SettingsSearchAnchors.HEALTH_CONNECT,
-                            onCheckedChange = { enabled ->
-                                PhoneAppsSettings.setHealthConnectEnabled(context.findActivity(), enabled)
-                                healthConnectEnabled = enabled
-                            }
-                        )
-                    }
                 }
             }
 
