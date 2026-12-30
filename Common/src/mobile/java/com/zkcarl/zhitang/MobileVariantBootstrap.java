@@ -31,6 +31,9 @@ public class MobileVariantBootstrap implements VariantBootstrap {
         // Re-arm the nightly backup chain from process start, not only from the
         // settings screen: a chain that died stays dead until someone re-enqueues it.
         ScheduledBackupWorker.initialize(application);
+        com.zkcarl.zhitang.HealthConnectActivitySync.initialize(application);
+        // AAPS reports its temp basal only in the status line it broadcasts for xDrip.
+        com.zkcarl.zhitang.receivers.AapsStatusLineReceiver.register(application);
     }
 
     @Override

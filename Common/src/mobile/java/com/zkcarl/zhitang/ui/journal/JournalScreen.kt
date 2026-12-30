@@ -179,7 +179,8 @@ fun JournalScreen(
     glucoseAnchors: Map<Long, JournalGlucoseAnchor>? = null,
     /** The whole store's ends; see HistoryBrowseScreen. */
     timelineExtents: TimelineExtents? = null,
-    onVisibleRangeChanged: ((startMs: Long, endMs: Long) -> Unit)? = null
+    onVisibleRangeChanged: ((startMs: Long, endMs: Long) -> Unit)? = null,
+    bloodPressureEnabled: Boolean = false
 ) {
     val view = LocalView.current
     val sortedHistory = remember(glucoseHistory) { glucoseHistory.ascendingByTimestamp() }
@@ -188,7 +189,7 @@ fun JournalScreen(
     var selectedChartRange by rememberSaveable { mutableStateOf(TimeRange.H3) }
     var viewportSnapshot by remember { mutableStateOf<ChartViewportSnapshot?>(null) }
     var selectedTypeFilters by rememberSaveable {
-        mutableStateOf(JournalEntryType.journalRowTypes.map { it.name })
+        mutableStateOf(JournalEntryType.displayRowTypes.map { it.name })
     }
     var journalSearch by rememberSaveable { mutableStateOf("") }
     var chartActionTimestamp by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -199,10 +200,13 @@ fun JournalScreen(
     // Not saveable: leaving the screen by any route closes the menu, as it did the popup.
     var fabExpanded by remember { mutableStateOf(false) }
 
-    val selectedTypes = remember(selectedTypeFilters) {
+    val visibleRowTypes = remember(bloodPressureEnabled) {
+        if (bloodPressureEnabled) JournalEntryType.displayRowTypes else JournalEntryType.journalRowTypes
+    }
+    val selectedTypes = remember(selectedTypeFilters, visibleRowTypes) {
         selectedTypeFilters.mapNotNull { name ->
             runCatching { JournalEntryType.valueOf(name) }.getOrNull()
-        }
+        }.filter { it in visibleRowTypes }
     }
     val filteredEntries = remember(journalEntries, selectedTypes, journalSearch, foodsById) {
         val q = journalSearch.trim()
@@ -347,7 +351,11 @@ fun JournalScreen(
                             journalActionAnchor = chartActionAnchor,
                             onDismissJournalAction = { clearChartAction() },
                             onJournalMarkerClick = { entryId ->
-                                entriesById[entryId]?.let { onJournalEntryClick?.invoke(it) }
+                                entriesById[entryId]?.let { entry ->
+                                    if (entry.type != JournalEntryType.BLOOD_PRESSURE) {
+                                        onJournalEntryClick?.invoke(entry)
+                                    }
+                                }
                             },
                             onViewportSnapshotChanged = { viewportSnapshot = it }
                         )
@@ -427,6 +435,7 @@ fun JournalScreen(
             item(key = "journal-filter") {
                 Spacer(modifier = Modifier.height(12.dp))
                 JournalTypeFilter(
+                    includeBloodPressure = bloodPressureEnabled,
                     selectedTypes = selectedTypes,
                     onToggle = { type ->
                         selectedTypeFilters = if (type in selectedTypes) {
@@ -453,7 +462,7 @@ fun JournalScreen(
                 item(key = "journal-empty") {
                     com.zkcarl.zhitang.ui.components.PaperEmptyState(
                         title = stringResource(
-                            if (journalSearch.isNotBlank() || selectedTypes.size < JournalEntryType.journalRowTypes.size) {
+                            if (journalSearch.isNotBlank() || selectedTypes.size < visibleRowTypes.size) {
                                 R.string.journal_empty_filtered
                             } else {
                                 R.string.journal_empty
@@ -1671,6 +1680,7 @@ private fun CompactMetricStack(
 
 @Composable
 private fun JournalTypeFilter(
+    includeBloodPressure: Boolean,
     selectedTypes: List<JournalEntryType>,
     onToggle: (JournalEntryType) -> Unit
 ) {
@@ -1680,7 +1690,7 @@ private fun JournalTypeFilter(
     val unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
     val dark = isAppInDarkTheme()
     ConnectedButtonGroup(
-        options = JournalEntryType.journalRowTypes,
+        options = if (includeBloodPressure) JournalEntryType.displayRowTypes else JournalEntryType.journalRowTypes,
         selectedOptions = selectedTypes,
         multiSelect = true,
         onOptionSelected = onToggle,

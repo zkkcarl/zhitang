@@ -260,6 +260,7 @@ fun buildJournalChartMarkers(
                     JournalIntensity.LIGHT, null -> 0.42f
                 }
                 JournalEntryType.NOTE -> 0.32f
+                JournalEntryType.BLOOD_PRESSURE -> 0.26f
                 else -> null
             }
         } else {
@@ -1007,8 +1008,9 @@ fun JournalEntrySheet(
                     }
                 }
 
-                // Imported from AAPS; no editor fields.
-                JournalEntryType.TEMP_BASAL -> Unit
+                // Imported from AAPS or Health Connect; no editor fields.
+                JournalEntryType.TEMP_BASAL,
+                JournalEntryType.BLOOD_PRESSURE -> Unit
             }
 
             journalSheetItem(formFocus, key = "note_field") {
@@ -1516,7 +1518,8 @@ private fun JournalEntryDraft.normalizedForType(
         )
 
         JournalEntryType.NOTE,
-        JournalEntryType.TEMP_BASAL -> copy(
+        JournalEntryType.TEMP_BASAL,
+        JournalEntryType.BLOOD_PRESSURE -> copy(
             amountText = "",
             glucoseText = "",
             durationText = "",
@@ -1631,8 +1634,9 @@ internal fun JournalEntryDraft.toInput(
             )
         }
 
-        // Imported from AAPS; never entered or edited in the journal sheet.
-        JournalEntryType.TEMP_BASAL -> null
+        // Imported from AAPS or Health Connect; never entered or edited in the journal sheet.
+        JournalEntryType.TEMP_BASAL,
+        JournalEntryType.BLOOD_PRESSURE -> null
     }
 }
 
@@ -2831,6 +2835,19 @@ private fun journalInlineChipContent(
                 detail = entry.durationMinutes?.let { Applic.app.getString(R.string.minutes_short_format, it) }
             )
         }
+
+        JournalEntryType.BLOOD_PRESSURE -> {
+            val reading = formatBloodPressureValue(entry.systolicMmHg, entry.diastolicMmHg, Applic.app)
+            val pulse = entry.pulseBpm?.let { Applic.app.getString(R.string.journal_bp_pulse_value, it) }
+            val sourceApp = entry.title.cleanJournalChipText()
+                ?.takeUnless { it == Applic.app.getString(R.string.journal_type_blood_pressure) }
+            JournalInlineChipContent(
+                label = reading ?: entry.title.cleanJournalChipText()
+                    ?: Applic.app.getString(R.string.journal_type_blood_pressure),
+                value = pulse,
+                detail = sourceApp ?: entry.note.cleanJournalChipText()
+            )
+        }
     }
 }
 
@@ -3661,6 +3678,14 @@ private fun describeJournalEntry(
                 entry.durationMinutes?.let { Applic.app.getString(R.string.minutes_short_format, it) }
             ).joinToString(" · ")
         }
+
+        JournalEntryType.BLOOD_PRESSURE -> {
+            listOfNotNull(
+                formatBloodPressureValue(entry.systolicMmHg, entry.diastolicMmHg, Applic.app),
+                entry.pulseBpm?.let { Applic.app.getString(R.string.journal_bp_pulse_value, it) },
+                entry.note
+            ).joinToString(" · ")
+        }
     }
 }
 
@@ -3672,6 +3697,7 @@ private fun journalMarkerBadge(type: JournalEntryType): String {
         JournalEntryType.ACTIVITY -> "A"
         JournalEntryType.NOTE -> "N"
         JournalEntryType.TEMP_BASAL -> "T"
+        JournalEntryType.BLOOD_PRESSURE -> "P"
     }
 }
 
@@ -3699,6 +3725,17 @@ private fun journalMarkerDetail(
 
         JournalEntryType.TEMP_BASAL -> {
             entry.amount?.let { Applic.app.getString(R.string.journal_rate_units_per_hour, formatFloatForEditor(it)) }.orEmpty()
+        }
+
+        JournalEntryType.BLOOD_PRESSURE -> {
+            val systolic = entry.systolicMmHg
+            val diastolic = entry.diastolicMmHg
+            if (systolic != null && diastolic != null) {
+                val base = "$systolic/$diastolic"
+                entry.pulseBpm?.let { "$base · $it" } ?: base
+            } else {
+                entry.title.take(10)
+            }
         }
     }
 }
@@ -3740,6 +3777,15 @@ private fun String.trimTrailingLabel(): String {
     return trim().trimEnd(':').trim()
 }
 
+private fun formatBloodPressureValue(
+    systolicMmHg: Int?,
+    diastolicMmHg: Int?,
+    context: android.content.Context,
+): String? {
+    if (systolicMmHg == null || diastolicMmHg == null) return null
+    return context.getString(R.string.journal_bp_value_mmhg, systolicMmHg, diastolicMmHg)
+}
+
 private fun journalTypeIcon(type: JournalEntryType): ImageVector {
     return when (type) {
         JournalEntryType.INSULIN -> Symbols.Vaccines
@@ -3748,6 +3794,7 @@ private fun journalTypeIcon(type: JournalEntryType): ImageVector {
         JournalEntryType.ACTIVITY -> Symbols.DirectionsRun
         JournalEntryType.NOTE -> Symbols.LabelFilled
         JournalEntryType.TEMP_BASAL -> Symbols.Vaccines
+        JournalEntryType.BLOOD_PRESSURE -> Symbols.SpeedFilled
     }
 }
 
@@ -3759,6 +3806,7 @@ private fun JournalEntryType.labelRes(): Int {
         JournalEntryType.ACTIVITY -> R.string.journal_type_activity
         JournalEntryType.NOTE -> R.string.journal_type_note
         JournalEntryType.TEMP_BASAL -> R.string.journal_type_temp_basal
+        JournalEntryType.BLOOD_PRESSURE -> R.string.journal_type_blood_pressure
     }
 }
 

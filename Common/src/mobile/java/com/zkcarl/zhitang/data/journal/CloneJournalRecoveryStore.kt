@@ -183,6 +183,7 @@ internal class CloneJournalRecoveryStore(
             if (restoredLocalContent) {
                 OutboundApiJournalSnapshot.journalChanged()
                 NightscoutUploadWake.afterJournalChange()
+                com.zkcarl.zhitang.share.Clarity.wake()
             } else {
                 OutboundApiJournalSnapshot.mirroredJournalChanged()
             }

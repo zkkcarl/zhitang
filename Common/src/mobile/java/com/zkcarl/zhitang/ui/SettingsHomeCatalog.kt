@@ -274,6 +274,16 @@ internal object SettingsHomeCatalog {
             searchable = false,
         ),
         SettingsHomeRowSpec(
+            id = "clarity",
+            section = SettingsHomeSection.SHARING,
+            title = R.string.clarity_title,
+            staticSubtitle = R.string.clarity_desc,
+            icon = Symbols.CloudUploadFilled,
+            tone = T,
+            route = ShareFollowRoutes.CLARITY,
+            searchable = false,
+        ),
+        SettingsHomeRowSpec(
             id = "mq_account",
             section = SettingsHomeSection.SHARING,
             title = R.string.mq_account_title,
@@ -373,6 +383,16 @@ internal object SettingsHomeCatalog {
             icon = Symbols.Bloodtype,
             tone = P,
             route = SettingsRoutes.GLUCOSE_METERS,
+            searchable = false,
+        ),
+        SettingsHomeRowSpec(
+            id = "libre3",
+            section = SettingsHomeSection.DEVICES,
+            title = R.string.libre3_managed_title,
+            staticSubtitle = R.string.libre3_managed_settings_desc,
+            icon = Symbols.NfcFilled,
+            tone = P,
+            route = ShareFollowRoutes.LIBRE3,
             searchable = false,
         ),
         SettingsHomeRowSpec(

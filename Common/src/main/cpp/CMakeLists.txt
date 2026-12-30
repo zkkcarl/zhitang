@@ -87,6 +87,9 @@ endif()
 target_compile_definitions(g PRIVATE  -DUSE_SSL=1 -DANDROID__APP=1  -DZHITANG_APP=1)
 target_include_directories(g PRIVATE ${NANOVG}  ${INCLUDESELF} ${INCLUDESELF}/share ${INCLUDESELF}/LibAscon/inc ${INCLUDESELF}/include ${INCLUDESELF}/bcrypt)
 target_compile_definitions( g  PRIVATE  -DWEAROS_MESSAGES=1 -DDONTSCALESTROKEWIDTH  -DLIBRENUMBERS=1 )
+# Dexcom Clarity JNI surface in every flavour; the uploader itself only in ARM
+# phone builds with -DCLARITY=ON.
+include("${CMAKE_CURRENT_SOURCE_DIR}/net/clarity/integration.cmake")
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 add_link_options(-g)

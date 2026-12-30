@@ -303,8 +303,25 @@ fun DashboardChartSection(
      * A control on the plot's header line, after the IOB pill (the voice readings switch).
      * Told to be compact when the IOB pill shares the line.
      */
-    headerAccessory: (@Composable (compact: Boolean) -> Unit)? = null
+    headerAccessory: (@Composable (compact: Boolean) -> Unit)? = null,
+    healthConnectActivity: Boolean = false,
+    heartRateView: HeartRateChartView = HeartRateChartView.OFF,
+    restingHeartRateEnabled: Boolean = false,
+    healthConnectExerciseEntries: List<com.zkcarl.zhitang.data.journal.JournalEntry> = emptyList()
 ) {
+    val hcContext = LocalContext.current
+    val resolvedHealthConnectActivity = healthConnectActivity ||
+        com.zkcarl.zhitang.HealthConnectActivitySync.isEnabled(hcContext)
+    val resolvedHeartRateView = if (heartRateView != HeartRateChartView.OFF) {
+        heartRateView
+    } else {
+        HeartRateChartView.fromStorage(
+            hcContext.getSharedPreferences("com.zkcarl.zhitang_preferences", android.content.Context.MODE_PRIVATE)
+                .getString("dashboard_chart_heart_rate_view", null)
+        )
+    }
+    val resolvedRestingHeartRate = restingHeartRateEnabled ||
+        com.zkcarl.zhitang.HealthConnectActivitySync.isRestingHeartRateEnabled(hcContext)
     val chartContent: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(bottom = 0.dp)) {
              Box(modifier = Modifier.weight(1f)) {
@@ -359,7 +376,11 @@ fun DashboardChartSection(
                     onViewportSnapshotChanged = onViewportSnapshotChanged,
                     backdropBleed = backdropBleed,
                     backdropContentInset = backdropContentInset,
-                    headerAccessory = headerAccessory
+                    headerAccessory = headerAccessory,
+                    healthConnectActivity = resolvedHealthConnectActivity,
+                    heartRateView = resolvedHeartRateView,
+                    restingHeartRateEnabled = resolvedRestingHeartRate,
+                    healthConnectExerciseEntries = healthConnectExerciseEntries
                 )
                 }
         }
@@ -493,7 +514,11 @@ fun InteractiveGlucoseChart(
     /** See [DashboardChartSection]'s parameters of the same names. */
     backdropBleed: androidx.compose.ui.unit.Dp = 0.dp,
     backdropContentInset: androidx.compose.ui.unit.Dp = 16.dp,
-    headerAccessory: (@Composable (compact: Boolean) -> Unit)? = null
+    headerAccessory: (@Composable (compact: Boolean) -> Unit)? = null,
+    healthConnectActivity: Boolean = false,
+    heartRateView: HeartRateChartView = HeartRateChartView.OFF,
+    restingHeartRateEnabled: Boolean = false,
+    healthConnectExerciseEntries: List<com.zkcarl.zhitang.data.journal.JournalEntry> = emptyList()
 ) {
     // --- THEME & PAINTS ---
     val isDark = com.zkcarl.zhitang.ui.isAppInDarkTheme()
@@ -937,6 +962,42 @@ fun InteractiveGlucoseChart(
     var previewCenterTime by rememberSaveable {
         mutableLongStateOf(livePreviewCenterTimeFor(latestDataTimestamp.takeIf { it > 0L } ?: now, visibleDuration))
     }
+    val showActivity = healthConnectActivity
+    val stepBuckets = rememberHealthConnectSteps(showActivity, centerTime, visibleDuration)
+    val observedExercises = rememberHealthConnectExercises(showActivity)
+    val effectiveHeartRateView = heartRateView
+    val heartRateBuckets = rememberHealthConnectHeartRate(effectiveHeartRateView.showsTooltip, centerTime, visibleDuration)
+    val restingHeartRateSamples = rememberHealthConnectRestingHeartRate(restingHeartRateEnabled)
+    val heartRateLineRuns = remember(heartRateBuckets, effectiveHeartRateView) {
+        if (effectiveHeartRateView.draws) heartRateRuns(heartRateBuckets) else emptyList()
+    }
+    val heartRateColor = androidx.compose.ui.graphics.lerp(
+        MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onSurface, 0.15f,
+    )
+    val ribbonExercises = remember(showActivity, observedExercises, healthConnectExerciseEntries, context) {
+        if (showActivity) {
+            mergeRibbonExercises(
+                observedExercises, healthConnectExerciseEntries,
+                context.getString(R.string.activity_ribbon_workout),
+            ) { context.getString(R.string.minutes_short_format, it) }
+        } else {
+            emptyList()
+        }
+    }
+    val activityIntervals = remember(journalMarkers, ribbonExercises) {
+        journalMarkers.mapNotNull { marker ->
+            marker.activeEndMillis?.let { ActivityRibbonInterval(marker.timestamp, it, marker.loggedActivityIntensity) }
+        } + ribbonExercises.filter { it.entryId == null }.map { ActivityRibbonInterval(it.start, it.end) }
+    }
+    val activityStepRuns = remember(stepBuckets, showActivity) {
+        if (showActivity) stepRibbonRuns(stepBuckets) else emptyList()
+    }
+    val activityColor = com.zkcarl.zhitang.ui.journal.journalTypeColor(JournalEntryType.ACTIVITY)
+    val activityTraceColor = androidx.compose.ui.graphics.lerp(
+        activityColor, MaterialTheme.colorScheme.onSurface, 0.30f,
+    )
+    val reusableHeartRateBandPath = remember { Path() }
+    val reusableHeartRateLinePath = remember { Path() }
 
     // Date picker state
     var showDatePicker by remember { mutableStateOf(false) }
@@ -1995,6 +2056,42 @@ fun InteractiveGlucoseChart(
                 ) {
                     if (x < edgeGuardPx || x > width - edgeGuardPx) return
                     drawLine(color, Offset(x, 0f), Offset(x, chartHeight), strokeWidth, pathEffect = pathEffect)
+                }
+
+                drawActivityRibbon(
+                    activityStepRuns, activityIntervals, viewportStart, viewportEnd,
+                    dataWidth, chartHeight, activityTraceColor, ::timeToDataX,
+                )
+                when (effectiveHeartRateView) {
+                    HeartRateChartView.LINE -> drawHeartRate(
+                        heartRateLineRuns, 0f, chartHeight, viewportStart, viewportEnd,
+                        dataWidth, heartRateColor, ::timeToDataX, dashed = true,
+                        reusableBandPath = reusableHeartRateBandPath,
+                        reusableLinePath = reusableHeartRateLinePath,
+                    )
+                    HeartRateChartView.STRIP -> heartRateStripBounds(chartHeight, density)?.let { strip ->
+                        drawHeartRate(
+                            heartRateLineRuns, strip.start, strip.endInclusive - strip.start,
+                            viewportStart, viewportEnd, dataWidth, heartRateColor, ::timeToDataX,
+                            reusableBandPath = reusableHeartRateBandPath,
+                            reusableLinePath = reusableHeartRateLinePath,
+                        )
+                    }
+                    else -> Unit
+                }
+                if (restingHeartRateEnabled && restingHeartRateSamples.isNotEmpty()) {
+                    val restingBounds = if (effectiveHeartRateView == HeartRateChartView.STRIP) {
+                        heartRateStripBounds(chartHeight, density)
+                    } else {
+                        null
+                    }
+                    val rTop = restingBounds?.start ?: 0f
+                    val rHeight = restingBounds?.let { it.endInclusive - it.start } ?: chartHeight
+                    drawRestingHeartRateMarkers(
+                        restingHeartRateSamples, rTop, rHeight, viewportStart, viewportEnd,
+                        dataWidth, heartRateColor, ::timeToDataX,
+                        reusableDiamondPath = reusableHeartRateLinePath,
+                    )
                 }
 
                 // --- 1. DRAW Y-AXIS GRID ---

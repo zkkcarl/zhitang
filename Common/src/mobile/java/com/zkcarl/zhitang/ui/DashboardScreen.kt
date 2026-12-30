@@ -379,6 +379,10 @@ fun DashboardScreen(
     val predictionCarbAbsorptionGramsPerHour by viewModel.predictionCarbAbsorptionGramsPerHour.collectAsStateWithLifecycle()
     val predictionHorizonMinutes by viewModel.predictionHorizonMinutes.collectAsStateWithLifecycle()
     val journalEntries by viewModel.journalEntries.collectAsStateWithLifecycle()
+    val healthConnectActivityEnabled by viewModel.journalHealthConnectActivityEnabled.collectAsStateWithLifecycle()
+    val healthConnectBloodPressureEnabled by viewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val heartRateChartView by viewModel.heartRateChartView.collectAsStateWithLifecycle()
+    val restingHeartRateEnabled by viewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
     val homeTherapyEstimate by viewModel.homeTherapyEstimate.collectAsStateWithLifecycle()
     val journalTempBasals by viewModel.journalTempBasals.collectAsStateWithLifecycle()
     val journalDashboardHiddenTypes by viewModel.journalDashboardHiddenTypes.collectAsStateWithLifecycle()
@@ -476,6 +480,12 @@ fun DashboardScreen(
     val scopedJournalEntries = remember(journalEnabled, journalEntries) {
         if (!journalEnabled) emptyList() else journalEntries
     }
+    val activityChartHistory = LocalActivityChartHistory.current
+    val healthConnectBloodPressure = rememberHealthConnectBloodPressure(
+        enabled = healthConnectBloodPressureEnabled,
+        pairRestingPulse = restingHeartRateEnabled,
+    )
+    val bloodPressureFallbackTitle = stringResource(R.string.journal_type_blood_pressure)
     // Prediction needs temp basals (partitioned out of journal rows for the chart icicles).
     val predictionJournalEntries = remember(journalEnabled, scopedJournalEntries, journalTempBasals) {
         if (!journalEnabled) emptyList()
@@ -483,10 +493,29 @@ fun DashboardScreen(
         else scopedJournalEntries + journalTempBasals
     }
     // What the main screen draws: the types the journal settings leave shown, plus the AAPS
-    // temp basal icicles. Hiding is visual only — IOB, COB, the prediction and the dose
-    // hints below keep reading scopedJournalEntries, so a hidden bolus still counts.
-    val dashboardJournalEntries = remember(scopedJournalEntries, journalDashboardHiddenTypes) {
+    // temp basal icicles and live read-only Health Connect blood pressure measurements. Hiding
+    // is visual only — IOB, COB, the prediction and the dose hints below keep reading
+    // scopedJournalEntries, so a hidden bolus still counts.
+    val baseDashboardJournalEntries = remember(scopedJournalEntries, journalDashboardHiddenTypes) {
         JournalDashboardVisibility.visible(scopedJournalEntries, journalDashboardHiddenTypes)
+    }
+    val showHealthConnectBloodPressure = healthConnectBloodPressureEnabled &&
+        JournalEntryType.BLOOD_PRESSURE !in journalDashboardHiddenTypes
+    val dashboardJournalEntries = remember(
+        baseDashboardJournalEntries,
+        showHealthConnectBloodPressure,
+        healthConnectBloodPressure,
+        bloodPressureFallbackTitle,
+    ) {
+        if (!showHealthConnectBloodPressure) {
+            baseDashboardJournalEntries
+        } else {
+            com.zkcarl.zhitang.mergeJournalEntriesWithBloodPressure(
+                baseDashboardJournalEntries,
+                healthConnectBloodPressure,
+                bloodPressureFallbackTitle,
+            )
+        }
     }
     val dashboardTempBasals = remember(journalEnabled, journalTempBasals, journalDashboardHiddenTypes) {
         if (!journalEnabled || JournalEntryType.TEMP_BASAL in journalDashboardHiddenTypes) {
@@ -808,7 +837,14 @@ fun DashboardScreen(
             }.filterValues { it.isNotEmpty() }
         }
     }
-    val journalEntriesById = remember(scopedJournalEntries) { scopedJournalEntries.associateBy { it.id } }
+    val journalEntriesById = remember(scopedJournalEntries, dashboardJournalEntries) {
+        (scopedJournalEntries + dashboardJournalEntries).associateBy { it.id }
+    }
+    val onDashboardVisibleRangeChanged: (Long, Long) -> Unit = { startMs, endMs ->
+        viewModel.onChartViewportChanged(startMs, endMs)
+        activityChartHistory?.requestBloodPressureRange(startMs, endMs)
+        activityChartHistory?.requestRestingHeartRateRange(startMs, endMs)
+    }
     val isMmolUnit = remember(unit) { com.zkcarl.zhitang.ui.util.GlucoseFormatter.isMmol(unit) }
     val journalActionSuggestedDisplayValue = remember(journalActionSuggestedGlucoseMgDl, isMmolUnit) {
         journalActionSuggestedGlucoseMgDl?.let {
@@ -1333,6 +1369,7 @@ fun DashboardScreen(
                                 journalPresetsById = journalPresetsById,
                                 journalFoodsById = journalFoodsById,
                                 onJournalEntryClick = { entry ->
+                                    if (entry.type == JournalEntryType.BLOOD_PRESSURE) return@JournalTimelineRow
                                     lastJournalType = entry.type
                                     clearJournalAction()
                                     journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
@@ -1652,9 +1689,11 @@ fun DashboardScreen(
                             lastJournalType = lastJournalType,
                             sensorViewModes = sensorViewModes,
                             onJournalEntryClick = { entry ->
-                                lastJournalType = entry.type
-                                clearJournalAction()
-                                journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
+                                if (entry.type != JournalEntryType.BLOOD_PRESSURE) {
+                                    lastJournalType = entry.type
+                                    clearJournalAction()
+                                    journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
+                                }
                             },
                             onOpenJournalEditor = { journalEditorRequest = it },
                             onClearJournalAction = { clearJournalAction() },
@@ -1687,7 +1726,7 @@ fun DashboardScreen(
                                         glucoseHistory = glucoseHistory,
                                         primarySensorId = sensorName,
                                         dataBounds = chartDataBounds,
-                                        onVisibleRangeChanged = viewModel::onChartViewportChanged,
+                                        onVisibleRangeChanged = onDashboardVisibleRangeChanged,
                                         multiSensorDisplay = multiSensorDisplay,
                                         mainSensorOwnership = mainSensorOwnership,
                                         peerPredictionSeries = peerPredictionSeries,
@@ -1954,7 +1993,7 @@ fun DashboardScreen(
                                         glucoseHistory = glucoseHistory,
                                         primarySensorId = sensorName,
                                         dataBounds = chartDataBounds,
-                                        onVisibleRangeChanged = viewModel::onChartViewportChanged,
+                                        onVisibleRangeChanged = onDashboardVisibleRangeChanged,
                                         multiSensorDisplay = multiSensorDisplay,
                                         mainSensorOwnership = mainSensorOwnership,
                                         peerPredictionSeries = peerPredictionSeries,
@@ -2097,9 +2136,11 @@ fun DashboardScreen(
                             lastJournalType = lastJournalType,
                             sensorViewModes = sensorViewModes,
                             onJournalEntryClick = { entry ->
-                                lastJournalType = entry.type
-                                clearJournalAction()
-                                journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
+                                if (entry.type != JournalEntryType.BLOOD_PRESSURE) {
+                                    lastJournalType = entry.type
+                                    clearJournalAction()
+                                    journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
+                                }
                             },
                             onOpenJournalEditor = { journalEditorRequest = it },
                             onClearJournalAction = { clearJournalAction() },

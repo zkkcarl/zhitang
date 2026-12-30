@@ -858,6 +858,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         ;
         super.onResume();
         thisone = this;
+        var healthConnect = HealthConnectAccess.get();
+        if (healthConnect != null) healthConnect.onActivityResumed(this);
         nfcResumed = true;
         com.zkcarl.zhitang.license.LicenseManager.refresh(this);
         if (Applic.nativesLoaded() && Natives.getusebluetooth()) {
@@ -1189,6 +1191,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
     @Override
     protected void onPause() {
+        var healthConnect = HealthConnectAccess.get();
+        if (healthConnect != null) healthConnect.onActivityPaused(this);
         if (doLog) {
             Log.i(LOG_ID, "onPause");
         }

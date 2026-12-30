@@ -118,6 +118,7 @@ fun JournalEntryType.journalActionLabel(): String = when (this) {
     JournalEntryType.ACTIVITY -> stringResource(R.string.journal_type_activity)
     JournalEntryType.NOTE -> stringResource(R.string.journal_type_note)
     JournalEntryType.TEMP_BASAL -> stringResource(R.string.journal_type_temp_basal)
+    JournalEntryType.BLOOD_PRESSURE -> stringResource(R.string.journal_type_blood_pressure)
 }
 
 fun JournalEntryType.journalActionIcon(): ImageVector = when (this) {
@@ -127,6 +128,7 @@ fun JournalEntryType.journalActionIcon(): ImageVector = when (this) {
     JournalEntryType.ACTIVITY -> Symbols.DirectionsRun
     JournalEntryType.NOTE -> Symbols.LabelFilled
     JournalEntryType.TEMP_BASAL -> Symbols.Vaccines
+    JournalEntryType.BLOOD_PRESSURE -> Symbols.SpeedFilled
 }
 
 /**

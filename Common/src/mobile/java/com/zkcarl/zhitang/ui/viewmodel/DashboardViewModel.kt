@@ -210,6 +210,8 @@ class DashboardViewModel(
         const val DASHBOARD_SHOW_READING_AGE_KEY = "dashboard_show_reading_age"
         const val DELTA_INTERVAL_KEY = "delta_interval_minutes"
         const val JOURNAL_HEALTH_CONNECT_ACTIVITY_KEY = "dashboard_journal_health_connect_activity_enabled"
+        const val HEART_RATE_CHART_VIEW_KEY = "dashboard_chart_heart_rate_view"
+        const val HEART_RATE_CHART_LAST_VIEW_KEY = "dashboard_chart_heart_rate_last_view"
         const val PREDICTION_CARB_RATIO_KEY = com.zkcarl.zhitang.settings.KEY_PREDICTION_CARB_RATIO
         const val PREDICTION_INSULIN_SENSITIVITY_KEY = com.zkcarl.zhitang.settings.KEY_PREDICTION_INSULIN_SENSITIVITY
         const val PREDICTION_HORIZON_MINUTES_KEY = com.zkcarl.zhitang.settings.KEY_PREDICTION_HORIZON
@@ -533,6 +535,21 @@ class DashboardViewModel(
 
     private val _journalHealthConnectActivityEnabled = MutableStateFlow(false)
     val journalHealthConnectActivityEnabled = _journalHealthConnectActivityEnabled.asStateFlow()
+
+    private val _journalHealthConnectWeightEnabled = MutableStateFlow(false)
+    val journalHealthConnectWeightEnabled = _journalHealthConnectWeightEnabled.asStateFlow()
+
+    private val _journalHealthConnectBloodPressureEnabled = MutableStateFlow(false)
+    val journalHealthConnectBloodPressureEnabled = _journalHealthConnectBloodPressureEnabled.asStateFlow()
+
+    private val _journalHealthConnectRestingHeartRateEnabled = MutableStateFlow(false)
+    val journalHealthConnectRestingHeartRateEnabled = _journalHealthConnectRestingHeartRateEnabled.asStateFlow()
+
+    private val _heartRateChartView = MutableStateFlow(com.zkcarl.zhitang.ui.HeartRateChartView.OFF)
+    val heartRateChartView = _heartRateChartView.asStateFlow()
+
+    private val _heartRatePermissionNeeded = MutableStateFlow(false)
+    val heartRatePermissionNeeded = _heartRatePermissionNeeded.asStateFlow()
 
     private val _aapsJournalImportEnabled = MutableStateFlow(false)
     val aapsJournalImportEnabled = _aapsJournalImportEnabled.asStateFlow()
@@ -950,7 +967,17 @@ class DashboardViewModel(
         _deltaIntervalMinutes.value = com.zkcarl.zhitang.GlucoseDelta.sanitizeIntervalMinutes(
             prefs.getInt(DELTA_INTERVAL_KEY, com.zkcarl.zhitang.GlucoseDelta.DEFAULT_INTERVAL_MINUTES)
         )
-        _journalHealthConnectActivityEnabled.value = prefs.getBoolean(JOURNAL_HEALTH_CONNECT_ACTIVITY_KEY, false)
+        _journalHealthConnectActivityEnabled.value =
+            com.zkcarl.zhitang.HealthConnectActivitySync.isEnabled(context)
+        _journalHealthConnectWeightEnabled.value =
+            com.zkcarl.zhitang.HealthConnectActivitySync.isWeightEnabled(context)
+        _journalHealthConnectBloodPressureEnabled.value =
+            com.zkcarl.zhitang.HealthConnectActivitySync.isBloodPressureEnabled(context)
+        _journalHealthConnectRestingHeartRateEnabled.value =
+            com.zkcarl.zhitang.HealthConnectActivitySync.isRestingHeartRateEnabled(context)
+        _heartRateChartView.value = com.zkcarl.zhitang.ui.HeartRateChartView.fromStorage(
+            prefs.getString(HEART_RATE_CHART_VIEW_KEY, null)
+        )
         _aapsJournalImportEnabled.value = AapsJournalImport.isEnabled(context)
         _predictiveSimulationEnabled.value =
             com.zkcarl.zhitang.settings.SettingsRegistry.PREDICTION_ENABLED.readBool(prefs)
@@ -1809,8 +1836,10 @@ class DashboardViewModel(
         if (enabled) {
             ensureJournalEntriesObserved()
             com.zkcarl.zhitang.NightscoutUploadWake.afterJournalEnabled()
+            com.zkcarl.zhitang.share.Clarity.wake()
         } else {
             stopJournalEntriesObservation()
+            com.zkcarl.zhitang.share.Clarity.wake()
         }
         refreshNotificationPredictionSurfaces(context)
     }
@@ -2012,13 +2041,121 @@ class DashboardViewModel(
     }
 
     fun setJournalHealthConnectActivityEnabled(enabled: Boolean) {
+        com.zkcarl.zhitang.HealthConnectActivitySync.setEnabled(
+            com.zkcarl.zhitang.Applic.app,
+            com.zkcarl.zhitang.MainActivity.thisone,
+            enabled,
+        )
+        _journalHealthConnectActivityEnabled.value = enabled
+    }
+
+    fun setJournalHealthConnectWeightEnabled(enabled: Boolean) {
+        com.zkcarl.zhitang.HealthConnectActivitySync.setWeightEnabled(
+            com.zkcarl.zhitang.Applic.app,
+            com.zkcarl.zhitang.MainActivity.thisone,
+            enabled,
+        )
+        _journalHealthConnectWeightEnabled.value = enabled
+    }
+
+    fun setJournalHealthConnectBloodPressureEnabled(enabled: Boolean) {
+        val context = com.zkcarl.zhitang.Applic.app
+        com.zkcarl.zhitang.HealthConnectActivitySync.setBloodPressureEnabled(context, enabled)
+        _journalHealthConnectBloodPressureEnabled.value = enabled
+        if (!enabled) return
+        viewModelScope.launch {
+            val access = withContext(Dispatchers.IO) { bloodPressureAccess(context) }
+            if (access.permissionNeeded && _journalHealthConnectBloodPressureEnabled.value) {
+                com.zkcarl.zhitang.HealthConnectBloodPressure.request(com.zkcarl.zhitang.MainActivity.thisone)
+            }
+        }
+    }
+
+    private suspend fun bloodPressureAccess(context: android.content.Context): com.zkcarl.zhitang.BloodPressureAccess = try {
+        com.zkcarl.zhitang.HealthConnectBloodPressure.access(context)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        com.zkcarl.zhitang.BloodPressureAccess(sdkAvailable = false, granted = false)
+    }
+
+    fun setJournalHealthConnectRestingHeartRateEnabled(enabled: Boolean) {
+        val context = com.zkcarl.zhitang.Applic.app
+        com.zkcarl.zhitang.HealthConnectActivitySync.setRestingHeartRateEnabled(context, enabled)
+        _journalHealthConnectRestingHeartRateEnabled.value = enabled
+        if (!enabled) return
+        viewModelScope.launch {
+            val access = withContext(Dispatchers.IO) { restingHeartRateAccess(context) }
+            if (access.permissionNeeded && _journalHealthConnectRestingHeartRateEnabled.value) {
+                com.zkcarl.zhitang.HealthConnectRestingHeartRate.request(com.zkcarl.zhitang.MainActivity.thisone)
+            }
+        }
+    }
+
+    private suspend fun restingHeartRateAccess(context: android.content.Context): com.zkcarl.zhitang.HeartRateAccess = try {
+        com.zkcarl.zhitang.HealthConnectRestingHeartRate.access(context)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        com.zkcarl.zhitang.HeartRateAccess(sdkAvailable = false, granted = false)
+    }
+
+    fun setHeartRateEnabled(enabled: Boolean) {
         val context = com.zkcarl.zhitang.Applic.app
         val prefs = context.getSharedPreferences("com.zkcarl.zhitang_preferences", android.content.Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(JOURNAL_HEALTH_CONNECT_ACTIVITY_KEY, enabled).apply()
-        _journalHealthConnectActivityEnabled.value = enabled
         if (enabled) {
-            importHealthConnectActivity(daysBack = 14)
+            val saved = com.zkcarl.zhitang.ui.HeartRateChartView.fromStorage(
+                prefs.getString(HEART_RATE_CHART_LAST_VIEW_KEY, null)
+            )
+            val targetView = if (saved == com.zkcarl.zhitang.ui.HeartRateChartView.OFF) {
+                com.zkcarl.zhitang.ui.HeartRateChartView.LINE
+            } else {
+                saved
+            }
+            setHeartRateChartView(targetView)
+        } else {
+            val current = _heartRateChartView.value
+            if (current != com.zkcarl.zhitang.ui.HeartRateChartView.OFF) {
+                prefs.edit().putString(HEART_RATE_CHART_LAST_VIEW_KEY, current.storageValue).apply()
+            }
+            setHeartRateChartView(com.zkcarl.zhitang.ui.HeartRateChartView.OFF)
         }
+    }
+
+    fun setHeartRateChartView(view: com.zkcarl.zhitang.ui.HeartRateChartView) {
+        val context = com.zkcarl.zhitang.Applic.app
+        val editor = context.getSharedPreferences("com.zkcarl.zhitang_preferences", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString(HEART_RATE_CHART_VIEW_KEY, view.storageValue)
+        if (view != com.zkcarl.zhitang.ui.HeartRateChartView.OFF) {
+            editor.putString(HEART_RATE_CHART_LAST_VIEW_KEY, view.storageValue)
+        }
+        editor.apply()
+        _heartRateChartView.value = view
+        if (view == com.zkcarl.zhitang.ui.HeartRateChartView.OFF) return
+        viewModelScope.launch {
+            val access = withContext(Dispatchers.IO) { heartRateAccess(context) }
+            _heartRatePermissionNeeded.value = access.permissionNeeded
+            if (access.shouldRequest(_heartRateChartView.value)) {
+                com.zkcarl.zhitang.HealthConnectHeartRate.request(com.zkcarl.zhitang.MainActivity.thisone)
+            }
+        }
+    }
+
+    fun refreshHeartRatePermission() {
+        val context = com.zkcarl.zhitang.Applic.app
+        viewModelScope.launch {
+            _heartRatePermissionNeeded.value =
+                withContext(Dispatchers.IO) { heartRateAccess(context) }.permissionNeeded
+        }
+    }
+
+    private suspend fun heartRateAccess(context: android.content.Context): com.zkcarl.zhitang.HeartRateAccess = try {
+        com.zkcarl.zhitang.HealthConnectHeartRate.access(context)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        com.zkcarl.zhitang.HeartRateAccess(sdkAvailable = false, granted = false)
     }
 
     fun setAapsJournalImportEnabled(enabled: Boolean) {

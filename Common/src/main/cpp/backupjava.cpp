@@ -1,6 +1,7 @@
 /*      This file is part of Zhitang (知糖), a proprietary Android CGM application.   */
 /*      Copyright (c) zkcarl. All rights reserved.                                   */
 /*                                                                                   */
+#include "net/clarity/clarity.hpp"
 #include "datbackup.hpp"
 #include "fromjava.h"
 #include "net/ICE/ICEConfig.hpp"
@@ -458,6 +459,7 @@ extern "C" JNIEXPORT void JNICALL fromjava(networkpresent)(JNIEnv *env,
   wakeuploader();
 #if !defined(WEAROS) && !defined(TESTMENU)
   wakeaftermin(0);
+  wakeclarity();
 #endif
   LOGAR("end networkpresend");
 }
@@ -483,6 +485,7 @@ extern "C" JNIEXPORT void JNICALL fromjava(networkhandover)(JNIEnv *env,
   wakeuploader();
 #if !defined(WEAROS) && !defined(TESTMENU)
   wakeaftermin(0);
+  wakeclarity();
 #endif
   LOGAR("end networkhandover");
 }

@@ -74,8 +74,11 @@ fun ShareAndFollowSettingsScreen(
     val showDexcomShare = remember(context, sensorStatusRevision) {
         ShareFollowHubVisibility.showDexcomShare(context)
     }
+    val showClarity = remember(context, sensorStatusRevision) {
+        ShareFollowHubVisibility.showClarity(context)
+    }
 
-    val outboundEntries = remember(showDexcomShare, showMqAccount, showLibreView) {
+    val outboundEntries = remember(showDexcomShare, showMqAccount, showLibreView, showClarity) {
         buildList {
             add(
                 HubNavEntry(
@@ -93,6 +96,16 @@ fun ShareAndFollowSettingsScreen(
                         R.string.dexcom_share_desc,
                         Symbols.CloudUpload,
                         ShareFollowRoutes.DEXCOM_SHARE,
+                    )
+                )
+            }
+            if (showClarity) {
+                add(
+                    HubNavEntry(
+                        R.string.clarity_title,
+                        R.string.clarity_desc,
+                        Symbols.CloudUpload,
+                        ShareFollowRoutes.CLARITY,
                     )
                 )
             }

@@ -155,6 +155,7 @@ object JournalTreatmentTransfer {
                 json.put("eventType", "Note")
                     .put("notes", note)
             }
+            JournalEntryType.BLOOD_PRESSURE -> return null
             JournalEntryType.TEMP_BASAL -> {
                 val rate = entry.amount ?: return null
                 // Nightscout's "duration" is minutes; the milliseconds go in their own field.

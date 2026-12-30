@@ -124,6 +124,10 @@ fun ExpressiveSettingsScreen(
     val showDexcomShare = remember(context, sensorStatusRevision) {
         ShareFollowHubVisibility.showDexcomShare(context)
     }
+    val showClarity = remember(context, sensorStatusRevision) {
+        ShareFollowHubVisibility.showClarity(context)
+    }
+    val showLibre3 = rememberLibre3SettingsAvailable(context)
     var phoneBroadcastAdvanced by remember { mutableStateOf(labFlag(context, LAB_PHONE_BROADCAST_ADVANCED)) }
     val showOttaiSettings = remember {
         SensorBluetooth.mygatts().any { callback ->
@@ -218,18 +222,22 @@ fun ExpressiveSettingsScreen(
     val hiddenRows = remember(context) { SettingsSearchIndex.hiddenRows(context) }
     val doseHints by viewModel.stateDoseHintEnabled.collectAsStateWithLifecycle()
     val searchCandidates = remember(
-        context, searchLocales,         showLibreView, showDexcomShare, showMqAccount, showOttaiSettings,
+        context, searchLocales,         showLibreView, showDexcomShare, showClarity, showLibre3, showMqAccount, showOttaiSettings,
         showAppTrend, nightscoutUploadMode, journalEnabled, journalQuickAddButton,
         phoneBroadcastAdvanced, notificationChartEnabled, doseHints
     ) {
         SettingsSearchIndex.resolve(context) { condition ->
             when (condition) {
+                SettingsSearchCondition.LIBRE3 -> showLibre3
                 SettingsSearchCondition.LIBREVIEW -> showLibreView
                 SettingsSearchCondition.DEXCOM_SHARE -> showDexcomShare
+                SettingsSearchCondition.CLARITY -> showClarity
+                SettingsSearchCondition.CLARITY_JOURNAL -> showClarity && journalEnabled
                 SettingsSearchCondition.PHONE_BROADCAST_ADVANCED -> phoneBroadcastAdvanced
                 SettingsSearchCondition.MQ_ACCOUNT -> showMqAccount
                 SettingsSearchCondition.OTTAI -> showOttaiSettings
                 SettingsSearchCondition.HEALTH_CONNECT -> PhoneAppsSettings.healthConnectSupported
+                SettingsSearchCondition.HEALTH_CONNECT_HEART_RATE -> PhoneAppsSettings.healthConnectSupported
                 SettingsSearchCondition.APP_TREND -> showAppTrend
                 SettingsSearchCondition.NIGHTSCOUT_UPLOAD -> nightscoutUploadMode
                 SettingsSearchCondition.NIGHTSCOUT_FOLLOW -> !nightscoutUploadMode
@@ -368,6 +376,8 @@ fun ExpressiveSettingsScreen(
     val nightscoutLabel = stringResource(R.string.nightscout_desc)
     val libreViewLabel = stringResource(R.string.libreview_desc)
     val dexcomShareLabel = stringResource(R.string.dexcom_share_desc)
+    val clarityLabel = stringResource(R.string.clarity_desc)
+    val libre3Label = stringResource(R.string.libre3_managed_settings_desc)
     val mqAccountLabel = stringResource(R.string.settings_mq_account_desc)
     val mirrorLabel = stringResource(R.string.settings_mirror_desc)
     val webServerLabel = stringResource(R.string.settings_webserver_desc)
@@ -482,6 +492,8 @@ fun ExpressiveSettingsScreen(
         ),
         "libreview" to SettingsHomeBinding.Nav(subtitle = libreViewLabel, onClick = { navController.navigate(ShareFollowRoutes.LIBREVIEW) }),
         "dexcom_share" to SettingsHomeBinding.Nav(subtitle = dexcomShareLabel, onClick = { navController.navigate(ShareFollowRoutes.DEXCOM_SHARE) }),
+        "clarity" to SettingsHomeBinding.Nav(subtitle = clarityLabel, onClick = { navController.navigate(ShareFollowRoutes.CLARITY) }),
+        "libre3" to SettingsHomeBinding.Nav(subtitle = libre3Label, onClick = { navController.navigate(ShareFollowRoutes.LIBRE3) }),
         "mq_account" to SettingsHomeBinding.Nav(subtitle = mqAccountLabel, onClick = { navController.navigate(ShareFollowRoutes.MQ_ACCOUNT) }),
         "mirror" to SettingsHomeBinding.Nav(subtitle = mirrorLabel, onClick = { navController.navigate(ShareFollowRoutes.MIRROR) }),
         "webserver" to SettingsHomeBinding.NavSwitch(
@@ -514,6 +526,8 @@ fun ExpressiveSettingsScreen(
             "health_connect" -> PhoneAppsSettings.healthConnectSupported
             "libreview" -> showLibreView
             "dexcom_share" -> showDexcomShare
+            "clarity" -> showClarity
+            "libre3" -> showLibre3
             "mq_account" -> showMqAccount
             else -> true
         }

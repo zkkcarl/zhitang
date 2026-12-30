@@ -144,6 +144,7 @@ internal fun DashboardChartPane(
                     onDismissJournalAction = onClearJournalAction,
                     onJournalMarkerClick = { entryId ->
                         journalEntriesById[entryId]?.let { entry ->
+                            if (entry.type == JournalEntryType.BLOOD_PRESSURE) return@let
                             onClearJournalAction()
                             onRememberJournalType(entry.type)
                             onOpenJournalEditor(

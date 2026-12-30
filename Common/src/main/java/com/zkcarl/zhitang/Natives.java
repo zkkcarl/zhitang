@@ -32,6 +32,19 @@ public class Natives {
 
         }
 
+        // Dexcom Clarity upload (net/clarity). Every call is safe in builds without the
+        // uploader: it then reports "not built"/unavailable instead of failing.
+        public static native ClarityStatus clarityStatus();
+        public static native int[] clarityCategories();
+        public static native String claritySetCategories(int[] categories, float[] weights);
+        public static native String clarityConfigure(boolean enabled, boolean libre3History, boolean numbers, long since);
+        public static native String clarityImport(byte[] data);
+        /** Returns {authorizationUrl, error}; exactly one of them is non-empty. */
+        public static native String[] clarityLoginBegin(String country, String locale, String manufacturer, String model, String osVersion);
+        /** Empty callback resumes a sign-in whose tokens were saved before discovery failed. */
+        public static native String clarityLoginFinish(String callback);
+        public static native void clarityWake();
+
         public static native int nfcdata(byte[] uid, byte[] info, byte[] dat);
 
         // public stratic native boolean shouldenableStreaming(byte[] uid);
@@ -864,13 +877,21 @@ public class Natives {
 
         public static native String getlibreDeviceID(boolean l3);
 
-        public static native void setlibreAccountID(String AccountID);
+        private static native void setlibreAccountIDNative(String accountID);
+        public static void setlibreAccountID(String accountID) {
+                setlibreAccountIDNative(accountID);
+                LibreViewAccountState.changed();
+        }
 
         public static native void askServerforAccountID();
 
         public static native long getlibreAccountIDnumber();
 
-        public static native void setlibreAccountIDnumber(long num);
+        private static native void setlibreAccountIDnumberNative(long num);
+        public static void setlibreAccountIDnumber(long num) {
+                setlibreAccountIDnumberNative(num);
+                LibreViewAccountState.changed();
+        }
 
         public static native String getlibreAccountID();
 
@@ -1254,6 +1275,7 @@ public class Natives {
         public static native int getSensorWarmupMinutes(long dataptr);
 
         public static native long getSensorStartmsecFromSensorptr(long sensorptr);
+        public static native int getSensorManagedFamilyFromSensorptr(long sensorptr);
         public static native int getSensorWarmupMinutesByName(String sensor);
 
         // public static native void setnightscoutV3(boolean val);
@@ -1263,7 +1285,7 @@ public class Natives {
 
         public static native int healthConnectfromSensorptr(long sensorptr);
 
-        public static native void healthConnectWritten(long sensorptr, int pos);
+        public static native boolean healthConnectWritten(long sensorptr, int pos);
 
         public static native void sethealthConnect(boolean val);
 

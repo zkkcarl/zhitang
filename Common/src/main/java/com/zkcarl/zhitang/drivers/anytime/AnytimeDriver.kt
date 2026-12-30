@@ -74,7 +74,7 @@ interface AnytimeDriver : ManagedBluetoothSensorDriver, ManagedSensorMaintenance
 
     /**
      * Walk the transmitter's record buffer from `lastGlucoseId+1` upward until
-     * it returns no more data, populating Juggluco's history with everything
+     * it returns no more data, populating this app's history with everything
      * we missed. Idempotent — extra calls are no-ops while a backfill is
      * already running.
      */

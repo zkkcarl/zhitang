@@ -26,6 +26,8 @@ fun journalTypeColor(type: JournalEntryType, dark: Boolean = false): Color = whe
         if (dark) Color(0xFFFFB15A) else Color(0xFFE67E22) // amber
     JournalEntryType.NOTE ->
         if (dark) Color(0xFFA8B4C4) else Color(0xFF5B6B7C) // slate
+    JournalEntryType.BLOOD_PRESSURE ->
+        if (dark) Color(0xFF7EB8BA) else Color(0xFF3E7A7C)
 }
 
 fun journalTypeWash(type: JournalEntryType, dark: Boolean): Color = when (type) {

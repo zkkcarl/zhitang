@@ -5,7 +5,7 @@ import com.zkcarl.zhitang.drivers.libre3.Libre3Bytes.u16le
 import com.zkcarl.zhitang.drivers.libre3.Libre3Bytes.u8
 
 /**
- * Lingo security version 3, based on Juggluco 12.0.5's Lingo support (GPL-3.0-or-later).
+ * Lingo security version 3, based on upstream 12.0.5 Lingo support (GPL-3.0-or-later).
  * The Libre 3 GATT transport, key schedule and CCM session are shared.
  */
 internal object Libre3Lingo {

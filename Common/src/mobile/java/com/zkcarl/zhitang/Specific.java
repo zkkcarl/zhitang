@@ -45,6 +45,7 @@ public class Specific {
 		    }
 		});
 		LibreviewJournalEntriesAccess.register(com.zkcarl.zhitang.data.journal.LibreviewJournalEntries.INSTANCE);
+		ClarityJournalAccess.register(com.zkcarl.zhitang.data.journal.ClarityJournalEntries.INSTANCE);
 		HistoryRepositoryAccess.register(com.zkcarl.zhitang.data.MobileHistoryRepositoryBridge.INSTANCE);
 		HistorySyncBridgeAccess.register(com.zkcarl.zhitang.data.MobileHistorySyncBridge.INSTANCE);
 		CloneRecoveryAccessBridge.register(com.zkcarl.zhitang.data.MobileCloneRecoveryBridge.INSTANCE);

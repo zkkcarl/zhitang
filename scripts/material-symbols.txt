@@ -47,6 +47,7 @@ chevron_right fill
 child_care fill
 clear_all fill
 close fill
+close_fullscreen fill
 cloud fill
 cloud_download fill
 cloud_queue fill
@@ -62,7 +63,9 @@ delete_sweep fill
 deselect fill
 developer_mode fill
 devices fill
+directions_bike fill mirrored
 directions_run fill mirrored
+directions_walk fill mirrored
 dns fill
 do_not_disturb_on fill
 done_all fill
@@ -80,10 +83,12 @@ event_busy fill
 expand_less fill
 expand_more fill
 fact_check fill
+favorite fill
 file_download fill
 file_upload fill
 fingerprint fill
 first_page fill
+fitness_center fill
 flash_off fill
 flash_on fill
 folder_open fill
@@ -135,6 +140,7 @@ notifications_paused fill
 open_in_full fill
 open_in_new fill mirrored
 palette fill
+pool fill
 password fill
 pause fill
 people_alt fill

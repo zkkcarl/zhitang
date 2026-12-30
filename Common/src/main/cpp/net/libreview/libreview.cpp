@@ -7,6 +7,8 @@
 #include "destruct.hpp"
 #include "sensoren.hpp"
 #include "settings/settings.hpp"
+#include "managedlibre3history.hpp"
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <stdio.h>
@@ -684,7 +686,7 @@ bool sendlibreviewdata(const int newcurrent, const uint32_t nu) {
           }
           ++usedsensor;
         } else {
-          if (sensdata->isLibre3()) {
+          if (sensdata->libreviewLibre3()) {
             if (index >= settings->data()->startlibre3view) {
               settings->data()->haslibre3 = true;
             }
@@ -1120,7 +1122,7 @@ static int askhasnewcurrent3(time_t nu) {
     const auto *sens = sensors->getSensorData(i);
     if (sens->getinfo()->libreviewsendall)
       continue;
-    if (!sens->isLibre3())
+    if (!sens->libreviewLibre3())
       continue;
     if (sens->getmaxtime() < nu)
       continue;
@@ -1165,7 +1167,7 @@ int askhasnewcurrent(time_t nu) {
       if(sens->isSibionics())
          continue;
          int
-start=sens->isLibre3()?sens->getinfo()->libreviewScan:sens->getinfo()->libreCurrentIter;
+start=sens->libreviewLibre3()?sens->getinfo()->libreviewScan:sens->getinfo()->libreCurrentIter;
         int pollstart= sens->getinfo()->pollstart;
         if(start<pollstart)
             start=pollstart;
@@ -1359,7 +1361,16 @@ void clearfromDate(const uint32_t starttime, bool initall = true) {
     }
     const int streampos = firstuse->getbackuptimestream(starttime);
     uint32_t histpos = firstuse->getbackuptimehistory(starttime);
-    if (firstuse->isLibre3()) {
+    if (firstuse->isManagedLibre3()) {
+      // History goes by five-minute lifeCount slot (managedlibre3history.hpp).
+      const uint32_t activation = firstuse->managedLibre3Activation();
+      info->libreviewnotsend =
+          (activation && starttime > activation)
+              ? std::min<uint32_t>((starttime - activation) / (5 * 60),
+                                   managed_libre3_history::maxSlots)
+              : 0;
+      info->libreviewScan = streampos;
+    } else if (firstuse->libreviewLibre3()) {
       info->libreviewnotsend = histpos; // Volgend history
       info->libreviewScan = streampos;  // geef waarde van Stream op startijd
 #ifndef NOLOG

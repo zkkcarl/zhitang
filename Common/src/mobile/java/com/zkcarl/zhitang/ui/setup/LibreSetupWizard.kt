@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +77,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.zkcarl.zhitang.ui.components.IconTile
 import com.zkcarl.zhitang.Libre3NfcSettings
+import com.zkcarl.zhitang.ui.Libre3SettingsScreen
 import com.zkcarl.zhitang.Natives
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.ui.components.SensorType
@@ -102,6 +104,7 @@ fun LibreSetupWizard(
     val initialAccountId = remember { Natives.getlibreAccountIDnumber() }
     val initialManualAccountId = remember { Natives.manualLibreAccountIDnumber() }
     var currentStep by remember { mutableIntStateOf(0) }
+    var showLibre3Settings by rememberSaveable { mutableStateOf(false) }
 
     var email by remember { mutableStateOf(Natives.getlibreemail() ?: "") }
     var password by remember { mutableStateOf(Natives.getlibrepass() ?: "") }
@@ -224,7 +227,16 @@ fun LibreSetupWizard(
     // Restricted again with the LibreView account step open (an adult left it a minute):
     // back to the scan step, which is all a restricted phone gets.
     LaunchedEffect(restrictedSetup) {
-        if (restrictedSetup && currentStep == 1) currentStep = 0
+        if (restrictedSetup) {
+            currentStep = 0
+            showLibre3Settings = false
+        }
+    }
+
+    if (showLibre3Settings && !restrictedSetup) {
+        BackHandler { showLibre3Settings = false }
+        Libre3SettingsScreen(onBack = { showLibre3Settings = false })
+        return
     }
 
     BackHandler {
@@ -326,6 +338,14 @@ fun LibreSetupWizard(
                                 iconTint = MaterialTheme.colorScheme.primary,
                                 position = CardPosition.SINGLE,
                                 onClick = { currentStep = 1 }
+                            )
+
+                            SettingsItem(
+                                title = stringResource(R.string.libre3_managed_title),
+                                subtitle = stringResource(R.string.libre3_managed_settings_desc),
+                                icon = Symbols.NfcFilled,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                onClick = { showLibre3Settings = true }
                             )
 
                             LibreSetupAdvancedSection(

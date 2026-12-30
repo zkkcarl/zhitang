@@ -61,6 +61,9 @@ FORBIDDEN_LINE_ALLOW = (
     'legacy Juggluco',
     'no juggluco.nl',
     'cutting the eveningoutpost',
+    # AAPS broadcasts its temp-basal status line on the xDrip wire action.
+    'com.eveningoutpost.dexdrip.ExternalStatusline',
+    'com.eveningoutpost.dexdrip.Extras.Statusline',
     # GPL banner / provenance comments retained from upstream (required attribution).
     'This file is part of Juggluco',
     'Juggluco is free software',

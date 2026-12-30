@@ -2,6 +2,7 @@ package com.zkcarl.zhitang.ui
 
 import android.content.Context
 import com.zkcarl.zhitang.Natives
+import com.zkcarl.zhitang.share.Clarity
 import com.zkcarl.zhitang.share.DexcomShareSettings
 
 /**
@@ -20,4 +21,8 @@ internal object ShareFollowHubVisibility {
     fun showDexcomShare(context: Context): Boolean =
         runCatching { DexcomShareSettings.isSetUp(context) }.getOrDefault(false) ||
             hasActiveDexcomSensor()
+
+    fun showClarity(context: Context): Boolean =
+        hasActiveDexcomSensor() ||
+            runCatching { Clarity.hasAccountOrPendingLogin() }.getOrDefault(false)
 }

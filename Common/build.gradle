@@ -47,10 +47,10 @@ ext {
     // Bump the app version here only. Wear releases use appVersionCode + 1000000
     // so Play accepts both APKs in one release (distinct versionCodes per form
     // factor). Scheme originates on the wearos branch — keep the two in step.
-    appVersionCode = 1308
+    appVersionCode = 1309
     // Base version, without the flavour/build-type suffix chain that gets appended
     // to versionName. Used for the APK filename so it stays readable.
-    appVersionName = '1.3.8'
+    appVersionName = '1.3.9'
 
     ndkver       = '29.0.14206865'
     CMAKEVERSION = '4.1.2'
@@ -229,6 +229,11 @@ android {
             dimension = 'wearos'
             versionNameSuffix = '-phone'
             buildConfigField 'int', 'isWear', '0'
+            // Dexcom Clarity upload (native, ARM only). Without the provider library
+            // the uploader stays built in but reports itself unavailable.
+            externalNativeBuild.cmake {
+                arguments "-DCLARITY=ON"
+            }
         }
         wear {
             dimension = 'wearos'
@@ -551,6 +556,7 @@ dependencies {
     // ---- mobile ----
     mobileImplementation libs.androidx.material
     mobileImplementation libs.androidx.health.connect
+    mobileImplementation libs.androidx.car.app
     mobileImplementation(libs.garmin.ciq) { artifact { type = 'aar' } }
     // Optional system enhancement (CGM readiness one-tap fix / diagnostics). Core
     // glucose reading never depends on Shizuku being installed or authorized.

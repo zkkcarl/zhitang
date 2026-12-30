@@ -16,6 +16,8 @@ package com.zkcarl.zhitang
 interface HealthConnect {
     fun start(activity: MainActivity)
     fun stop()
+    fun onActivityResumed(activity: MainActivity) {}
+    fun onActivityPaused(activity: MainActivity) {}
 
     /**
      * Exports what native holds for this sensor to Health Connect. [sensorPtr] is native's

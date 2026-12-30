@@ -220,7 +220,8 @@ private fun JournalEntry.projectedDisplayDelta(
                 )
         }
         JournalEntryType.FINGERSTICK,
-        JournalEntryType.NOTE -> 0f
+        JournalEntryType.NOTE,
+        JournalEntryType.BLOOD_PRESSURE -> 0f
     }
 }
 

@@ -1,6 +1,24 @@
-/*      This file is part of Zhitang (知糖), a proprietary Android CGM application.   */
-/*      Copyright (c) zkcarl. All rights reserved.                                   */
+/*      This file is part of Juggluco, an Android app to receive and display         */
+/*      glucose values from Freestyle Libre 2 and 3 sensors.                         */
 /*                                                                                   */
+/*      Copyright (C) 2021 Jaap Korthals Altes <jaapkorthalsaltes@gmail.com>         */
+/*                                                                                   */
+/*      Juggluco is free software: you can redistribute it and/or modify             */
+/*      it under the terms of the GNU General Public License as published            */
+/*      by the Free Software Foundation, either version 3 of the License, or         */
+/*      (at your option) any later version.                                          */
+/*                                                                                   */
+/*      Juggluco is distributed in the hope that it will be useful, but              */
+/*      WITHOUT ANY WARRANTY; without even the implied warranty of                   */
+/*      MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.                         */
+/*      See the GNU General Public License for more details.                         */
+/*                                                                                   */
+/*      You should have received a copy of the GNU General Public License            */
+/*      along with Juggluco. If not, see <https://www.gnu.org/licenses/>.            */
+/*                                                                                   */
+/*      Sun Mar 10 11:38:16 CET 2024                                                 */
+
+
 package com.zkcarl.zhitang;
 
 import static android.health.connect.datatypes.Metadata.RECORDING_METHOD_UNKNOWN;
@@ -23,13 +41,19 @@ import java.util.ListIterator;
 
 public class GlucoseList implements List<BloodGlucoseRecord>   {
     Metadata metadata;
+    final String stablePrefix;
+    final long startSeconds;
+    final long exportVersion;
 
 
     private static final String LOG_ID="GlucoseList";
    long sensorptr;
    int start;
     int len;
-public    GlucoseList(Metadata meta,long sensorptr,int start,int len) {
+public GlucoseList(Metadata meta, long sensorptr, int start, int len, String stablePrefix, long startSeconds, long exportVersion) {
+        this.stablePrefix = stablePrefix;
+        this.startSeconds = startSeconds;
+        this.exportVersion = exportVersion;
         this.metadata=meta;
     this.sensorptr=sensorptr;
         this.start=start;

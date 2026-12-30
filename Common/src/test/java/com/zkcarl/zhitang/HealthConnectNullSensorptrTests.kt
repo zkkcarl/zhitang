@@ -78,10 +78,9 @@ class HealthConnectNullSensorptrTests {
     @Test
     fun writeAllReturnsOnZeroBeforeItStartsAnExport() {
         val health = flattened("Common/src/mobile/java/com/zkcarl/zhitang/HealthConnection.kt")
-        val entry = health.substring(health.indexOf("private fun writeAllIns(")).substringBefore("scope.launch")
+        val entry = health.substring(health.indexOf("private fun writeAllIns(")).substringBefore("private suspend fun exportSensor(")
         val check = entry.indexOf("sensorptr == 0L")
-        val claim = entry.indexOf("active.getAndSet(true)")
-        assertTrue("writeAllIns must check sensorptr and take the active flag", check >= 0 && claim >= 0)
-        assertTrue("a 0 sensorptr must not take the active flag or start a coroutine", check < claim)
+        val enqueue = entry.indexOf("exportQueue.request(sensorptr, sensorName)")
+        assertTrue("writeAllIns must check sensorptr before queuing an export", check >= 0 && enqueue > check)
     }
 }

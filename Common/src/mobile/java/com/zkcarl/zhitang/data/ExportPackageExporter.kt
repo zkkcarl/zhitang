@@ -891,12 +891,14 @@ object ExportPackageExporter {
             // it raises has to be raised here: a restored journal is a backlog like any
             // other and would otherwise sit until something unrelated woke the uploader.
             com.zkcarl.zhitang.NightscoutUploadWake.afterJournalChange()
+            com.zkcarl.zhitang.share.Clarity.wake()
         }
         if (pendingJournalDeletes.isNotEmpty()) {
             for (tombstone in pendingJournalDeletes) {
                 database.journalDao().enqueuePendingNightscoutDelete(tombstone)
             }
             com.zkcarl.zhitang.NightscoutUploadWake.afterJournalChange()
+            com.zkcarl.zhitang.share.Clarity.wake()
         }
         return HistoryImportSummary(
             readings = importedReadings,

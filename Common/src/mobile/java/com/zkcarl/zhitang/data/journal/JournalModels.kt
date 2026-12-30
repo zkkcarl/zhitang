@@ -14,6 +14,7 @@ enum class JournalEntryType(val storageValue: String) {
     CARBS("carbs"),
     FINGERSTICK("fingerstick"),
     ACTIVITY("activity"),
+    BLOOD_PRESSURE("blood_pressure"),
     NOTE("note"),
 
     /**
@@ -25,8 +26,11 @@ enum class JournalEntryType(val storageValue: String) {
     TEMP_BASAL("temp_basal");
 
     companion object {
-        /** The types a person adds, edits and filters by; temp basal is imported chart data. */
-        val journalRowTypes: List<JournalEntryType> = entries.filterNot { it == TEMP_BASAL }
+        /** The types a person adds, edits and filters by; temp basal and blood pressure are imported chart data. */
+        val journalRowTypes: List<JournalEntryType> = entries.filterNot { it == TEMP_BASAL || it == BLOOD_PRESSURE }
+
+        /** Types shown in the ledger and filters, including live Health Connect blood pressure. */
+        val displayRowTypes: List<JournalEntryType> = entries.filterNot { it == TEMP_BASAL }
 
         fun fromStorage(value: String?): JournalEntryType {
             return entries.firstOrNull { it.storageValue == value } ?: NOTE
@@ -100,6 +104,9 @@ data class JournalEntry(
     val foodIds: List<Long> = emptyList(),
     /** Grams (or servings) parallel to [foodIds], empty when only the ids were kept. */
     val foodQuantities: List<Float> = emptyList(),
+    val systolicMmHg: Int? = null,
+    val diastolicMmHg: Int? = null,
+    val pulseBpm: Int? = null,
 )
 
 data class JournalEntryInput(
@@ -320,7 +327,8 @@ data class JournalChartMarker(
     /** What [curvePoints] were measured as; a steady-state curve isn't one injection's action. */
     val curveEvidence: JournalCurveEvidence? = null,
     val activeStartMillis: Long? = null,
-    val activeEndMillis: Long? = null
+    val activeEndMillis: Long? = null,
+    val loggedActivityIntensity: JournalIntensity? = null,
 )
 
 data class JournalActiveInsulinSummary(

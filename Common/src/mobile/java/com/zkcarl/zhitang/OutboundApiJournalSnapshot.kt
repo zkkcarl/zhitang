@@ -812,6 +812,7 @@ object OutboundApiJournalSnapshot : JournalSnapshotBridge {
             JournalEntryType.ACTIVITY -> "Exercise"
             JournalEntryType.NOTE -> "Note"
             JournalEntryType.TEMP_BASAL -> "Temp Basal"
+            JournalEntryType.BLOOD_PRESSURE -> "Blood pressure"
         }
 
     private fun finiteOrNull(value: Float?): Any? =

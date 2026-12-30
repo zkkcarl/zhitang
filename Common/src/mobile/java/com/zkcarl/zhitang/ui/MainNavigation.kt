@@ -224,6 +224,14 @@ private fun HistoryRoute(
     val journalMealPhotoEnabled by dashboardViewModel.journalMealPhotoEnabled.collectAsStateWithLifecycle()
     val journalMealPhotoEndpointUrl by dashboardViewModel.journalMealPhotoEndpointUrl.collectAsStateWithLifecycle()
     val journalEntries by dashboardViewModel.journalEntries.collectAsStateWithLifecycle()
+    val journalHealthConnectBloodPressureEnabled by dashboardViewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val journalHealthConnectRestingHeartRateEnabled by dashboardViewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
+    val healthConnectBloodPressure = rememberHealthConnectBloodPressure(
+        enabled = journalHealthConnectBloodPressureEnabled,
+        pairRestingPulse = journalHealthConnectRestingHeartRateEnabled,
+    )
+    val activityChartHistory = LocalActivityChartHistory.current
+    val bloodPressureFallbackTitle = stringResource(R.string.journal_type_blood_pressure)
     val journalInsulinPresets by dashboardViewModel.journalInsulinPresets.collectAsStateWithLifecycle()
     val journalFoods by dashboardViewModel.journalFoods.collectAsStateWithLifecycle()
     val journalQuickAddAlwaysNow by dashboardViewModel.journalQuickAddAlwaysNow.collectAsStateWithLifecycle()
@@ -249,7 +257,22 @@ private fun HistoryRoute(
     // they must stay visible across sensor swaps. The History route deliberately
     // does NOT scope them by the current sensor — otherwise the previous
     // sensor's period goes empty as soon as a replacement is paired.
-    val scopedJournalEntries = journalEntries
+    val scopedJournalEntries = remember(
+        journalEntries,
+        journalHealthConnectBloodPressureEnabled,
+        healthConnectBloodPressure,
+        bloodPressureFallbackTitle,
+    ) {
+        if (!journalHealthConnectBloodPressureEnabled) {
+            journalEntries
+        } else {
+            com.zkcarl.zhitang.mergeJournalEntriesWithBloodPressure(
+                journalEntries,
+                healthConnectBloodPressure,
+                bloodPressureFallbackTitle,
+            )
+        }
+    }
 
     HistoryBrowseScreen(
         glucoseHistory = glucoseHistory,
@@ -278,7 +301,11 @@ private fun HistoryRoute(
         showRowDelta = rowsShowDelta,
         deltaIntervalMinutes = deltaIntervalMinutes,
         timelineExtents = timelineExtents,
-        onVisibleRangeChanged = dashboardViewModel::onChartViewportChanged,
+        onVisibleRangeChanged = { startMs, endMs ->
+            dashboardViewModel.onChartViewportChanged(startMs, endMs)
+            activityChartHistory?.requestBloodPressureRange(startMs, endMs)
+            activityChartHistory?.requestRestingHeartRateRange(startMs, endMs)
+        },
         rangeSummaryFlow = dashboardViewModel::timelineRangeSummaryFlow,
         onBack = onBack,
         onPointClick = { point ->
@@ -298,6 +325,7 @@ private fun HistoryRoute(
             null
         },
         onJournalEntryClick = { entry ->
+            if (entry.type == JournalEntryType.BLOOD_PRESSURE) return@HistoryBrowseScreen
             val open = {
                 lastJournalType = entry.type
                 journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
@@ -420,6 +448,30 @@ private fun JournalRoute(
     val journalMealPhotoEnabled by dashboardViewModel.journalMealPhotoEnabled.collectAsStateWithLifecycle()
     val journalMealPhotoEndpointUrl by dashboardViewModel.journalMealPhotoEndpointUrl.collectAsStateWithLifecycle()
     val journalEntries by dashboardViewModel.journalEntries.collectAsStateWithLifecycle()
+    val journalHealthConnectBloodPressureEnabled by dashboardViewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val journalHealthConnectRestingHeartRateEnabled by dashboardViewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
+    val healthConnectBloodPressure = rememberHealthConnectBloodPressure(
+        enabled = journalHealthConnectBloodPressureEnabled,
+        pairRestingPulse = journalHealthConnectRestingHeartRateEnabled,
+    )
+    val activityChartHistory = LocalActivityChartHistory.current
+    val bloodPressureFallbackTitle = stringResource(R.string.journal_type_blood_pressure)
+    val scopedJournalEntries = remember(
+        journalEntries,
+        journalHealthConnectBloodPressureEnabled,
+        healthConnectBloodPressure,
+        bloodPressureFallbackTitle,
+    ) {
+        if (!journalHealthConnectBloodPressureEnabled) {
+            journalEntries
+        } else {
+            com.zkcarl.zhitang.mergeJournalEntriesWithBloodPressure(
+                journalEntries,
+                healthConnectBloodPressure,
+                bloodPressureFallbackTitle,
+            )
+        }
+    }
     val journalTempBasals by dashboardViewModel.journalTempBasals.collectAsStateWithLifecycle()
     val journalInsulinPresets by dashboardViewModel.journalInsulinPresets.collectAsStateWithLifecycle()
     val journalFoods by dashboardViewModel.journalFoods.collectAsStateWithLifecycle()
@@ -493,7 +545,7 @@ private fun JournalRoute(
         graphCollapseMinutes = visualCollapseMinutes,
         previewWindowMode = previewWindowMode,
         calibrations = calibrations,
-        journalEntries = journalEntries,
+        journalEntries = scopedJournalEntries,
         journalInsulinPresets = journalInsulinPresets,
         journalFoods = journalFoods,
         journalIobEntries = journalIobEntries,
@@ -510,8 +562,10 @@ private fun JournalRoute(
             )
         },
         onJournalEntryClick = { entry ->
-            lastJournalType = entry.type
-            journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
+            if (entry.type != JournalEntryType.BLOOD_PRESSURE) {
+                lastJournalType = entry.type
+                journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
+            }
         },
         onAddJournalEntry = { timestamp, suggestedType, suggestedDisplayGlucose, suggestedAmountFraction ->
             openJournalEditor(timestamp, suggestedType, suggestedDisplayGlucose, suggestedAmountFraction)
@@ -536,7 +590,12 @@ private fun JournalRoute(
         quickAddAlwaysNow = journalQuickAddAlwaysNow,
         glucoseAnchors = journalGlucoseAnchors,
         timelineExtents = timelineExtents,
-        onVisibleRangeChanged = dashboardViewModel::onChartViewportChanged
+        onVisibleRangeChanged = { startMs, endMs ->
+            dashboardViewModel.onChartViewportChanged(startMs, endMs)
+            activityChartHistory?.requestBloodPressureRange(startMs, endMs)
+            activityChartHistory?.requestRestingHeartRateRange(startMs, endMs)
+        },
+        bloodPressureEnabled = journalHealthConnectBloodPressureEnabled,
     )
 
     journalEditorRequest?.let { request ->
@@ -957,6 +1016,18 @@ private fun MainAppContent(
     // Handle back button to exit app when on start destination
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
+    val journalEnabledForChart by dashboardViewModel.journalEnabled.collectAsStateWithLifecycle()
+    val healthConnectActivityEnabled by dashboardViewModel.journalHealthConnectActivityEnabled.collectAsStateWithLifecycle()
+    val healthConnectBloodPressureEnabled by dashboardViewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val heartRateChartView by dashboardViewModel.heartRateChartView.collectAsStateWithLifecycle()
+    val restingHeartRateEnabled by dashboardViewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
+    val activityChartHistory = rememberActivityChartHistory(
+        enabled = journalEnabledForChart && healthConnectActivityEnabled,
+        chartVisible = activityChartRouteVisible(currentRoute),
+        heartRate = heartRateChartView != HeartRateChartView.OFF,
+        bloodPressure = healthConnectBloodPressureEnabled,
+        restingHeartRate = restingHeartRateEnabled,
+    )
 
     fun collectionModeForRoute(route: String?): DashboardViewModel.CollectionMode = when (route) {
         "dashboard", "sensors", "settings" -> DashboardViewModel.CollectionMode.DASHBOARD
@@ -1198,6 +1269,7 @@ private fun MainAppContent(
             CompositionLocalProvider(
                 LocalNavigationTapCatcher provides navigationTapCatcher,
                 LocalRequestFullMode provides requestFullMode,
+                LocalActivityChartHistory provides activityChartHistory,
             ) {
                 val reduceMotion = prefersReducedMotion()
                 val pageEnter = if (reduceMotion) {
@@ -1489,19 +1561,27 @@ private fun NavGraphBuilder.appDestinations(
     gatedComposable(ShareFollowRoutes.NIGHTSCOUT_SEND_LOG) { NightscoutSendLogScreen(navController) }
     gatedComposable(SettingsRoutes.LICENSE) { LicenseSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.LIBREVIEW) { LibreViewSettingsScreen(navController) }
+    gatedComposable(ShareFollowRoutes.LIBRE3) { Libre3SettingsScreen(onBack = { navController.popBackStack() }) }
     gatedComposable(ShareFollowRoutes.MQ_ACCOUNT) { MQAccountSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.MQ_FOLLOWER) { MQFollowerSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.OTTAI) { com.zkcarl.zhitang.ui.setup.OttaiSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.MIRROR) { MirrorSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.OUTBOUND_API) { OutboundApiSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.DEXCOM_SHARE) { DexcomShareSettingsScreen(navController) }
+    gatedComposable(ShareFollowRoutes.CLARITY) { ClaritySettingsScreen(navController) }
+    gatedComposable("settings/clarity/resume") {
+        ClarityLoginScreen(navController, country = "", resume = true)
+    }
+    gatedComposable("settings/clarity/login/{country}") { entry ->
+        ClarityLoginScreen(navController, entry.arguments?.getString("country").orEmpty())
+    }
     gatedComposable(ShareFollowRoutes.API_SOURCE) { ApiSourceSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.GLUCOSE_METERS) { GlucoseMeterSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.INSULIN_PENS) { InsulinPenSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.WATCH) { WatchSettingsScreen(navController) }
     gatedComposable(SettingsRoutes.XIAOMI_BAND) { XiaomiBandSettingsScreen(navController) }
     gatedComposable(ShareFollowRoutes.PHONE_APPS) { PhoneAppsSettingsScreen(navController, dashboardViewModel) }
-    gatedComposable(ShareFollowRoutes.HEALTH_CONNECT) { HealthConnectSettingsScreen(navController) }
+    gatedComposable(ShareFollowRoutes.HEALTH_CONNECT) { HealthConnectSettingsScreen(navController, dashboardViewModel) }
     gatedComposable(SettingsRoutes.SENSOR_CONNECTION) { SensorConnectionSettingsScreen(navController) }
     // Keep legacy route for backward compatibility.
     gatedComposable(SettingsRoutes.WEAR_TRANSPORT) { WatchSettingsScreen(navController) }

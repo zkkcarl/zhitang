@@ -51,6 +51,7 @@ object WearJournalBridge : JournalBridge {
                     val repository = JournalRepository()
                     val entries = repository
                         .getEntriesBetweenSnapshot(fromMs, System.currentTimeMillis())
+                        .filterNot { it.type == JournalEntryType.BLOOD_PRESSURE }
                         .sortedByDescending { it.timestamp }
                         .take(MAX_ENTRIES)
                     val presets = repository.getInsulinPresetsSnapshot()
@@ -131,7 +132,7 @@ object WearJournalBridge : JournalBridge {
         JournalEntryType.FINGERSTICK -> WearJournalSync.TYPE_FINGERSTICK
         JournalEntryType.ACTIVITY -> WearJournalSync.TYPE_ACTIVITY
         JournalEntryType.TEMP_BASAL -> WearJournalSync.TYPE_TEMP_BASAL
-        JournalEntryType.NOTE -> WearJournalSync.TYPE_NOTE
+        JournalEntryType.NOTE, JournalEntryType.BLOOD_PRESSURE -> WearJournalSync.TYPE_NOTE
     }
 
     private fun titleFor(type: JournalEntryType, amount: Float): String {

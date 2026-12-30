@@ -53,6 +53,10 @@ internal object SettingsSearchAnchors {
     const val PATCHED_LIBRE = "phone-apps/patched-libre"
     const val GLUCODATA = "phone-apps/glucodata"
     const val HEALTH_CONNECT = "health-connect/glucose"
+    const val HEALTH_CONNECT_GLUCOSE_EXPORT = "health-connect/glucose-export"
+    const val HEALTH_CONNECT_HEART_RATE = "health-connect/heart-rate"
+    const val HEALTH_CONNECT_RESTING_HEART_RATE = "health-connect/resting-heart-rate"
+    const val JOURNAL_HEART_RATE = "journal/heart-rate"
     const val APP_TREND = "phone-apps/app-trend"
     const val HANDOVER = "connection/handover"
     const val TURBO = "connection/turbo"
@@ -65,6 +69,8 @@ internal object SettingsSearchAnchors {
     const val JOURNAL_INSULIN_CHART = "journal/insulin-chart"
     const val JOURNAL_DOSE_CALCULATOR = "journal/dose-calculator"
     const val JOURNAL_HEALTH_ACTIVITY = "journal/health-activity"
+    const val JOURNAL_HEALTH_WEIGHT = "journal/health-weight"
+    const val JOURNAL_HEALTH_BLOOD_PRESSURE = "journal/health-blood-pressure"
     const val JOURNAL_AAPS_IMPORT = "journal/aaps-import"
     const val PREDICTION_MOMENTUM = "prediction/momentum"
     const val PREDICTION_NOTIFICATION_CHART = "prediction/notification-chart"
@@ -91,7 +97,7 @@ internal enum class SettingsSearchTone { PRIMARY, SECONDARY, TERTIARY, NEUTRAL, 
  * a result never opens a screen that lacks it.
  */
 internal enum class SettingsSearchCondition {
-    LIBREVIEW, DEXCOM_SHARE, MQ_ACCOUNT, OTTAI, HEALTH_CONNECT, APP_TREND,
+    LIBRE3, LIBREVIEW, DEXCOM_SHARE, CLARITY, CLARITY_JOURNAL, MQ_ACCOUNT, OTTAI, HEALTH_CONNECT, HEALTH_CONNECT_HEART_RATE, APP_TREND,
 
     /** Nightscout's upload options: its Follow mode has no such rows. */
     NIGHTSCOUT_UPLOAD,
@@ -446,9 +452,10 @@ internal object SettingsSearchIndex {
         SettingsSearchEntry(R.string.state_dose_hint_horizon, CALCULATIONS + R.string.journal_calculations_suggestions_section,
             Symbols.TipsAndUpdatesFilled, P, route(SettingsRoutes.JOURNAL_CALCULATIONS), condition = SettingsSearchCondition.DOSE_HINTS,
             anchor = row(R.string.state_dose_hint_horizon), otherwise = row(R.string.state_dose_hint_title)),
-        SettingsSearchEntry(R.string.journal_import_health_activity, JOURNAL_IMPORT, Symbols.DirectionsRun, P,
-            route(SettingsRoutes.JOURNAL), keywords = listOf(R.string.journal_import_health_activity_desc),
-            terms = listOf("Health Connect"), anchor = SettingsSearchAnchors.JOURNAL_HEALTH_ACTIVITY),
+        SettingsSearchEntry(R.string.health_connect_import_activity_title, HEALTH_CONNECT, Symbols.DirectionsRunFilled, T,
+            route(ShareFollowRoutes.HEALTH_CONNECT), condition = SettingsSearchCondition.HEALTH_CONNECT,
+            keywords = listOf(R.string.journal_import_health_activity_desc), terms = listOf("Health Connect", "steps", "workouts", "exercise", "activity"),
+            anchor = SettingsSearchAnchors.JOURNAL_HEALTH_ACTIVITY),
         SettingsSearchEntry(R.string.journal_aaps_import_title, JOURNAL_IMPORT, Symbols.RestoreFilled, P,
             route(SettingsRoutes.JOURNAL), terms = listOf("AAPS", "AndroidAPS"),
             anchor = SettingsSearchAnchors.JOURNAL_AAPS_IMPORT),
@@ -600,6 +607,22 @@ internal object SettingsSearchIndex {
             route(ShareFollowRoutes.HEALTH_CONNECT), condition = SettingsSearchCondition.HEALTH_CONNECT,
             keywords = listOf(R.string.settings_health_connect_desc),
             anchor = SettingsSearchAnchors.HEALTH_CONNECT),
+        SettingsSearchEntry(R.string.health_connect_export_glucose_title, SHARING + R.string.health_connect_title, Symbols.WaterDropFilled, T,
+            route(ShareFollowRoutes.HEALTH_CONNECT), condition = SettingsSearchCondition.HEALTH_CONNECT,
+            keywords = listOf(R.string.health_connect_export_glucose_desc), terms = listOf("Health Connect", "export"),
+            anchor = SettingsSearchAnchors.HEALTH_CONNECT_GLUCOSE_EXPORT),
+        SettingsSearchEntry(R.string.health_connect_import_weight_title, SHARING + R.string.health_connect_title, Symbols.MonitorWeightFilled, T,
+            route(ShareFollowRoutes.HEALTH_CONNECT), condition = SettingsSearchCondition.HEALTH_CONNECT,
+            keywords = listOf(R.string.journal_import_health_weight_desc), terms = listOf("Health Connect", "weight", "scale", "kg"),
+            anchor = SettingsSearchAnchors.JOURNAL_HEALTH_WEIGHT),
+        SettingsSearchEntry(R.string.health_connect_import_blood_pressure_title, SHARING + R.string.health_connect_title, Symbols.SpeedFilled, T,
+            route(ShareFollowRoutes.HEALTH_CONNECT), condition = SettingsSearchCondition.HEALTH_CONNECT,
+            keywords = listOf(R.string.health_connect_import_blood_pressure_desc), terms = listOf("Health Connect", "blood pressure", "mmHg", "BP"),
+            anchor = SettingsSearchAnchors.JOURNAL_HEALTH_BLOOD_PRESSURE),
+        SettingsSearchEntry(R.string.health_connect_import_resting_heart_rate_title, SHARING + R.string.health_connect_title, Symbols.FavoriteFilled, T,
+            route(ShareFollowRoutes.HEALTH_CONNECT), condition = SettingsSearchCondition.HEALTH_CONNECT,
+            keywords = listOf(R.string.health_connect_import_resting_heart_rate_desc), terms = listOf("Health Connect", "bpm", "pulse", "resting"),
+            anchor = SettingsSearchAnchors.HEALTH_CONNECT_RESTING_HEART_RATE),
         SettingsSearchEntry(R.string.settings_app_trend_title, PHONE_APPS, Symbols.TrendingUp, T,
             route(ShareFollowRoutes.PHONE_APPS), keywords = listOf(R.string.settings_app_trend_desc),
             condition = SettingsSearchCondition.APP_TREND, anchor = SettingsSearchAnchors.APP_TREND),
@@ -656,6 +679,18 @@ internal object SettingsSearchIndex {
             anchor = SettingsSearchAnchors.LIBREVIEW_OFFICIAL_END),
         SettingsSearchEntry(R.string.dexcom_share_title, SHARING, Symbols.CloudUpload, T, route(ShareFollowRoutes.DEXCOM_SHARE),
             keywords = listOf(R.string.dexcom_share_desc), condition = SettingsSearchCondition.DEXCOM_SHARE),
+        SettingsSearchEntry(R.string.clarity_title, SHARING, Symbols.CloudUpload, T, route(ShareFollowRoutes.CLARITY),
+            keywords = listOf(R.string.clarity_desc, R.string.clarity_send_enabled), terms = listOf("Clarity", "Dexcom", "clinic"),
+            condition = SettingsSearchCondition.CLARITY),
+        SettingsSearchEntry(R.string.clarity_change_start, SHARING + R.string.clarity_title, Symbols.DateRangeFilled, T, route(ShareFollowRoutes.CLARITY),
+            keywords = listOf(R.string.clarity_change_start), condition = SettingsSearchCondition.CLARITY,
+            anchor = row(R.string.clarity_change_start)),
+        SettingsSearchEntry(R.string.clarity_use_history, SHARING + R.string.clarity_title, Symbols.HistoryFilled, T, route(ShareFollowRoutes.CLARITY),
+            keywords = listOf(R.string.clarity_use_history_desc), terms = listOf("Libre 3"),
+            condition = SettingsSearchCondition.CLARITY, anchor = row(R.string.clarity_use_history)),
+        SettingsSearchEntry(R.string.clarity_send_journal, SHARING + R.string.clarity_title, Symbols.EditNote, T, route(ShareFollowRoutes.CLARITY),
+            keywords = listOf(R.string.clarity_send_journal_desc), terms = listOf("carbs", "insulin", "journal", "Clarity"),
+            condition = SettingsSearchCondition.CLARITY_JOURNAL, anchor = row(R.string.clarity_send_journal)),
         SettingsSearchEntry(R.string.mq_account_title, SHARING, Symbols.AccountCircleFilled, T, route(ShareFollowRoutes.MQ_ACCOUNT),
             keywords = listOf(R.string.settings_mq_account_desc), terms = listOf("Glutec"),
             condition = SettingsSearchCondition.MQ_ACCOUNT),
@@ -755,6 +790,17 @@ internal object SettingsSearchIndex {
             route(SettingsRoutes.INSULIN_PENS), terms = listOf("NFC"), anchor = row(R.string.insulin_pen_background_title)),
         SettingsSearchEntry(R.string.meterlist, DEVICES, Symbols.Bloodtype, P, route(SettingsRoutes.GLUCOSE_METERS),
             keywords = listOf(R.string.glucose_meters_desc)),
+        SettingsSearchEntry(R.string.libre3_managed_title, DEVICES, Symbols.NfcFilled, P, route(ShareFollowRoutes.LIBRE3),
+            keywords = listOf(R.string.libre3_managed_settings_desc), terms = listOf("Libre 3", "Libre 3 Plus", "Lingo", "NFC"),
+            condition = SettingsSearchCondition.LIBRE3),
+        SettingsSearchEntry(R.string.libre3_managed_receiver_account, DEVICES + R.string.libre3_managed_title,
+            Symbols.KeyFilled, P, route(ShareFollowRoutes.LIBRE3), condition = SettingsSearchCondition.LIBRE3,
+            anchor = row(R.string.libre3_managed_receiver_account)),
+        SettingsSearchEntry(R.string.heart_rate_chart_title, SHARING + R.string.health_connect_title, Symbols.FavoriteFilled, T,
+            route(ShareFollowRoutes.HEALTH_CONNECT),
+            keywords = listOf(R.string.heart_rate_chart_desc), terms = listOf("Health Connect", "bpm", "heart rate"),
+            condition = SettingsSearchCondition.HEALTH_CONNECT_HEART_RATE,
+            anchor = SettingsSearchAnchors.HEALTH_CONNECT_HEART_RATE),
 
         // Backup and restore (on Data and system)
         SettingsSearchEntry(R.string.scheduled_backup_title, BACKUP, Symbols.Backup, S,

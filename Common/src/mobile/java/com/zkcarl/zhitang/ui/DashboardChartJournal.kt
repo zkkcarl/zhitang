@@ -129,6 +129,7 @@ internal fun JournalMarkerChip(
                         JournalEntryType.ACTIVITY -> Symbols.DirectionsRun
                         JournalEntryType.NOTE -> Symbols.LabelFilled
                         JournalEntryType.TEMP_BASAL -> Symbols.Vaccines
+                        JournalEntryType.BLOOD_PRESSURE -> Symbols.SpeedFilled
                     },
                     contentDescription = null,
                     tint = tint.copy(alpha = 0.78f),

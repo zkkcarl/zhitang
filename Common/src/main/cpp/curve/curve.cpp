@@ -12,6 +12,7 @@
 /*      This file is part of Zhitang (知糖), a proprietary Android CGM application.   */
 /*      Copyright (c) zkcarl. All rights reserved.                                   */
 /*                                                                                   */
+#include "net/clarity/clarity.hpp"
 // #include <jni.h>
 #include <algorithm>
 #include <stdio.h>
@@ -2043,6 +2044,7 @@ int64_t openNums(std::string_view numpath, int64_t ident) {
       NumDisplay::getnumdisplay(index, numpath, ident, nummmaplen);
   if (numdata) {
     numdatas.push_back(numdata);
+    claritynums(numdata);
     if (ident == 0LL)
       newhit.numdisplay = numdata;
   }

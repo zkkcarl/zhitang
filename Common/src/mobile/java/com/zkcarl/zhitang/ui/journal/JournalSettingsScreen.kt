@@ -137,6 +137,8 @@ import com.zkcarl.zhitang.ui.components.ColorSwatchButton
 import com.zkcarl.zhitang.ui.components.CompactSheetDragHandle
 import com.zkcarl.zhitang.ui.ExpressiveColorPickerDialog
 import com.zkcarl.zhitang.ui.InsulinChartStyle
+import com.zkcarl.zhitang.ui.HealthConnectSettings
+import com.zkcarl.zhitang.ui.HeartRateChartView
 import com.zkcarl.zhitang.ui.InsulinChartStyleState
 import com.zkcarl.zhitang.ui.components.MasterSwitchCard
 import com.zkcarl.zhitang.data.journal.JournalEntryType
@@ -180,7 +182,12 @@ fun JournalSettingsScreen(
     val journalQuickAddAlwaysNow by viewModel.journalQuickAddAlwaysNow.collectAsStateWithLifecycle()
     val journalDashboardQuickAddButton by viewModel.journalDashboardQuickAddButton.collectAsStateWithLifecycle()
     val journalHealthConnectActivityEnabled by viewModel.journalHealthConnectActivityEnabled.collectAsStateWithLifecycle()
+    val journalHealthConnectWeightEnabled by viewModel.journalHealthConnectWeightEnabled.collectAsStateWithLifecycle()
+    val journalHealthConnectBloodPressureEnabled by viewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val journalHealthConnectRestingHeartRateEnabled by viewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
+    val heartRateChartView by viewModel.heartRateChartView.collectAsStateWithLifecycle()
     val aapsJournalImportEnabled by viewModel.aapsJournalImportEnabled.collectAsStateWithLifecycle()
+    val healthConnectSupported = HealthConnectSettings.isSupported
     val allPresets by viewModel.journalInsulinPresets.collectAsStateWithLifecycle()
     val allFoods by viewModel.journalFoods.collectAsStateWithLifecycle()
     val activePresets = remember(allPresets) { allPresets.filter { !it.isArchived } }
@@ -326,7 +333,10 @@ fun JournalSettingsScreen(
                         }
                         SettingsItem(
                             title = stringResource(R.string.journal_entry_types_title),
-                            subtitle = journalEntryTypesSummary(journalDashboardHiddenTypes),
+                            subtitle = journalEntryTypesSummary(
+                                journalDashboardHiddenTypes,
+                                bloodPressureEnabled = journalHealthConnectBloodPressureEnabled,
+                            ),
                             onClick = if (journalEnabled) {
                                 { navController.navigate("settings/journal/entry-types") }
                             } else {
@@ -383,20 +393,36 @@ fun JournalSettingsScreen(
             }
 
             item(key = "import") {
+                val healthConnectSummary = buildList {
+                    if (journalHealthConnectActivityEnabled) {
+                        add(stringResource(R.string.health_connect_import_activity_title))
+                    }
+                    if (journalHealthConnectWeightEnabled) {
+                        add(stringResource(R.string.health_connect_import_weight_title))
+                    }
+                    if (journalHealthConnectBloodPressureEnabled) {
+                        add(stringResource(R.string.health_connect_import_blood_pressure_title))
+                    }
+                    if (heartRateChartView != HeartRateChartView.OFF) {
+                        add(stringResource(R.string.health_connect_import_heart_rate_title))
+                    }
+                    if (journalHealthConnectRestingHeartRateEnabled) {
+                        add(stringResource(R.string.health_connect_import_resting_heart_rate_title))
+                    }
+                }.joinToString(" · ").ifEmpty { stringResource(R.string.journal_health_connect_manage_desc) }
                 Column {
                     SectionLabel(text = stringResource(R.string.journal_section_import), topPadding = 8.dp)
                     Column(verticalArrangement = settingsRowGroupArrangement()) {
-                        SettingsSwitchItem(
-                            title = stringResource(R.string.journal_import_health_activity),
-                            subtitle = stringResource(R.string.journal_import_health_activity_desc),
-                            checked = journalHealthConnectActivityEnabled,
-                            onCheckedChange = { viewModel.setJournalHealthConnectActivityEnabled(it) },
-                            icon = Symbols.DirectionsRun,
-                            iconTint = MaterialTheme.colorScheme.secondary,
-                            position = CardPosition.TOP,
-                            enabled = journalEnabled,
-                            searchAnchor = SettingsSearchAnchors.JOURNAL_HEALTH_ACTIVITY
-                        )
+                        if (healthConnectSupported) {
+                            SettingsItem(
+                                title = stringResource(R.string.health_connect_title),
+                                subtitle = healthConnectSummary,
+                                onClick = { navController.navigate("settings/health-connect") },
+                                icon = Symbols.HealthAndSafetyFilled,
+                                iconTint = MaterialTheme.colorScheme.secondary,
+                                position = CardPosition.TOP,
+                            )
+                        }
                         SettingsSwitchItem(
                             title = stringResource(R.string.journal_aaps_import_title),
                             subtitle = stringResource(R.string.journal_aaps_import_desc),
@@ -404,7 +430,7 @@ fun JournalSettingsScreen(
                             onCheckedChange = { viewModel.setAapsJournalImportEnabled(it) },
                             icon = Symbols.RestoreFilled,
                             iconTint = MaterialTheme.colorScheme.tertiary,
-                            position = CardPosition.BOTTOM,
+                            position = if (healthConnectSupported) CardPosition.BOTTOM else CardPosition.SINGLE,
                             enabled = journalEnabled,
                             searchAnchor = SettingsSearchAnchors.JOURNAL_AAPS_IMPORT
                         )
@@ -416,13 +442,22 @@ fun JournalSettingsScreen(
 }
 
 /** "All shown", "All hidden", or the hidden types by name, in the order the switches list them. */
+private fun importedChartTypes(bloodPressureEnabled: Boolean) = buildList {
+    if (bloodPressureEnabled) add(JournalEntryType.BLOOD_PRESSURE)
+    add(JournalEntryType.TEMP_BASAL)
+}
+
 @Composable
-private fun journalEntryTypesSummary(hiddenTypes: Set<JournalEntryType>): String {
+private fun journalEntryTypesSummary(
+    hiddenTypes: Set<JournalEntryType>,
+    bloodPressureEnabled: Boolean = false,
+): String {
     val actionOrder by JournalActionOrderStore.order.collectAsStateWithLifecycle()
-    val hidden = (actionOrder + JournalEntryType.TEMP_BASAL).filter { it in hiddenTypes }
+    val visibleTypes = actionOrder + importedChartTypes(bloodPressureEnabled)
+    val hidden = visibleTypes.filter { it in hiddenTypes }
     return when (hidden.size) {
         0 -> stringResource(R.string.journal_entry_types_all_shown)
-        JournalEntryType.entries.size -> stringResource(R.string.journal_entry_types_all_hidden)
+        visibleTypes.size -> stringResource(R.string.journal_entry_types_all_hidden)
         else -> stringResource(
             R.string.journal_entry_types_hidden,
             hidden.map { it.journalActionLabel() }.joinToString(", ")
@@ -453,10 +488,12 @@ fun JournalEntryTypesSettingsScreen(
             )
         }
     ) { padding ->
+        val healthConnectBloodPressureEnabled by viewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
         JournalEntryTypesContent(
             journalEnabled = journalEnabled,
             hiddenTypes = journalDashboardHiddenTypes,
             actionOrder = actionOrder,
+            bloodPressureEnabled = healthConnectBloodPressureEnabled,
             onShownChange = viewModel::setJournalTypeShownOnDashboard,
             onOrderChange = JournalActionOrderStore::set,
             modifier = Modifier
@@ -471,6 +508,7 @@ internal fun JournalEntryTypesContent(
     journalEnabled: Boolean,
     hiddenTypes: Set<JournalEntryType>,
     actionOrder: List<JournalEntryType>,
+    bloodPressureEnabled: Boolean = false,
     onShownChange: (JournalEntryType, Boolean) -> Unit,
     onOrderChange: (List<JournalEntryType>) -> Unit,
     modifier: Modifier = Modifier
@@ -519,16 +557,27 @@ internal fun JournalEntryTypesContent(
                         }
                     }
                 }
-                SettingsSwitchItem(
-                    title = JournalEntryType.TEMP_BASAL.journalActionLabel(),
-                    subtitle = stringResource(R.string.journal_dashboard_temp_basal_desc),
-                    checked = JournalEntryType.TEMP_BASAL !in hiddenTypes,
-                    onCheckedChange = { onShownChange(JournalEntryType.TEMP_BASAL, it) },
-                    icon = JournalEntryType.TEMP_BASAL.journalActionIcon(),
-                    iconTint = journalTypeColorThemed(JournalEntryType.TEMP_BASAL),
-                    enabled = journalEnabled,
+                val imported = importedChartTypes(bloodPressureEnabled)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.padding(top = 12.dp)
-                )
+                ) {
+                    imported.forEachIndexed { index, type ->
+                        SettingsSwitchItem(
+                            title = type.journalActionLabel(),
+                            subtitle = stringResource(
+                                if (type == JournalEntryType.BLOOD_PRESSURE) R.string.journal_dashboard_blood_pressure_desc
+                                else R.string.journal_dashboard_temp_basal_desc
+                            ),
+                            checked = type !in hiddenTypes,
+                            onCheckedChange = { onShownChange(type, it) },
+                            icon = type.journalActionIcon(),
+                            iconTint = journalTypeColorThemed(type),
+                            position = cardPosition(index, imported.size),
+                            enabled = journalEnabled,
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.journal_dashboard_types_desc),
                     style = MaterialTheme.typography.bodySmall,
