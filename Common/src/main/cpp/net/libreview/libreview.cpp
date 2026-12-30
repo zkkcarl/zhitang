@@ -1466,6 +1466,11 @@ extern "C" JNIEXPORT void JNICALL fromjava(wakelibreview)(JNIEnv *env,
     LOGAR("wakelibreview netwerkpresent==false");
   }
 }
+extern "C" JNIEXPORT void JNICALL fromjava(wakeLibreviewForLiveReading)(
+    JNIEnv *env, jclass clazz) {
+  if (networkpresent && settings->data()->sendtolibreview)
+    wakeaftermin(0);
+}
 /*
 static bool started() {
         srand(time(nullptr));

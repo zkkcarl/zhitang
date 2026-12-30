@@ -83,7 +83,7 @@ class NightscoutFollowerDeviceStatusTests {
 
     @Test
     fun documentWithoutIobIsIgnored() {
-        val body = "[{\"created_at\":\"$docTime\",\"Zhitang\":{\"eiob\":1.0,\"cob\":10.0}}]"
+        val body = "[{\"created_at\":\"$docTime\",\"zhitang\":{\"eiob\":1.0,\"cob\":10.0}}]"
         assertNull(NightscoutFollowerDeviceStatus.parseNewest(body))
     }
 
@@ -92,7 +92,7 @@ class NightscoutFollowerDeviceStatusTests {
         val invalidIob = "[{\"created_at\":\"$docTime\",\"zhitang\":{\"iob\":1e100}}]"
         assertNull(NightscoutFollowerDeviceStatus.parseNewest(invalidIob))
 
-        val oversizedOptional = "[{\"created_at\":\"$docTime\",\"Zhitang\":" +
+        val oversizedOptional = "[{\"created_at\":\"$docTime\",\"zhitang\":" +
             "{\"iob\":2.5,\"eiob\":1e100,\"cob\":-1e100}}]"
         val remote = NightscoutFollowerDeviceStatus.parseNewest(oversizedOptional)!!
         assertTrue(remote.eiobUnits.isNaN())

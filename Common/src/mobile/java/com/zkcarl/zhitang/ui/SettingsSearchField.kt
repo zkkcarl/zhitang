@@ -3,10 +3,12 @@ package com.zkcarl.zhitang.ui
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.paperIconButtonShapes
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -30,8 +33,11 @@ import com.zkcarl.zhitang.ui.components.settingsRowGroupArrangement
 import com.zkcarl.zhitang.ui.components.IconButtonTooltip
 import com.zkcarl.zhitang.ui.components.SectionLabel
 import com.zkcarl.zhitang.ui.components.SettingsItem
+import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.ui.symbols.Symbols
+import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
+import com.zkcarl.zhitang.ui.theme.v3LightCardLift
 
 /**
  * The search field under the Settings title. It filters in place: the tab's groups give way
@@ -46,13 +52,16 @@ internal fun SettingsSearchField(
 ) {
     val focusManager = LocalFocusManager.current
     val clearLabel = stringResource(R.string.settings_search_clear)
-    val shape = SearchBarDefaults.inputFieldShape
+    val dark = isAppInDarkTheme()
+    val shape = RoundedCornerShape(ShapesV3.control)
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .v3GlassChrome(shape),
+            .then(if (dark) Modifier.v3GlassChrome(shape) else Modifier.v3LightCardLift(shape)),
         shape = shape,
-        color = Color.Transparent,
+        color = if (dark) Color.Transparent else scheme.surfaceContainerLow,
+        border = if (dark) null else BorderStroke(0.5.dp, scheme.outline),
     ) {
         SearchBarDefaults.InputField(
             query = query,
@@ -74,6 +83,11 @@ internal fun SettingsSearchField(
             } else {
                 null
             },
+            colors = SearchBarDefaults.inputFieldColors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+            ),
         )
     }
 }
@@ -135,7 +149,13 @@ private fun ResultStack(
     )
     val viaMark = SpanStyle(fontWeight = MaterialTheme.typography.bodyMediumEmphasized.fontWeight)
     val quietTitle = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(verticalArrangement = settingsRowGroupArrangement()) {
+    val groupShape = RoundedCornerShape(ShapesV3.card)
+    Column(
+        modifier = Modifier
+            .v3LightCardLift(groupShape)
+            .clip(groupShape),
+        verticalArrangement = settingsRowGroupArrangement(),
+    ) {
         results.forEachIndexed { index, match ->
             val result = match.item
             val inner = result.entry.inner

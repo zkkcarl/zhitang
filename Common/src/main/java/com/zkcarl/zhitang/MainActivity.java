@@ -355,6 +355,25 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         }
     }
 
+    // Owned by the resumed scan step, never by a background tag intent.
+    private volatile Runnable libreSetupComplete;
+    private volatile boolean nfcResumed;
+    private boolean scanningIntent;
+
+    public void setLibreSetupComplete(Runnable onComplete) {
+        libreSetupComplete = onComplete;
+        setnfc();
+    }
+
+    boolean isLibreScanStepActive(Runnable step) {
+        return step != null && nfcResumed && libreSetupComplete == step;
+    }
+
+    public static void refreshNfcReader() {
+        MainActivity activity = thisone;
+        if (activity != null) activity.runOnUiThread(activity::setnfc);
+    }
+
     @Keep
     public static void handleInlineQrScan(String rawValue, int requestCode) {
         if (thisone == null || rawValue == null || rawValue.isEmpty()) {
@@ -657,7 +676,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             ;
             try {
                 Tag tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
-                startnfc(tag);
+                startnfc(tag, false, libreSetupComplete);
             } catch (Throwable th) {
                 Log.stack(LOG_ID, "handleIntent", th);
             }
@@ -839,6 +858,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         ;
         super.onResume();
         thisone = this;
+        nfcResumed = true;
         com.zkcarl.zhitang.license.LicenseManager.refresh(this);
         if (Applic.nativesLoaded() && Natives.getusebluetooth()) {
             Applic.possiblybluetooth(this);
@@ -994,6 +1014,11 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
     }
 
     synchronized void startnfc(Tag tag) {
+        startnfc(tag, true, libreSetupComplete);
+    }
+
+    private synchronized void startnfc(Tag tag, boolean fromReader, Runnable setup) {
+        if (curve == null || (fromReader && !nfcResumed)) return;
         // Ottai debug ISO15693 dump (read-only): consumes the tap only when the
         // setup wizard's NFC-dump mode is active; otherwise falls through to Libre.
         if (com.zkcarl.zhitang.drivers.ottai.OttaiNfc.onTag(tag)) {
@@ -1082,10 +1107,23 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             ;
         }
         ;
+        if (!fromReader) scanningIntent = true;
         Runnable scan = () -> {
-            if (Sib3Scan.tryGs3(this, tag))
-                return;
-            ScanNfcV.scan(curve, tag);
+            boolean completed = false;
+            try {
+                if (Sib3Scan.tryGs3(this, tag))
+                    return;
+                completed = ScanNfcV.scan(curve, tag, setup);
+            } finally {
+                boolean done = completed;
+                runOnUiThread(() -> {
+                    if (!fromReader) {
+                        scanningIntent = false;
+                        setnfc();
+                    }
+                    if (done && isLibreScanStepActive(setup)) setup.run();
+                });
+            }
         };
         if (Thread.currentThread().equals(Looper.getMainLooper().getThread())) {
             new Thread(scan).start();
@@ -1144,7 +1182,9 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
     @Override
     public void onTagDiscovered(Tag tag) {
-        startnfc(tag);
+        // Snapshot before waiting on a previous read. Opening setup later must
+        // never authorize a tap that arrived outside the scan step.
+        startnfc(tag, true, libreSetupComplete);
     }
 
     @Override
@@ -1153,6 +1193,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             Log.i(LOG_ID, "onPause");
         }
         ;
+        nfcResumed = false;
         if (mNfcAdapter != null) {
             try {
                 mNfcAdapter.disableReaderMode(this);

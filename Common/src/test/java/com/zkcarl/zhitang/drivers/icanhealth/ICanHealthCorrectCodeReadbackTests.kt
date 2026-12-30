@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattService
 import android.content.Context
 import android.os.Handler
+import android.os.SystemClock
 import java.time.Duration
 import java.util.UUID
 import org.junit.After
@@ -173,7 +174,7 @@ class ICanHealthCorrectCodeReadbackTests {
         assertTrue(radio.closed)
         assertFalse(get("correctCodeChainActive") as Boolean)
         assertEquals(ICanHealthBleManager.Phase.IDLE, manager.phase)
-        assertTrue((get("scheduledReconnectAtMs") as Long) > System.currentTimeMillis())
+        assertTrue((get("scheduledReconnectAtMs") as Long) > SystemClock.elapsedRealtime())
     }
 
     @Test fun aLateFailureFromTheTimedOutGattCannotAbortAReplacementWrite() {
@@ -333,9 +334,9 @@ class ICanHealthCorrectCodeReadbackTests {
     }
 
     private fun timeoutAndAssertRetryDelay(expected: Long) {
-        val before = System.currentTimeMillis()
+        val before = SystemClock.elapsedRealtime()
         (get("gattOpTimeoutRunnable") as Runnable).run()
-        val after = System.currentTimeMillis()
+        val after = SystemClock.elapsedRealtime()
         val deadline = get("scheduledReconnectAtMs") as Long
         assertTrue("Expected a $expected ms retry, got a deadline in ${deadline - after} ms",
             deadline in (before + expected)..(after + expected))
@@ -351,8 +352,21 @@ class ICanHealthCorrectCodeReadbackTests {
         it.contentEquals(ICanHealthConstants.CMD_REQUEST_SENSOR_INFO)
     }
 
-    private fun get(name: String): Any? = manager.javaClass.getDeclaredField(name)
-        .apply { isAccessible = true }.get(manager)
+    private fun get(name: String): Any? {
+        if (name == "gattOpTimeoutRunnable") {
+            val session = manager.javaClass.getDeclaredField("gattSession")
+                .apply { isAccessible = true }.get(manager)
+            return session.javaClass.getDeclaredField("timeoutRunnable")
+                .apply { isAccessible = true }.get(session)
+        }
+        if (name == "scheduledReconnectAtMs") {
+            val session = manager.javaClass.getDeclaredField("transport")
+                .apply { isAccessible = true }.get(manager)
+            return session.javaClass.getMethod("reconnectDueAtElapsedMs").invoke(session)
+        }
+        return manager.javaClass.getDeclaredField(name)
+            .apply { isAccessible = true }.get(manager)
+    }
 
     private fun set(name: String, value: Any?) = manager.javaClass.getDeclaredField(name)
         .apply { isAccessible = true }.set(manager, value)

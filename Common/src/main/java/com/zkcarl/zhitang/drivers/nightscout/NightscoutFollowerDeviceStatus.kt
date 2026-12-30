@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /**
  * Remote IOB/eIOB/COB read from Nightscout devicestatus documents uploaded by
- * another Zhitang device (classic IOB in the openaps.iob container, eIOB
+ * another 知糖 device (classic IOB in the openaps.iob container, eIOB
  * and COB in the "zhitang" namespace). While a fresh document exists the
  * follower shows the uploader's numbers instead of recomputing them from
  * imported treatments with its own insulin presets; once the document ages
@@ -55,7 +55,7 @@ object NightscoutFollowerDeviceStatus {
         latest?.takeIf { nowMillis - it.timestampMillis <= FRESHNESS_WINDOW_MS }
 
     /**
-     * The newest document carrying a zhitang/jugglucong block with a finite iob, or
+     * The newest document carrying a zhitang block with a finite iob, or
      * null. Documents from foreign uploaders (plain openaps loops) have no
      * such block and are ignored.
      */
@@ -72,11 +72,7 @@ object NightscoutFollowerDeviceStatus {
     }
 
     private fun parseDocument(doc: JSONObject): RemoteIob? {
-        // Prefer zhitang; keep jugglucong for documents written before the rename.
-        val block = doc.optJSONObject("zhitang")
-            ?: doc.optJSONObject("jugglucong")
-            ?: doc.optJSONObject("Zhitang")
-            ?: return null
+        val block = doc.optJSONObject("zhitang") ?: doc.optJSONObject("jugglucong") ?: return null
         val iob = block.optDouble("iob", Double.NaN).toFiniteFloatOrNull() ?: return null
         val timestampMillis = doc.optJSONObject("openaps")?.optJSONObject("iob")
             ?.optString("timestamp").let(::parseIsoMillis)

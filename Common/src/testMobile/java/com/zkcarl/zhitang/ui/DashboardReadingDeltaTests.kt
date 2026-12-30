@@ -97,7 +97,7 @@ class DashboardReadingDeltaTests {
             val anchors = listOf(history.last().timestamp)
             val raw = readingDeltaTexts(anchors, history, isMmol, interval, useRaw = true).single()
             val auto = readingDeltaTexts(anchors, history, isMmol, interval).single()
-            assertEquals(if (isMmol) "0.0" else "0", raw)
+            assertEquals(if (isMmol) "0.00" else "0", raw)
             org.junit.Assert.assertNotEquals(raw, auto)
             // A fresh history list on foreground refresh keeps the same lane.
             assertEquals(raw, readingDeltaTexts(anchors, history.map { it.copy() }, isMmol, interval, useRaw = true).single())
@@ -214,12 +214,12 @@ class DashboardReadingDeltaTests {
     }
 
     @Test
-    fun mmolKeepsOneDecimalAndItsSign() {
+    fun mmolKeepsTwoDecimalsAndItsSign() {
         val history = oneMinuteCadence(count = 30) { minutesAgo -> 5.0f + (30 - minutesAgo) * 0.1f }
         val rows = rowsOf(history)
         val texts = readingDeltaTexts(rows.map { it.timestamp }, history, true, 5)
 
-        assertEquals("+0.5", texts.first())
+        assertEquals("+0.50", texts.first())
         assertEquals(heroReference(history, history.last(), true, 5), texts.first())
     }
 

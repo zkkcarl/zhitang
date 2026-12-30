@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.ui.theme.AppSpace
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.SpaceV3
@@ -40,7 +41,8 @@ enum class PaperWeight {
 }
 
 /**
- * Paper module: grouped cell fill, [ShapesV3.card], zero elevation.
+ * Paper module: grouped cell fill, [ShapesV3.card].
+ * Light theme lifts cards with a soft shadow; dark theme stays flat.
  * Hero/Trend/Metric/Log share the same glass-ready tray; weight only nudges padding.
  */
 @Composable
@@ -53,7 +55,7 @@ fun PaperSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val resolvedShape = shape ?: RoundedCornerShape(ShapesV3.card)
-    val resolvedElevation = elevation ?: 0.dp
+    val resolvedElevation = elevation ?: if (isAppInDarkTheme()) 0.dp else 6.dp
     val resolvedPad = contentPadding ?: SpaceV3.cardPad
     Card(
         modifier = modifier.fillMaxWidth(),

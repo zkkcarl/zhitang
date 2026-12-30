@@ -18,6 +18,9 @@ internal data class CloneIceReport(
     val connectedAtMs: Long? = null,
 ) {
     companion object {
+        // A live Android connection cannot predate Android. Never show an
+        // epoch-relative duration as a wall-clock connection date.
+        private const val MIN_CONNECTION_EPOCH_MS = 946_684_800_000L // 2000-01-01 UTC
         private val ctime = Regex("""^[A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4}$""")
 
         fun parse(html: String?): CloneIceReport {
@@ -54,7 +57,8 @@ internal data class CloneIceReport(
         }
 
         private fun connectTime(value: String): Long? = try {
-            SimpleDateFormat("EEE MMM d HH:mm:ss yyyy", Locale.US).parse(value.replace(Regex(" +"), " "))?.time
+            val format = SimpleDateFormat("EEE MMM d HH:mm:ss yyyy", Locale.US).apply { isLenient = false }
+            format.parse(value.replace(Regex(" +"), " "))?.time?.takeIf { it >= MIN_CONNECTION_EPOCH_MS }
         } catch (_: ParseException) {
             null
         }

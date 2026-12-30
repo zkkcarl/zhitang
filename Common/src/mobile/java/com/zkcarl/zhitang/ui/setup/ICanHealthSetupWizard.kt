@@ -1,7 +1,7 @@
 // 知糖 — iCanHealth (Sinocare iCan i3/i6/i7) Setup Wizard
-// iCan setup is now QR/manual onboarding-first:
+// iCan setup keeps QR/manual onboarding, and can also add a nearby advertiser:
 // - scan the onboarding SN / active code
-// - let the driver discover the BLE peripheral in background
+// - or pick a nearby iCan from BLE scan and bind by address
 // Account ID stays hidden from the normal flow; bundled keys are selected automatically.
 
 package com.zkcarl.zhitang.ui.setup
@@ -11,22 +11,32 @@ import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.components.SensorWizardHero
 import com.zkcarl.zhitang.ui.components.rememberSensorHeroCompact
 import androidx.compose.material3.ButtonDefaults
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import com.zkcarl.zhitang.ui.components.AppAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,38 +69,53 @@ import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.ui.components.SensorType
 import com.zkcarl.zhitang.drivers.icanhealth.ICanHealthConstants
 import com.zkcarl.zhitang.drivers.icanhealth.ICanHealthRegistry
+import com.zkcarl.zhitang.ui.symbols.Symbols
+import com.zkcarl.zhitang.ui.util.BleDeviceScanner
+import com.zkcarl.zhitang.ui.util.rememberBleScanner
 
 private const val ICAN_HEALTH_ONBOARDING_EXAMPLE = "726022F50005"
 
 private enum class ICanHealthSetupStep {
     ONBOARDING,
+    NEARBY,
     CONNECTING,
     SUCCESS,
 }
 
+private data class ICanNearbyCandidate(
+    val address: String,
+    val displayName: String,
+    val likelyICan: Boolean,
+)
+
 internal class ICanHealthSetupBrandHooks(
     private val context: android.content.Context,
-    private val onboardingCode: String,
+    private val onboardingCode: String?,
+    private val address: String?,
+    private val displayName: String?,
     private val failureCopy: String,
 ) : SensorSetupBrandHooks {
     override suspend fun begin(): SensorSetupBeginResult {
         return try {
-            ICanHealthRegistry.addSensor(
+            val sensorId = ICanHealthRegistry.addSensor(
                 context,
-                displayName = null,
-                address = "",
+                displayName = displayName,
+                address = address.orEmpty(),
                 null,
                 onboardingCode,
                 null,
-            )
-            SensorSetupBeginResult.Ready(sensorId = onboardingCode, label = onboardingCode)
+            ) ?: return SensorSetupBeginResult.Failed()
+            val label = onboardingCode?.takeIf { it.isNotBlank() }
+                ?: displayName?.takeIf { it.isNotBlank() }
+                ?: address.orEmpty()
+            SensorSetupBeginResult.Ready(sensorId = sensorId, label = label)
         } catch (t: Throwable) {
             com.zkcarl.zhitang.rethrowIfFatal(t)
             SensorSetupBeginResult.Failed(cause = t)
         }
     }
 
-    // iCan discovers BLE in the background after onboarding SN registration; there is no
+    // iCan discovers BLE in the background after registration; there is no
     // GATT session to await yet. Settle briefly so the connecting screen is visible.
     override suspend fun awaitLink(sensorId: String): SensorSetupLinkResult {
         SensorSetupFlow.settle()
@@ -116,6 +142,8 @@ fun ICanHealthSetupWizard(
     var selectedSensorLabel by remember { mutableStateOf("") }
     var showManualEntry by remember { mutableStateOf(false) }
     var pendingAttachCode by remember { mutableStateOf<String?>(null) }
+    var pendingNearbyScan by remember { mutableStateOf(false) }
+    var lastAttachWasNearby by remember { mutableStateOf(false) }
     var attachAttempt by remember { mutableStateOf(0) }
 
     fun normalizeOnboardingInput(raw: String): String =
@@ -129,8 +157,14 @@ fun ICanHealthSetupWizard(
     fun go(next: ICanHealthSetupStep) {
         when (next) {
             ICanHealthSetupStep.ONBOARDING -> steps.reset(next)
-            ICanHealthSetupStep.CONNECTING -> {
+            ICanHealthSetupStep.NEARBY -> {
                 steps.reset(ICanHealthSetupStep.ONBOARDING)
+                steps.push(next)
+            }
+            ICanHealthSetupStep.CONNECTING -> {
+                if (steps.current != ICanHealthSetupStep.NEARBY) {
+                    steps.reset(ICanHealthSetupStep.ONBOARDING)
+                }
                 steps.push(next)
             }
             ICanHealthSetupStep.SUCCESS -> steps.replace(next)
@@ -138,18 +172,27 @@ fun ICanHealthSetupWizard(
         currentStep = steps.current
     }
 
-    fun startAttach(normalizedOnboardingCode: String) {
-        val normalized = normalizeOnboardingInput(normalizedOnboardingCode)
-        if (!canAttach(normalized)) {
+    fun startAttach(
+        normalizedOnboardingCode: String? = null,
+        nearby: ICanNearbyCandidate? = null,
+    ) {
+        val normalized = normalizedOnboardingCode?.let(::normalizeOnboardingInput).orEmpty()
+        if (nearby == null && !canAttach(normalized)) {
             return
         }
-        selectedSensorLabel = normalized
+        selectedSensorLabel = nearby?.displayName?.ifBlank { nearby.address }
+            ?: normalized
+        lastAttachWasNearby = nearby != null
         go(ICanHealthSetupStep.CONNECTING)
         val attempt = ++attachAttempt
         val hooks = ICanHealthSetupBrandHooks(
             context = context,
-            onboardingCode = normalized,
-            failureCopy = context.getString(R.string.nobluetooth),
+            onboardingCode = normalized.takeIf { it.isNotBlank() },
+            address = nearby?.address,
+            displayName = nearby?.displayName,
+            failureCopy = context.getString(
+                if (nearby != null) R.string.ican_nearby_add_failed else R.string.nobluetooth
+            ),
         )
         scope.launch {
             val outcome = SensorSetupFlow.runAttach(
@@ -167,11 +210,17 @@ fun ICanHealthSetupWizard(
                         outcome.failureMessage ?: context.getString(R.string.nobluetooth),
                         Toast.LENGTH_LONG,
                     ).show()
-                    go(ICanHealthSetupStep.ONBOARDING)
+                    go(
+                        if (lastAttachWasNearby) ICanHealthSetupStep.NEARBY
+                        else ICanHealthSetupStep.ONBOARDING
+                    )
                 }
                 SensorSetupPhase.DEGRADED,
                 SensorSetupPhase.INPUT,
-                SensorSetupPhase.CONNECTING -> go(ICanHealthSetupStep.ONBOARDING)
+                SensorSetupPhase.CONNECTING -> go(
+                    if (lastAttachWasNearby) ICanHealthSetupStep.NEARBY
+                    else ICanHealthSetupStep.ONBOARDING
+                )
             }
         }
     }
@@ -180,10 +229,29 @@ fun ICanHealthSetupWizard(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         val pending = pendingAttachCode
+        val openNearby = pendingNearbyScan
         pendingAttachCode = null
-        if (pending != null && hasBleScanPermissions(context)) {
-            startAttach(pending)
+        pendingNearbyScan = false
+        if (!hasBleScanPermissions(context)) {
+            return@rememberLauncherForActivityResult
         }
+        if (pending != null) {
+            startAttach(normalizedOnboardingCode = pending)
+        } else if (openNearby) {
+            go(ICanHealthSetupStep.NEARBY)
+        }
+    }
+
+    fun requestPermissionsAndOpenNearby() {
+        if (!hasBleScanPermissions(context)) {
+            val required = requiredBleScanPermissions()
+            if (required.isNotEmpty()) {
+                pendingNearbyScan = true
+                permissionLauncher.launch(required)
+                return
+            }
+        }
+        go(ICanHealthSetupStep.NEARBY)
     }
 
     fun requestPermissionsAndAttach(rawCode: String) {
@@ -200,7 +268,7 @@ fun ICanHealthSetupWizard(
                 return
             }
         }
-        startAttach(normalized)
+        startAttach(normalizedOnboardingCode = normalized)
     }
 
     val launchFullscreenScan = rememberUnifiedQrScanLauncher(
@@ -260,7 +328,15 @@ fun ICanHealthSetupWizard(
                     onNavigateToReadiness = onNavigateToReadiness,
                     onInlineScanResult = ::requestPermissionsAndAttach,
                     onLaunchFullscreenScan = launchFullscreenScan,
-                    onShowManualEntry = { showManualEntry = true }
+                    onShowManualEntry = { showManualEntry = true },
+                    onScanNearby = ::requestPermissionsAndOpenNearby,
+                )
+
+                ICanHealthSetupStep.NEARBY -> ICanHealthNearbyStep(
+                    ui = ui,
+                    onDeviceSelected = { candidate ->
+                        startAttach(nearby = candidate)
+                    },
                 )
 
                 ICanHealthSetupStep.CONNECTING -> Box(
@@ -296,6 +372,7 @@ private fun ICanHealthOnboardingStep(
     onInlineScanResult: (String) -> Unit,
     onLaunchFullscreenScan: () -> Unit,
     onShowManualEntry: () -> Unit,
+    onScanNearby: () -> Unit,
 ) {
     // Lets go of the page while a finger is on the camera, so pinch-to-zoom and focus reach it.
     var scannerTouched by remember { mutableStateOf(false) }
@@ -344,6 +421,202 @@ private fun ICanHealthOnboardingStep(
             contentPadding = ButtonDefaults.ContentPadding
         ) {
             Text(stringResource(R.string.enter_code_manually))
+        }
+
+        Spacer(Modifier.height(ui.spacerSmall))
+
+        OutlinedButton(
+            onClick = onScanNearby,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ui.buttonHeight),
+            shapes = paperButtonShapes(),
+            contentPadding = ButtonDefaults.ContentPadding
+        ) {
+            Text(stringResource(R.string.ican_scan_nearby))
+        }
+    }
+}
+
+@Composable
+private fun ICanHealthNearbyStep(
+    ui: WizardUiMetrics,
+    onDeviceSelected: (ICanNearbyCandidate) -> Unit,
+) {
+    val context = LocalContext.current
+    var devices by remember { mutableStateOf<List<ICanNearbyCandidate>>(emptyList()) }
+    val foundDevices = remember { linkedMapOf<String, ICanNearbyCandidate>() }
+    val scanGeneration = remember { intArrayOf(0) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val scanner = rememberBleScanner()
+    var scanPermissionGranted by remember { mutableStateOf(hasBleScanPermissions(context)) }
+    var bluetoothEnabled by remember { mutableStateOf(scanner.isBluetoothEnabled()) }
+    var scanRetryKey by remember { mutableStateOf(0) }
+    var showAllDevices by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        scanPermissionGranted = hasBleScanPermissions(context)
+        bluetoothEnabled = scanner.isBluetoothEnabled()
+        scanRetryKey += 1
+    }
+
+    LaunchedEffect(Unit) {
+        if (!scanPermissionGranted) {
+            val required = requiredBleScanPermissions()
+            if (required.isEmpty()) {
+                scanPermissionGranted = true
+            } else {
+                permissionLauncher.launch(required)
+            }
+        }
+    }
+
+    DisposableEffect(scanPermissionGranted, bluetoothEnabled, scanRetryKey) {
+        if (!scanPermissionGranted || !bluetoothEnabled) {
+            scanner.stopScan()
+            foundDevices.clear()
+            devices = emptyList()
+            return@DisposableEffect onDispose { scanner.stopScan() }
+        }
+        val generation = scanGeneration[0] + 1
+        scanGeneration[0] = generation
+        foundDevices.clear()
+        devices = emptyList()
+        scanner.startScan(
+            onResult = { result ->
+                val address = try {
+                    result.device.address
+                } catch (_: SecurityException) {
+                    null
+                } ?: return@startScan
+                val record = result.scanRecord
+                val scanName = try {
+                    result.device.name
+                } catch (_: SecurityException) {
+                    null
+                }
+                val displayName = listOfNotNull(record?.deviceName, scanName)
+                    .map { it.trim() }
+                    .firstOrNull { it.isNotEmpty() }
+                    .orEmpty()
+                val advertisesCgm = record?.serviceUuids
+                    ?.any { it.uuid == ICanHealthConstants.CGM_SERVICE } == true ||
+                    record?.serviceData?.keys?.any { it.uuid == ICanHealthConstants.CGM_SERVICE } == true
+                val likelyICan = ICanHealthConstants.looksLikeNearbyICanAdvertisement(
+                    displayName,
+                    advertisesCgm,
+                )
+                mainHandler.post {
+                    if (generation != scanGeneration[0]) return@post
+                    val key = address.uppercase()
+                    val current = foundDevices[key]
+                    val updated = if (current == null) {
+                        ICanNearbyCandidate(
+                            address = address,
+                            displayName = displayName,
+                            likelyICan = likelyICan,
+                        )
+                    } else {
+                        current.copy(
+                            displayName = current.displayName.ifBlank { displayName },
+                            likelyICan = current.likelyICan || likelyICan,
+                        )
+                    }
+                    if (updated == current) return@post
+                    foundDevices[key] = updated
+                    devices = foundDevices.values.toList()
+                }
+            },
+            onError = { error ->
+                mainHandler.post {
+                    if (generation != scanGeneration[0]) return@post
+                    when (error) {
+                        BleDeviceScanner.ScanStartError.NoPermission -> scanPermissionGranted = false
+                        BleDeviceScanner.ScanStartError.BluetoothDisabled -> bluetoothEnabled = false
+                        else -> Unit
+                    }
+                }
+            },
+        )
+        onDispose {
+            scanGeneration[0] = scanGeneration[0] + 1
+            scanner.stopScan()
+        }
+    }
+
+    val visible = devices.filter { showAllDevices || it.likelyICan }
+    LazyColumn(
+        state = rememberLazyListState(),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = ui.horizontalPadding,
+            end = ui.horizontalPadding,
+            top = ui.spacerMedium,
+            bottom = ui.spacerLarge,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ui.spacerSmall),
+    ) {
+        item {
+            ScanFilterHeader(
+                title = stringResource(R.string.ican_searching_nearby),
+                showAllDevices = showAllDevices,
+                onToggleFilter = { showAllDevices = !showAllDevices },
+            )
+            Spacer(Modifier.height(ui.spacerSmall))
+            Text(
+                text = stringResource(R.string.ican_nearby_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!scanPermissionGranted) {
+            item {
+                Text(
+                    text = stringResource(R.string.turn_on_nearby_devices_permission),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = ui.spacerMedium),
+                )
+                TextButton(onClick = {
+                    val required = requiredBleScanPermissions()
+                    if (required.isNotEmpty()) permissionLauncher.launch(required)
+                }) {
+                    Text(stringResource(R.string.turn_on_nearby_devices_permission))
+                }
+            }
+        } else if (!bluetoothEnabled) {
+            item {
+                Text(
+                    text = stringResource(R.string.bluetooth_is_turned_off),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = ui.spacerMedium),
+                )
+            }
+        } else if (visible.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.scanning_devices),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = ui.spacerMedium),
+                )
+            }
+        }
+        items(visible, key = { it.address }) { device ->
+            val title = device.displayName.ifBlank { stringResource(R.string.unknown) }
+            val supporting = if (device.likelyICan) {
+                stringResource(R.string.ican_nearby_detected, device.address)
+            } else {
+                stringResource(R.string.ican_nearby_unrecognized, device.address)
+            }
+            ListItem(
+                headlineContent = { Text(title) },
+                supportingContent = { Text(supporting) },
+                leadingContent = { Icon(Symbols.Bluetooth, contentDescription = null) },
+                modifier = Modifier.clickable { onDeviceSelected(device) },
+            )
+            HorizontalDivider()
         }
     }
 }

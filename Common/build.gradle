@@ -47,10 +47,10 @@ ext {
     // Bump the app version here only. Wear releases use appVersionCode + 1000000
     // so Play accepts both APKs in one release (distinct versionCodes per form
     // factor). Scheme originates on the wearos branch — keep the two in step.
-    appVersionCode = 1300
+    appVersionCode = 1307
     // Base version, without the flavour/build-type suffix chain that gets appended
     // to versionName. Used for the APK filename so it stays readable.
-    appVersionName = '1.3.0'
+    appVersionName = '1.3.7'
 
     ndkver       = '29.0.14206865'
     CMAKEVERSION = '4.1.2'
@@ -195,6 +195,10 @@ android {
         buildConfigField 'int', 'libreVersion', '3'
         buildConfigField 'int', 'SiBionics', '1'
         buildConfigField 'int', 'DexCom', '1'
+        // Libre 3 Kotlin driver identities: no bundled JSON in this build, so the
+        // default mirrors are used unless a custom source is configured.
+        buildConfigField 'String', 'LIBRE3_IDENTITY_SOURCE', '""'
+        buildConfigField 'boolean', 'LIBRE3_BUNDLED', 'false'
 
         signingConfig = signingConfigs.alg
 
@@ -379,7 +383,6 @@ android {
             vendorInputs.files.each { input ->
                 doNotStrip "**/${new File(input.path).name}"
             }
-            doNotStrip '**/libinit.so'
             doNotStrip '**/lib[A-Za-mo-z]?*.so'
         }
     }
@@ -543,6 +546,7 @@ dependencies {
     implementation libs.androidx.work.runtime
     // Installs Baseline Profiles on first run (and local release installs).
     implementation libs.androidx.profileinstaller
+    implementation libs.tukaani.xz
 
     // ---- mobile ----
     mobileImplementation libs.androidx.material
@@ -552,6 +556,7 @@ dependencies {
     // glucose reading never depends on Shizuku being installed or authorized.
     mobileImplementation libs.shizuku.api
     mobileImplementation libs.shizuku.provider
+    mobileImplementation libs.libphonenumber
 
     // Xiaomi Vela / Band interconnect (official demo AAR). Phone → band RPK messages.
     // Provenance: interconnect_dev_test_demo.zip from Xiaomi CDN; see vela-band9pro/README.md.

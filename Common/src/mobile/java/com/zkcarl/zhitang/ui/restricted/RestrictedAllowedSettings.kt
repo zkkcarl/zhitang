@@ -2,12 +2,17 @@ package com.zkcarl.zhitang.ui.restricted
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.zkcarl.zhitang.ui.theme.ShapesV3
+import com.zkcarl.zhitang.ui.theme.v3LightCardLift
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.RestrictedModeConfig
 import com.zkcarl.zhitang.ui.SettingsHomeCatalog
@@ -58,7 +63,13 @@ internal fun RestrictedAllowedSettings(
         )
     }
 
-    Column(verticalArrangement = settingsRowGroupArrangement()) {
+    val groupShape = RoundedCornerShape(ShapesV3.card)
+    Column(
+        modifier = Modifier
+            .v3LightCardLift(groupShape)
+            .clip(groupShape),
+        verticalArrangement = settingsRowGroupArrangement(),
+    ) {
         rows.forEachIndexed { index, row ->
             SettingsItem(
                 title = row.title,

@@ -1,5 +1,6 @@
 package com.zkcarl.zhitang.glucosemeter
 
+import com.zkcarl.zhitang.pythonExecutable
 import java.io.File
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -95,7 +96,7 @@ class MeterSyncPacingTests {
             .first { File(it, "tools/test-meter-pacing.py").isFile }
         val output = File.createTempFile("meter-pacing-", ".log")
         try {
-            val process = ProcessBuilder("python3", File(root, "tools/test-meter-pacing.py").path)
+            val process = ProcessBuilder(pythonExecutable(), File(root, "tools/test-meter-pacing.py").path)
                 .directory(root).redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(60, TimeUnit.SECONDS)
             if (!finished) process.destroyForcibly()

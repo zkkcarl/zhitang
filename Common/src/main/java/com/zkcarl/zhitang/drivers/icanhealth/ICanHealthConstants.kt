@@ -25,20 +25,59 @@ data class ICanHealthGlucoseField(
 )
 
 object ICanHealthConstants {
-    // Precompiled once. These were built inline on every call, and because
-    // SensorIdentity.matches -> managedMatches asks every driver adapter to
-    // canonicalise both ids, a single identity comparison compiled a fresh
-    // java.util.regex.Pattern (ICU native) per adapter per side. A stuck-main-thread
-    // stack dump landed in Pattern.compile beneath canonicalSensorId, and that path
-    // runs per reading, per sensor, per UI snapshot and per notification build.
-    private val SERIAL_P_FORM: Regex = Regex("^P\\d{9}[A-Z]{3}$", RegexOption.IGNORE_CASE)
-    private val SERIAL_LT_FORM: Regex = Regex("^LT\\d{6,}[A-Z]{2,3}$", RegexOption.IGNORE_CASE)
-    private val SERIAL_ALNUM_12_32: Regex = Regex("^[0-9A-Z]{12,32}$", RegexOption.IGNORE_CASE)
-    private val SERIAL_ALNUM_16_32: Regex = Regex("^[0-9A-Z]{16,32}$", RegexOption.IGNORE_CASE)
-    private val FULL_CANONICAL_HEX_SENSOR_ID_REGEX = Regex("^[0-9A-Z]{16}$", RegexOption.IGNORE_CASE)
+    // Pure ASCII validators — avoids compiling ICU native java.util.regex.Pattern
+    // objects inside <clinit> on the main thread when SensorIdentity first touches this object.
+    private fun isAsciiDigit(c: Char): Boolean = c in '0'..'9'
+    private fun isAsciiLetter(c: Char): Boolean = (c in 'A'..'Z') || (c in 'a'..'z')
+    private fun isAsciiAlnum(c: Char): Boolean = isAsciiDigit(c) || isAsciiLetter(c)
 
-    /** Serial token embedded in an advertised name, e.g. `iCGM-<16 hex>`. */
-    private val ADVERTISED_SERIAL_TOKEN: Regex = Regex("[0-9A-Za-z]{16,32}")
+    private fun matchesSerialPForm(s: String): Boolean {
+        if (s.length != 13) return false
+        val c0 = s[0]
+        if (c0 != 'P' && c0 != 'p') return false
+        for (i in 1..9) if (!isAsciiDigit(s[i])) return false
+        for (i in 10..12) if (!isAsciiLetter(s[i])) return false
+        return true
+    }
+
+    private fun matchesSerialLtForm(s: String): Boolean {
+        val len = s.length
+        if (len < 10) return false
+        if ((s[0] != 'L' && s[0] != 'l') || (s[1] != 'T' && s[1] != 't')) return false
+        var digitEnd = 2
+        while (digitEnd < len && isAsciiDigit(s[digitEnd])) digitEnd++
+        val digitCount = digitEnd - 2
+        val suffixCount = len - digitEnd
+        if (digitCount < 6 || (suffixCount != 2 && suffixCount != 3)) return false
+        for (i in digitEnd until len) if (!isAsciiLetter(s[i])) return false
+        return true
+    }
+
+    private fun isAsciiAlnumWithLength(s: String, minLen: Int, maxLen: Int): Boolean {
+        val len = s.length
+        if (len < minLen || len > maxLen) return false
+        for (i in 0 until len) if (!isAsciiAlnum(s[i])) return false
+        return true
+    }
+
+    /** First serial token embedded in an advertised name, e.g. `iCGM-<16 hex>` (`[0-9A-Za-z]{16,32}`). */
+    private fun findAdvertisedSerialToken(s: String): String? {
+        val len = s.length
+        var i = 0
+        while (i < len) {
+            if (isAsciiAlnum(s[i])) {
+                val start = i
+                while (i < len && isAsciiAlnum(s[i])) i++
+                val runLen = i - start
+                if (runLen >= 16) {
+                    return s.substring(start, start + minOf(runLen, 32))
+                }
+            } else {
+                i++
+            }
+        }
+        return null
+    }
 
     const val TAG = "ICanHealth"
     const val MAX_NATIVE_SENSOR_ID_CHARS = 16
@@ -98,6 +137,10 @@ object ICanHealthConstants {
     /** CGM Session Run Time (Read) — hours the sensor intends to run, from session start. */
     val CGM_SESSION_RUN_TIME: UUID = UUID.fromString("00002aab-0000-1000-8000-00805f9b34fb")
 
+    /** Standard Battery Service and Battery Level (Read, 0..100 percent). */
+    val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
+    val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
+
     /** CGM Session Start Time (Read) — sensor activation time */
     val CGM_SESSION_START_TIME: UUID = UUID.fromString("00002aaa-0000-1000-8000-00805f9b34fb")
 
@@ -113,6 +156,7 @@ object ICanHealthConstants {
     val MANUFACTURER_NAME: UUID = UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb")
     val SERIAL_NUMBER: UUID = UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb")
     val FIRMWARE_REVISION: UUID = UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb")
+    val HARDWARE_REVISION: UUID = UUID.fromString("00002a27-0000-1000-8000-00805f9b34fb")
     val SOFTWARE_REVISION: UUID = UUID.fromString("00002a28-0000-1000-8000-00805f9b34fb")
 
     /** Client Characteristic Configuration Descriptor */
@@ -138,8 +182,8 @@ object ICanHealthConstants {
     /** Default warmup duration in minutes */
     const val DEFAULT_WARMUP_MINUTES = 120
 
-    /** mmol/L to mg/dL — same ÷18 as [com.zkcarl.zhitang.ui.util.GlucoseFormatter]. */
-    const val MMOL_TO_MGDL: Float = 18.0f
+    /** mmol/L to mg/dL conversion factor (exact) */
+    const val MMOL_TO_MGDL: Float = 18.0182f
     const val MIN_VALID_GLUCOSE_MGDL = 10f
     // Keep iCan aligned with the native stream validator (<552 mg/dL). Values
     // above the normal display maximum still render as HI instead of no data.
@@ -355,10 +399,10 @@ object ICanHealthConstants {
 
     /**
      * True when [advertisedName] carries a serial token that belongs to a different sensor than
-     * [onboardingDeviceSn]. Only a token that is actually present is judged: names without one
-     * (`CGM`, `Sinocare CGM`) stay eligible, because the name check is deliberately broad so
-     * unknown OEM rebrands still pair, and the post-connection identity gate rejects a device
-     * that turns out not to be the onboarding sensor.
+     * [onboardingDeviceSn]. Only a DIS-shaped 16-character serial is judged. Some firmware
+     * advertises a longer opaque token such as `NGNOBc52Xks3Umxzezt0wJOU0`; that token is
+     * not a sensor serial, so the candidate stays eligible and the post-connection identity
+     * gate decides. Names without a serial (`CGM`, `Sinocare CGM`) also stay eligible.
      */
     @JvmStatic
     fun advertisedNameConflictsWithOnboarding(
@@ -372,9 +416,18 @@ object ICanHealthConstants {
         if (name.isEmpty()) {
             return false
         }
-        val serialToken = ADVERTISED_SERIAL_TOKEN.find(name)?.value ?: return false
+        val serialToken = advertisedDisSerialToken(name) ?: return false
         return !matchesOnboardingIdentity(onboardingDeviceSn, serialToken) &&
             !matchesOnboardingIdentity(onboardingDeviceSn, name)
+    }
+
+    /**
+     * DIS serials on these sensors are 16 alphanumeric characters. A longer advertisement
+     * token is an opaque radio name, not a serial that can be compared with the box code.
+     */
+    private fun advertisedDisSerialToken(name: String): String? {
+        val token = findAdvertisedSerialToken(name) ?: return null
+        return token.takeIf { it.length == MAX_NATIVE_SENSOR_ID_CHARS }
     }
 
     private fun sanitizeSensorIdentity(source: String?): String =
@@ -712,6 +765,38 @@ object ICanHealthConstants {
         return isLikelyPersistedSensorName(trimmed)
     }
 
+    /**
+     * Nearby-add scan filter. Family names and persisted serial-like advertisement
+     * names are enough on their own: some firmware advertises a 12-32 character
+     * token instead of "Sinocare CGM". Unnamed advertisements that carry 0x181F
+     * are also candidates. Other brands that share 0x181F stay off the default
+     * list unless the user asks to see every device; DIS after connect is the
+     * identity check.
+     */
+    @JvmStatic
+    fun looksLikeNearbyICanAdvertisement(
+        advertisedName: String?,
+        advertisesCgmService: Boolean,
+    ): Boolean {
+        val name = advertisedName?.trim().orEmpty()
+        if (isKnownICanFamilyName(name) || isICanHealthDevice(name)) {
+            return true
+        }
+        if (!advertisesCgmService) {
+            return false
+        }
+        return name.isEmpty()
+    }
+
+    @JvmStatic
+    fun isKnownICanFamilyName(name: String?): Boolean {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.equals(DEFAULT_DISPLAY_NAME, ignoreCase = true)) return true
+        if (trimmed.equals("CGM", ignoreCase = true)) return true
+        return KNOWN_PREFIXES.any { trimmed.startsWith(it, ignoreCase = true) }
+    }
+
     // ---- Onboarding candidate verification ----
 
     /** Generic Access and Generic Attribute: every BLE peripheral has them, so they say nothing. */
@@ -763,9 +848,9 @@ object ICanHealthConstants {
         if (trimmed.isEmpty()) return false
         if (isProvisionalSensorId(trimmed)) return true
         return when {
-            SERIAL_P_FORM.matches(trimmed) -> true
-            SERIAL_LT_FORM.matches(trimmed) -> true
-            SERIAL_ALNUM_12_32.matches(trimmed) -> true
+            matchesSerialPForm(trimmed) -> true
+            matchesSerialLtForm(trimmed) -> true
+            isAsciiAlnumWithLength(trimmed, 12, 32) -> true
             else -> false
         }
     }
@@ -843,7 +928,7 @@ object ICanHealthConstants {
     fun canonicalSensorId(sensorId: String?): String {
         val trimmed = sensorId?.trim().orEmpty()
         if (trimmed.isEmpty()) return ""
-        return if (SERIAL_ALNUM_16_32.matches(trimmed)) {
+        return if (isAsciiAlnumWithLength(trimmed, 16, 32)) {
             trimmed.uppercase().take(MAX_NATIVE_SENSOR_ID_CHARS)
         } else {
             trimmed
@@ -856,7 +941,7 @@ object ICanHealthConstants {
         if (canonical.isEmpty() || isProvisionalSensorId(canonical)) {
             return null
         }
-        return if (FULL_CANONICAL_HEX_SENSOR_ID_REGEX.matches(canonical)) {
+        return if (isAsciiAlnumWithLength(canonical, 16, 16)) {
             canonical.takeLast(11)
         } else {
             null
@@ -1007,6 +1092,9 @@ object ICanHealthConstants {
 
     /** Preference key prefix for the repair generation already applied to a given iCan sensor */
     const val PREF_HISTORY_TZ_REPAIR_PREFIX = "icanhealth_history_tz_repair_"
+
+    /** Wall-clock time of a full legacy pull, retained across callback recreation and process death. */
+    const val PREF_HISTORY_TZ_REPAIR_ATTEMPT_PREFIX = "icanhealth_history_tz_attempt_"
 
     /**
      * Preference key prefix holding the vendor `parameterCode` (correctCode) JSON fetched from

@@ -142,6 +142,25 @@ private object CloneHostTransitionRunner {
     }
 }
 
+private object CloneSerialWorkRunner {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Clone serial work").apply { isDaemon = true }
+    }
+
+    fun refresh(reset: Boolean, afterNative: () -> Unit) {
+        executor.execute {
+            try {
+                if (reset) Natives.resetnetwork()
+            } catch (error: Throwable) {
+                com.zkcarl.zhitang.Log.stack("MirrorSettings", "reset Clone networking", error)
+            } finally {
+                mainHandler.post(afterNative)
+            }
+        }
+    }
+}
+
 private enum class ConnTestState { IDLE, TESTING, SUCCESS, FAILURE }
 
 // Zhitang mirror protocol handshake (sendmagicinit / receivemagic)
@@ -342,11 +361,17 @@ private fun readMirrorConnectionSnapshots(): List<MirrorConnectionSnapshot> =
         )
     }
 
-private fun refreshMirrorNetworking(context: Context, reset: Boolean = true) {
-    if (reset) Natives.resetnetwork()
-    com.zkcarl.zhitang.CloneBackgroundLiveness.sync()
-    com.zkcarl.zhitang.Applic.updateservice(context, Natives.getusebluetooth())
-    com.zkcarl.zhitang.Applic.wakemirrors()
+private fun refreshMirrorNetworking(
+    context: Context,
+    reset: Boolean = true,
+    onFinished: () -> Unit = {},
+) {
+    CloneSerialWorkRunner.refresh(reset) {
+        com.zkcarl.zhitang.CloneBackgroundLiveness.sync()
+        com.zkcarl.zhitang.Applic.updateservice(context, Natives.getusebluetooth())
+        com.zkcarl.zhitang.Applic.wakemirrors()
+        onFinished()
+    }
 }
 
 private fun finishCloneReceptionDisable() {
@@ -704,10 +729,8 @@ fun MirrorSettingsScreen(navController: NavController) {
         },
         onBack = { navController.popBackStack() },
         onRefresh = {
-            Natives.resetnetwork()
-            com.zkcarl.zhitang.Applic.wakemirrors()
+            refreshMirrorNetworking(context) { triggerRefresh++ }
             Toast.makeText(context, context.getString(R.string.reinit_progress), Toast.LENGTH_SHORT).show()
-            triggerRefresh++
         },
         onMasterChanged = { enabled ->
             // Close the receiver gate before native host shutdown;
@@ -809,8 +832,7 @@ fun MirrorSettingsScreen(navController: NavController) {
                         if (!enabledAfterDelete) {
                             finishCloneReceptionDisable()
                         }
-                        refreshMirrorNetworking(context)
-                        triggerRefresh++
+                        refreshMirrorNetworking(context) { triggerRefresh++ }
                     }
                 )
             }
@@ -1517,8 +1539,7 @@ fun MirrorEditSheet(pos: Int, sheetState: SheetState, onDismiss: () -> Unit) {
                     OutlinedButton(
                         onClick = {
                             Natives.deletebackuphost(pos)
-                            Natives.resetnetwork()
-                            com.zkcarl.zhitang.Applic.wakemirrors()
+                            refreshMirrorNetworking(context)
                             onDismiss()
                         },
                         modifier = Modifier.weight(1f),

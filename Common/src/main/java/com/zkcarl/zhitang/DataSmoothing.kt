@@ -48,8 +48,8 @@ object DataSmoothing {
     /**
      * Whether the evaluation series — current value, recent-list rows, Δ, alerts and what is
      * sent out — is estimated by [CausalGlucoseFilter] instead of the averaging window. Only the
-     * method changes: where smoothing applies is still decided by [targets]. The chart keeps the
-     * centred window either way.
+     * method changes: where smoothing applies is still decided by [targets]. When this is on, the
+     * chart and the notification chart use the same causal estimate.
      */
     @JvmStatic
     fun useCausalFilter(context: Context): Boolean =
@@ -361,6 +361,24 @@ object DataSmoothing {
         }
         return if (collapseChunks) {
             collapsePointsForDisplay(filtered, collapseIntervalMinutes(sanitizedMinutes), nowMillis)
+        } else {
+            filtered
+        }
+    }
+
+    /** Causal chart smoothing, then thinning to [collapseMinutes] when that is on. */
+    @JvmStatic
+    @JvmOverloads
+    fun smoothNativePointsCausal(
+        points: List<GlucosePoint>?,
+        smoothingMinutes: Int,
+        collapseMinutes: Int,
+        mgdlPerUnit: Float,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<GlucosePoint> {
+        val filtered = smoothNativePointsCausal(points, smoothingMinutes, false, mgdlPerUnit, nowMillis)
+        return if (collapseMinutes > 0) {
+            collapsePointsForDisplay(filtered, collapseMinutes, nowMillis)
         } else {
             filtered
         }

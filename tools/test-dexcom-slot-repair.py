@@ -16,8 +16,8 @@ from pathlib import Path
 import os, re, shlex, subprocess, tempfile
 
 root = Path(__file__).resolve().parents[1]
-header = (root / 'Common/src/main/cpp/SensorGlucoseData.hpp').read_text()
-writer = (root / 'Common/src/main/cpp/g.cpp').read_text()
+header = (root / 'Common/src/main/cpp/SensorGlucoseData.hpp').read_text(encoding='utf-8')
+writer = (root / 'Common/src/main/cpp/g.cpp').read_text(encoding='utf-8')
 
 
 def extract(source, signature):
@@ -44,14 +44,14 @@ helpers = '\n'.join(extract(header, s) for s in [
     'int dexAnchorSlot() const', 'bool takeDexcomPeerAnchor(',
 ])
 # The cursor rewind a writer makes after storing a sample.
-backstream = extract((root / 'Common/src/main/cpp/glucose.cpp').read_text(),
+backstream = extract((root / 'Common/src/main/cpp/glucose.cpp').read_text(encoding='utf-8'),
                      'void SensorGlucoseData::backstream(int pos)').replace('SensorGlucoseData::', '')
 # The writers a mirrored sample or the driver stores through.
 writers = '\n'.join('template <int secs>\n' + extract(header, s) for s in [
     'int savepollallIDsonly(time_t tim', 'int savepollallIDsonlyQuiet(time_t tim',
     'bool savepollallIDs(time_t tim', 'bool savepollallIDsQuiet(time_t tim',
 ])
-backfill = extract((root / 'Common/src/main/cpp/dexcom/java.cpp').read_text(),
+backfill = extract((root / 'Common/src/main/cpp/dexcom/java.cpp').read_text(encoding='utf-8'),
                    'fromjava(getDexbackfillcmd)(JNIEnv *envin, jclass _cl, jlong dataptr)')
 backfill = 'jbyteArray ' + backfill.replace('fromjava(getDexbackfillcmd)', 'getDexbackfillcmd')
 
@@ -62,7 +62,7 @@ assert re.search(r'if \(isDexcom\(\)\)\s*repairDexcomMinuteSlots\(\);', header),
 # A Dexcom's start comes from the sensor. The start WearSync2 passes with each chunk
 # (its first reading minus an hour) used to be taken whenever it was earlier, which
 # moved the grid every slot is counted from; neither shell path may do that.
-sensoren = (root / 'Common/src/main/cpp/sensoren.hpp').read_text()
+sensoren = (root / 'Common/src/main/cpp/sensoren.hpp').read_text(encoding='utf-8')
 assert 'if (starttime > 0 && !(info && info->dexcom)) {' in extract(sensoren, 'SensorGlucoseData *ensureDirectStreamShell('), \
     'ensureDirectStreamShell must not move a Dexcom start'
 assert re.search(r'if \(hist->isDexcom\(\)\)\s*startTimeSec = 0;', extract(writer, 'static jlong ensureSensorShellInternal(')), \

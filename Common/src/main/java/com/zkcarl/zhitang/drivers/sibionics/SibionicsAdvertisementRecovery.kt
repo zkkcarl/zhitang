@@ -10,13 +10,14 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Handler
+import android.os.ParcelUuid
 import android.os.PowerManager
-import com.zkcarl.zhitang.CrashGuard
-import com.zkcarl.zhitang.GuardedScanCallback
 
 internal data class SibionicsAdvertisement(
     val device: BluetoothDevice,
     val name: String?,
+    /** GS3 protocol identity carried by the advertisement, when it has one. */
+    val identityMac: ByteArray? = null,
 )
 
 /**
@@ -51,13 +52,19 @@ internal class SibionicsAdvertisementRecovery(
         }.getOrNull() ?: return false
 
         lateinit var scanCallback: ScanCallback
-        val inner = object : ScanCallback() {
+        scanCallback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 if (!result.device.address.equals(address, ignoreCase = true)) return
+                val scanRecord = result.scanRecord
                 val advertisement = SibionicsAdvertisement(
                     device = result.device,
-                    name = result.scanRecord?.deviceName
-                        ?: runCatching { result.device.name }.getOrNull(),
+                    name = scanRecord?.deviceName ?: result.device.name,
+                    identityMac = scanRecord?.let {
+                        SibionicsGs3Identity.macFromAdvertisement(
+                            manufacturerData = it.getManufacturerSpecificData(SibionicsGs3Identity.MANUFACTURER_ID),
+                            serviceData = it.getServiceData(ParcelUuid(SibionicsGs3Identity.SERVICE_DATA_UUID)),
+                        )
+                    },
                 )
                 handler.post { complete(scanCallback, advertisement) }
             }
@@ -65,10 +72,6 @@ internal class SibionicsAdvertisementRecovery(
             override fun onScanFailed(errorCode: Int) {
                 handler.post { complete(scanCallback, null) }
             }
-        }
-        scanCallback = GuardedScanCallback(inner) { what, t ->
-            CrashGuard.recordFailure("SiAdvertRecovery", what, t)
-            handler.post { complete(scanCallback, null) }
         }
 
         scanner = bluetoothScanner

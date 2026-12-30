@@ -26,13 +26,13 @@ class DexcomManualPairingTests {
         val payload = DexcomManualPairing.createScanPayload("0012", "M00000KF12OI")
 
         requireNotNull(payload)
-        assertEquals(55, payload.length)
-        assertEquals("ZHITANG-MANUAL-G7:", payload.take(19))
-        assertEquals("M00000KF12OI", payload.substring(19, 31))
+        assertEquals(54, payload.length)
+        assertEquals("ZHITANG-MANUAL-G7:", payload.take(18))
+        assertEquals("M00000KF12OI", payload.substring(18, 30))
         assertEquals("2400012", payload.takeLast(7))
 
-        // makeDexComSensorindex() uses bytes 19..30 plus the PIN as its 16-byte identity.
-        assertEquals("M00000KF12OI0012", payload.substring(19, 31) + payload.takeLast(4))
+        // makeDexComSensorindex() uses the 12-byte sensor id plus the PIN as its 16-byte identity.
+        assertEquals("M00000KF12OI0012", payload.substring(18, 30) + payload.takeLast(4))
     }
 
     @Test
@@ -41,11 +41,11 @@ class DexcomManualPairingTests {
         val ten = DexcomManualPairing.createScanPayload("0012", "M00000KF12OI", 10)!!
         val fifteen = DexcomManualPairing.createScanPayload("0012", "M00000KF12OI", 15)!!
         assertEquals(old, ten)
-        assertEquals("00000000000000000", ten.substring(31, 48))
-        assertEquals("15000000000000000", fifteen.substring(31, 48))
-        assertEquals(55, fifteen.length)
-        assertEquals(ten.substring(19, 31) + ten.takeLast(4),
-            fifteen.substring(19, 31) + fifteen.takeLast(4))
+        assertEquals("00000000000000000", ten.substring(30, 47))
+        assertEquals("15000000000000000", fifteen.substring(30, 47))
+        assertEquals(54, fifteen.length)
+        assertEquals(ten.substring(18, 30) + ten.takeLast(4),
+            fifteen.substring(18, 30) + fifteen.takeLast(4))
         listOf(0, 12, 16).forEach {
             assertNull(DexcomManualPairing.createScanPayload("0012", "M00000KF12OI", it))
         }
@@ -64,7 +64,7 @@ class DexcomManualPairingTests {
 
         requireNotNull(first)
         requireNotNull(second)
-        assertNotEquals(first.substring(19, 31), second.substring(19, 31))
+        assertNotEquals(first.substring(18, 30), second.substring(18, 30))
         assertEquals(first.takeLast(7), second.takeLast(7))
     }
 

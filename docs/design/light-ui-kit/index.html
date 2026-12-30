@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>知糖 · 浅色 UI 组件库</title>
+  <style>
+    :root {
+      --bg: #F6F8FB;
+      --bg-soft: #EEF2F6;
+      --surface: #FFFFFF;
+      --surface-2: #F3F6FA;
+      --ink: #1B2430;
+      --ink-2: #5B6778;
+      --ink-3: #6B7280;
+      --line: rgba(46, 64, 88, 0.10);
+      --line-strong: rgba(46, 64, 88, 0.16);
+      --blue: #4E73A8;
+      --blue-hover: #3F628F;
+      --blue-press: #34557E;
+      --blue-soft: #E7EEF6;
+      --blue-ring: rgba(78, 115, 168, 0.28);
+      --orange: #D4843A;
+      --orange-soft: #F8EBDD;
+      --green: #3B8F6A;
+      --green-soft: #E3F2EB;
+      --red: #C85A5A;
+      --red-soft: #F8E6E6;
+      --shadow-sm: 0 1px 2px rgba(27, 36, 48, 0.04), 0 6px 16px rgba(62, 84, 112, 0.06);
+      --shadow-md: 0 2px 6px rgba(27, 36, 48, 0.05), 0 12px 28px rgba(62, 84, 112, 0.08);
+      --shadow-lg: 0 8px 24px rgba(27, 36, 48, 0.08), 0 20px 48px rgba(62, 84, 112, 0.10);
+      --neo: 8px 8px 18px rgba(163, 177, 198, 0.22), -8px -8px 18px rgba(255, 255, 255, 0.92);
+      --r-sm: 10px;
+      --r-md: 14px;
+      --r-lg: 20px;
+      --r-xl: 28px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --dur: 220ms;
+      --font: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 480px at 10% -10%, #ffffff 0%, transparent 55%),
+        radial-gradient(900px 420px at 100% 0%, #e8eef6 0%, transparent 50%),
+        var(--bg);
+      min-height: 100vh;
+    }
+    button, input, textarea { font-family: inherit; }
+    img { max-width: 100%; display: block; }
+
+    .app-nav {
+      position: sticky; top: 0; z-index: 40;
+      display: flex; align-items: center; gap: 16px;
+      padding: 14px 28px;
+      background: rgba(246, 248, 251, 0.78);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 650; letter-spacing: 0.02em;
+    }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: linear-gradient(160deg, #6B8FBE, var(--blue));
+      box-shadow: var(--shadow-sm);
+      color: #fff; display: grid; place-items: center; font-size: 14px;
+    }
+    .nav-links { display: flex; gap: 4px; flex: 1; overflow: auto; }
+    .nav-links a {
+      color: var(--ink-2); text-decoration: none; font-size: 13px;
+      padding: 8px 12px; border-radius: 999px;
+      transition: background var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease);
+    }
+    .nav-links a:hover { background: var(--surface); color: var(--ink); }
+    .nav-links a.active { background: var(--blue-soft); color: var(--blue); }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 24px 80px; }
+    .hero {
+      display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 28px;
+      margin-bottom: 40px;
+    }
+    .hero h1 { font-size: 36px; line-height: 1.15; margin: 0 0 12px; font-weight: 650; }
+    .hero p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.7; }
+    .token-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    .token {
+      background: var(--surface); border-radius: var(--r-md); padding: 10px 12px;
+      box-shadow: var(--shadow-sm); min-width: 108px;
+    }
+    .token i { display: block; height: 28px; border-radius: 8px; margin-bottom: 8px; }
+    .token span { font-size: 12px; color: var(--ink-2); }
+    .phone {
+      background: var(--surface); border-radius: 32px; padding: 16px;
+      box-shadow: var(--shadow-lg); border: 1px solid var(--line);
+    }
+    .phone-screen {
+      background: var(--bg); border-radius: 22px; min-height: 360px; padding: 16px;
+    }
+
+    section.block { margin: 48px 0; }
+    .block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+    .block-head h2 { margin: 0; font-size: 22px; font-weight: 650; }
+    .block-head p { margin: 0; color: var(--ink-3); font-size: 13px; }
+    .panel {
+      background: var(--surface);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-md);
+      border: 1px solid rgba(255,255,255,0.8);
+      padding: 24px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .muted { color: var(--ink-2); font-size: 13px; }
+    .label { font-size: 12px; color: var(--ink-3); margin-bottom: 10px; letter-spacing: 0.04em; }
+
+    .btn {
+      appearance: none; border: 0; cursor: pointer;
+      height: 40px; padding: 0 16px; border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      font-size: 14px; font-weight: 600;
+      transition: transform 160ms var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease), filter var(--dur) var(--ease);
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary { background: var(--blue); color: #fff; box-shadow: 0 8px 18px rgba(78, 115, 168, 0.22); }
+    .btn-primary:hover { background: var(--blue-hover); }
+    .btn-primary:active { background: var(--blue-press); }
+    .btn-secondary { background: var(--surface-2); color: var(--ink); box-shadow: var(--neo); }
+    .btn-secondary:hover { background: #eaf0f6; }
+    .btn-ghost { background: transparent; color: var(--blue); }
+    .btn-ghost:hover { background: var(--blue-soft); }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-danger:hover { filter: brightness(0.95); }
+    .btn[disabled] { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .btn.is-selected { background: var(--blue-soft); color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue-ring); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    .switch {
+      width: 48px; height: 28px; border-radius: 999px; border: 0; padding: 3px;
+      background: #D5DCE6; cursor: pointer; position: relative;
+      transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+      box-shadow: inset 0 1px 2px rgba(27,36,48,0.08);
+    }
+    .switch::after {
+      content: ""; width: 22px; height: 22px; border-radius: 50%; background: #fff;
+      display: block; box-shadow: var(--shadow-sm);
+      transition: transform var(--dur) var(--ease);
+    }
+    .switch[aria-checked="true"] { background: var(--blue); }
+    .switch[aria-checked="true"]::after { transform: translateX(20px); }
+    .switch:active { transform: scale(0.96); }
+    .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; }
+
+    .field { display: flex; flex-direction: column; gap: 8px; }
+    .field span { font-size: 13px; color: var(--ink-2); }
+    .input, .textarea {
+      width: 100%; border: 1px solid var(--line-strong); background: var(--surface);
+      border-radius: 12px; padding: 11px 14px; color: var(--ink); font-size: 14px;
+      outline: none; box-shadow: var(--shadow-sm);
+      transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
+    }
+    .textarea { min-height: 88px; resize: vertical; }
+    .input:hover, .textarea:hover { border-color: rgba(78,115,168,0.35); }
+    .input:focus, .textarea:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 4px var(--blue-ring), var(--shadow-sm);
+      background: #fff;
+    }
+    .input.is-error { border-color: var(--red); box-shadow: 0 0 0 4px rgba(200,90,90,0.16); }
+    .hint { font-size: 12px; color: var(--ink-3); }
+    .hint.error { color: var(--red); }
+
+    .counter {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: var(--surface-2); border-radius: 16px; padding: 8px;
+      box-shadow: var(--neo);
+    }
+    .counter button {
+      width: 36px; height: 36px; border: 0; border-radius: 12px; background: #fff;
+      color: var(--blue); font-size: 18px; cursor: pointer; box-shadow: var(--shadow-sm);
+      transition: transform 140ms var(--ease), background var(--dur) var(--ease);
+    }
+    .counter button:hover { background: var(--blue-soft); }
+    .counter button:active { transform: scale(0.92); }
+    .digit-window { height: 36px; overflow: hidden; min-width: 72px; text-align: center; }
+    .digit-track { transition: transform 320ms var(--ease); }
+    .digit-track b { display: block; height: 36px; line-height: 36px; font-size: 22px; font-variant-numeric: tabular-nums; }
+
+    .stat {
+      background: var(--surface); border-radius: var(--r-lg); padding: 18px;
+      box-shadow: var(--shadow-sm); border: 1px solid var(--line);
+      transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .stat:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+    .stat .k { color: var(--ink-3); font-size: 12px; }
+    .stat .v { font-size: 28px; font-weight: 650; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+    .stat .d { font-size: 12px; }
+    .up { color: var(--green); } .down { color: var(--red); } .warn { color: var(--orange); }
+
+    .preview {
+      position: relative; overflow: hidden; border-radius: var(--r-lg);
+      background: var(--bg-soft); box-shadow: var(--shadow-md); height: 240px;
+    }
+    .preview-track { display: flex; width: 100%; height: 100%; transition: transform 420ms var(--ease), opacity 280ms var(--ease); }
+    .preview-slide {
+      flex: 0 0 100%; width: 100%; height: 100%; display: grid; place-items: center;
+      color: #fff; font-weight: 650; letter-spacing: 0.04em;
+    }
+    .preview-nav {
+      position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 12px;
+      pointer-events: none;
+    }
+    .preview-nav button {
+      pointer-events: auto; width: 36px; height: 36px; border: 0; border-radius: 50%;
+      background: rgba(255,255,255,0.86); color: var(--ink); cursor: pointer; box-shadow: var(--shadow-sm);
+      transition: transform 140ms var(--ease);
+    }
+    .preview-nav button:active { transform: scale(0.92); }
+    .dots { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 6px; }
+    .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.5); transition: width var(--dur) var(--ease), background var(--dur) var(--ease); }
+    .dots i.on { width: 18px; border-radius: 99px; background: #fff; }
+
+    .chat { display: flex; flex-direction: column; gap: 10px; }
+    .bubble {
+      max-width: 78%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.55;
+      box-shadow: var(--shadow-sm); animation: rise 280ms var(--ease);
+    }
+    .bubble.me { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 6px; }
+    .bubble.them { align-self: flex-start; background: #fff; color: var(--ink); border-bottom-left-radius: 6px; }
+    .chat-meta { font-size: 11px; color: var(--ink-3); }
+
+    .drop {
+      border: 1.5px dashed rgba(78,115,168,0.35); border-radius: var(--r-lg);
+      background: var(--surface-2); padding: 28px; text-align: center; cursor: pointer;
+      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+    }
+    .drop:hover, .drop.drag { background: var(--blue-soft); border-color: var(--blue); }
+    .file-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .file-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #fff; border-radius: 12px; padding: 10px 12px; box-shadow: var(--shadow-sm);
+      animation: rise 240ms var(--ease);
+    }
+
+    .cal, .datepicker { background: #fff; border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow-sm); }
+    .cal-head, .dp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .cal-grid, .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+    .cal-grid span, .dp-grid span { font-size: 12px; color: var(--ink-3); padding: 6px 0; }
+    .day {
+      height: 36px; border: 0; background: transparent; border-radius: 10px; cursor: pointer; color: var(--ink);
+      transition: background var(--dur) var(--ease), color var(--dur) var(--ease), transform 140ms var(--ease);
+    }
+    .day:hover { background: var(--blue-soft); }
+    .day.muted { color: var(--ink-3); }
+    .day.today { box-shadow: inset 0 0 0 1px var(--blue-ring); }
+    .day.on { background: var(--blue); color: #fff; }
+    .day:active { transform: scale(0.94); }
+    .dp-pop {
+      display: none; margin-top: 10px; animation: rise 220ms var(--ease);
+    }
+    .dp-pop.open { display: block; }
+
+    .tabs-demo {
+      display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 14px; width: fit-content;
+    }
+    .tabs-demo button {
+      border: 0; background: transparent; padding: 8px 14px; border-radius: 10px; color: var(--ink-2); cursor: pointer;
+      transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .tabs-demo button.on { background: #fff; color: var(--blue); box-shadow: var(--shadow-sm); }
+
+    .bottom-nav {
+      display: flex; justify-content: space-around; background: rgba(255,255,255,0.86);
+      border-radius: 18px; padding: 10px 6px; box-shadow: var(--shadow-md);
+    }
+    .bottom-nav button {
+      border: 0; background: transparent; color: var(--ink-3); font-size: 11px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 56px;
+      transition: color var(--dur) var(--ease), transform 140ms var(--ease);
+    }
+    .bottom-nav button.on { color: var(--blue); }
+    .bottom-nav button:active { transform: scale(0.94); }
+    .ico { width: 22px; height: 22px; border-radius: 7px; background: currentColor; opacity: 0.18; }
+    .bottom-nav button.on .ico { opacity: 0.9; background: var(--blue); }
+
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; background: #1B2430; color: #fff;
+      padding: 10px 14px; border-radius: 12px; font-size: 13px; opacity: 0; transform: translateY(8px);
+      transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: none; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(8px) scale(0.98); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @media (max-width: 900px) {
+      .hero, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .app-nav { padding: 12px 16px; }
+      .hero h1 { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-nav">
+    <div class="brand"><div class="brand-mark">糖</div>知糖浅色组件库</div>
+    <nav class="nav-links" id="navLinks">
+      <a href="#nav" class="active">导航</a>
+      <a href="#buttons">按钮</a>
+      <a href="#switch">开关</a>
+      <a href="#input">输入</a>
+      <a href="#date">日期</a>
+      <a href="#preview">预览</a>
+      <a href="#chat">气泡</a>
+      <a href="#stats">统计</a>
+      <a href="#upload">上传</a>
+      <a href="#counter">计数</a>
+      <a href="#calendar">日历</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <h1>极简现代 · 浅白通透</h1>
+        <p>知糖浅色界面以低饱和蓝灰为主，白色卡片浮在浅底上。圆角、间距、阴影统一，状态切换带平滑过渡。本页可直接作为设计参考与开发还原。</p>
+        <div class="token-row">
+          <div class="token"><i style="background:#F6F8FB;border:1px solid var(--line)"></i><span>页面底</span></div>
+          <div class="token"><i style="background:#4E73A8"></i><span>主色蓝</span></div>
+          <div class="token"><i style="background:#D4843A"></i><span>警示橙</span></div>
+          <div class="token"><i style="background:#3B8F6A"></i><span>达标绿</span></div>
+          <div class="token"><i style="background:#C85A5A"></i><span>风险红</span></div>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="muted">当前血糖</div>
+          <div style="font-size:42px;font-weight:650;letter-spacing:-0.03em;margin:4px 0 2px;">6.4</div>
+          <div class="muted">mmol/L · 刚刚 · 平稳</div>
+          <div class="stat" style="margin-top:16px;">
+            <div class="k">今日达标</div>
+            <div class="v">92%</div>
+            <div class="d up">较昨日 +3%</div>
+          </div>
+          <div class="bottom-nav" style="margin-top:18px;" id="miniNav">
+            <button class="on" data-tab="主页"><span class="ico"></span>主页</button>
+            <button data-tab="报表"><span class="ico"></span>报表</button>
+            <button data-tab="传感器"><span class="ico"></span>传感器</button>
+            <button data-tab="设置"><span class="ico"></span>设置</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section class="block" id="nav">
+      <div class="block-head"><h2>导航栏</h2><p>顶部锚点与底部 Tab，含默认 / hover / 选中</p></div>
+      <div class="panel">
+        <div class="label">分段导航</div>
+        <div class="tabs-demo" id="segNav">
+          <button class="on">概览</button>
+          <button>趋势</button>
+          <button>事件</button>
+        </div>
+        <div class="label" style="margin-top:20px;">底部导航</div>
+        <div class="bottom-nav" id="demoNav">
+          <button class="on"><span class="ico"></span>主页</button>
+          <button><span class="ico"></span>报表</button>
+          <button><span class="ico"></span>传感器</button>
+          <button><span class="ico"></span>设置</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="buttons">
+      <div class="block-head"><h2>按钮</h2><p>默认、hover、按下、选中、禁用</p></div>
+      <div class="panel">
+        <div class="btn-row">
+          <button class="btn btn-primary" data-toast="主按钮">保存记录</button>
+          <button class="btn btn-secondary">次要操作</button>
+          <button class="btn btn-ghost">幽灵按钮</button>
+          <button class="btn btn-danger">删除</button>
+          <button class="btn btn-primary" disabled>不可用</button>
+        </div>
+        <div class="btn-row" style="margin-top:14px;" id="choiceBtns">
+          <button class="btn btn-secondary is-selected">今日</button>
+          <button class="btn btn-secondary">本周</button>
+          <button class="btn btn-secondary">本月</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="switch">
+      <div class="block-head"><h2>开关</h2><p>开 / 关平滑过渡，点击有轻微回弹</p></div>
+      <div class="panel">
+        <div class="switch-row"><div><b>低血糖提醒</b><div class="muted">读数低于目标时通知</div></div><button class="switch" role="switch" aria-checked="true"></button></div>
+        <div class="switch-row"><div><b>高血糖提醒</b><div class="muted">持续偏高时通知</div></div><button class="switch" role="switch" aria-checked="false"></button></div>
+        <div class="switch-row"><div><b>同步到手表</b><div class="muted">关闭后仅手机显示</div></div><button class="switch" role="switch" aria-checked="true"></button></div>
+      </div>
+    </section>
+
+    <section class="block" id="input">
+      <div class="block-head"><h2>输入框</h2><p>默认、聚焦、失焦、错误</p></div>
+      <div class="panel grid-2">
+        <label class="field"><span>备注</span><input class="input" placeholder="例如：午餐后散步 20 分钟" /></label>
+        <label class="field"><span>指尖血糖</span><input class="input is-error" id="glucoseInput" value="28.4" /><small class="hint error">请输入 1.1–33.3 之间的合理读数</small></label>
+        <label class="field" style="grid-column:1/-1;"><span>说明</span><textarea class="textarea" placeholder="补充饮食、运动或用药情况"></textarea></label>
+      </div>
+    </section>
+
+    <section class="block" id="date">
+      <div class="block-head"><h2>日期选择器</h2><p>点开面板，选日后淡入回填</p></div>
+      <div class="panel">
+        <label class="field" style="max-width:280px;">
+          <span>记录日期</span>
+          <input class="input" id="dateField" readonly value="2026-12-29" />
+        </label>
+        <div class="datepicker dp-pop" id="datePop"></div>
+      </div>
+    </section>
+
+    <section class="block" id="preview">
+      <div class="block-head"><h2>图片预览卡片</h2><p>左右滑动或按钮切换，伴随淡入淡出</p></div>
+      <div class="panel">
+        <div class="preview" id="previewCard">
+          <div class="preview-track" id="previewTrack">
+            <div class="preview-slide" style="background:linear-gradient(160deg,#8AA4C4,#4E73A8)">早餐 · 燕麦碗</div>
+            <div class="preview-slide" style="background:linear-gradient(160deg,#D7B48A,#D4843A)">午餐 · 时蔬饭</div>
+            <div class="preview-slide" style="background:linear-gradient(160deg,#8FBEA8,#3B8F6A)">晚餐 · 清蒸鱼</div>
+          </div>
+          <div class="preview-nav">
+            <button type="button" id="prevSlide">‹</button>
+            <button type="button" id="nextSlide">›</button>
+          </div>
+          <div class="dots" id="previewDots"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="chat">
+      <div class="block-head"><h2>聊天气泡</h2><p>对方 / 自己，发送后上浮出现</p></div>
+      <div class="panel">
+        <div class="chat" id="chatList">
+          <div class="bubble them">刚才那次餐后峰值到 9.8，要不要补一次散步？</div>
+          <div class="chat-meta">照护者 · 12:18</div>
+          <div class="bubble me">已经走了 15 分钟，现在回到 7.1。</div>
+        </div>
+        <div class="btn-row" style="margin-top:14px;">
+          <input class="input" id="chatInput" placeholder="写一条备注…" style="flex:1;min-width:180px;" />
+          <button class="btn btn-primary" id="chatSend">发送</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="stats">
+      <div class="block-head"><h2>数据统计卡片</h2><p>悬浮抬升，数值滚动更新</p></div>
+      <div class="grid-3">
+        <article class="stat"><div class="k">平均血糖</div><div class="v" data-roll="6.8">6.8</div><div class="d muted">mmol/L</div></article>
+        <article class="stat"><div class="k">达标时间</div><div class="v" data-roll="92">92%</div><div class="d up">目标 ≥ 70%</div></article>
+        <article class="stat"><div class="k">偏低时间</div><div class="v" data-roll="2.1">2.1%</div><div class="d warn">留意夜间</div></article>
+      </div>
+      <div class="btn-row" style="margin-top:14px;">
+        <button class="btn btn-secondary" id="refreshStats">刷新统计</button>
+      </div>
+    </section>
+
+    <section class="block" id="upload">
+      <div class="block-head"><h2>上传组件</h2><p>点击或拖入图片，列表淡入</p></div>
+      <div class="panel">
+        <div class="drop" id="drop">
+          <b>拖入餐食照片</b>
+          <div class="muted" style="margin-top:6px;">或点击选择 JPG / PNG</div>
+          <input type="file" id="fileInput" accept="image/*" hidden multiple />
+        </div>
+        <div class="file-list" id="fileList"></div>
+      </div>
+    </section>
+
+    <section class="block" id="counter">
+      <div class="block-head"><h2>数字计数器</h2><p>加减时数字上下滚动</p></div>
+      <div class="panel">
+        <div class="muted" style="margin-bottom:10px;">胰岛素剂量（U）</div>
+        <div class="counter">
+          <button type="button" id="doseMinus">−</button>
+          <div class="digit-window"><div class="digit-track" id="doseTrack"></div></div>
+          <button type="button" id="dosePlus">+</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="calendar">
+      <div class="block-head"><h2>日历组件</h2><p>月份切换、今日、选中态</p></div>
+      <div class="panel">
+        <div class="cal" id="monthCal"></div>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+    const toast = (msg) => {
+      const el = $("#toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toast.t);
+      toast.t = setTimeout(() => el.classList.remove("show"), 1600);
+    };
+
+    $$("#navLinks a").forEach((a) => a.addEventListener("click", () => {
+      $$("#navLinks a").forEach((x) => x.classList.remove("active"));
+      a.classList.add("active");
+    }));
+
+    function bindExclusive(root) {
+      $$(root + " button").forEach((btn) => btn.addEventListener("click", () => {
+        $$(root + " button").forEach((x) => x.classList.remove("on", "is-selected"));
+        btn.classList.add(btn.classList.contains("btn") ? "is-selected" : "on");
+      }));
+    }
+    bindExclusive("#segNav");
+    bindExclusive("#demoNav");
+    bindExclusive("#miniNav");
+    bindExclusive("#choiceBtns");
+    $$("[data-toast]").forEach((b) => b.addEventListener("click", () => toast(b.dataset.toast + "已触发")));
+
+    $$(".switch").forEach((sw) => sw.addEventListener("click", () => {
+      sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true");
+    }));
+
+    const glucose = $("#glucoseInput");
+    glucose.addEventListener("input", () => {
+      const n = Number(glucose.value);
+      const bad = !(n >= 1.1 && n <= 33.3);
+      glucose.classList.toggle("is-error", bad);
+    });
+
+    const months = ["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"];
+    function renderMonth(host, year, month, selected, onPick) {
+      const first = new Date(year, month, 1);
+      const start = (first.getDay() + 6) % 7;
+      const days = new Date(year, month + 1, 0).getDate();
+      const prevDays = new Date(year, month, 0).getDate();
+      const today = new Date();
+      let html = `<div class="cal-head"><button class="btn btn-ghost" data-dir="-1">‹</button><b>${year} ${months[month]}</b><button class="btn btn-ghost" data-dir="1">›</button></div>`;
+      html += `<div class="cal-grid">${["一","二","三","四","五","六","日"].map((d) => `<span>${d}</span>`).join("")}`;
+      for (let i = 0; i < start; i++) html += `<button class="day muted" disabled>${prevDays - start + i + 1}</button>`;
+      for (let d = 1; d <= days; d++) {
+        const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
+        const on = selected === d ? " on" : "";
+        html += `<button class="day${on}${isToday ? " today" : ""}" data-day="${d}">${d}</button>`;
+      }
+      html += `</div>`;
+      host.innerHTML = html;
+      host.querySelectorAll("[data-dir]").forEach((btn) => btn.addEventListener("click", () => {
+        const next = new Date(year, month + Number(btn.dataset.dir), 1);
+        renderMonth(host, next.getFullYear(), next.getMonth(), selected, onPick);
+      }));
+      host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => onPick(Number(btn.dataset.day), year, month)));
+    }
+
+    let calState = { y: 2026, m: 11, d: 29 };
+    const monthCal = $("#monthCal");
+    const paintCal = () => renderMonth(monthCal, calState.y, calState.m, calState.d, (d, y, m) => {
+      calState = { y, m, d };
+      paintCal();
+    });
+    paintCal();
+
+    const dateField = $("#dateField");
+    const datePop = $("#datePop");
+    let dp = { y: 2026, m: 11, d: 29 };
+    const paintDp = () => renderMonth(datePop, dp.y, dp.m, dp.d, (d, y, m) => {
+      dp = { y, m, d };
+      dateField.value = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      datePop.classList.remove("open");
+    });
+    dateField.addEventListener("click", () => {
+      datePop.classList.toggle("open");
+      if (datePop.classList.contains("open")) paintDp();
+    });
+
+    const slides = 3;
+    let idx = 0;
+    const track = $("#previewTrack");
+    const dots = $("#previewDots");
+    dots.innerHTML = Array.from({ length: slides }, (_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("");
+    function go(n) {
+      idx = (n + slides) % slides;
+      track.style.opacity = "0.25";
+      setTimeout(() => {
+        track.style.transform = `translateX(-${idx * 100}%)`;
+        track.style.opacity = "1";
+        $$("#previewDots i").forEach((d, i) => d.classList.toggle("on", i === idx));
+      }, 160);
+    }
+    $("#prevSlide").onclick = () => go(idx - 1);
+    $("#nextSlide").onclick = () => go(idx + 1);
+    let sx = 0;
+    $("#previewCard").addEventListener("pointerdown", (e) => { sx = e.clientX; });
+    $("#previewCard").addEventListener("pointerup", (e) => {
+      const dx = e.clientX - sx;
+      if (Math.abs(dx) > 40) go(idx + (dx < 0 ? 1 : -1));
+    });
+
+    $("#chatSend").onclick = () => {
+      const input = $("#chatInput");
+      const text = input.value.trim();
+      if (!text) return;
+      const b = document.createElement("div");
+      b.className = "bubble me";
+      b.textContent = text;
+      $("#chatList").appendChild(b);
+      input.value = "";
+    };
+
+    function rollTo(el, next) {
+      const start = parseFloat(el.dataset.roll);
+      const end = next;
+      const t0 = performance.now();
+      const isPct = el.textContent.includes("%");
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / 520);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const v = start + (end - start) * eased;
+        el.textContent = (isPct ? v.toFixed(end % 1 ? 1 : 0) : v.toFixed(1)) + (isPct ? "%" : "");
+        if (p < 1) requestAnimationFrame(step);
+        else el.dataset.roll = String(end);
+      };
+      requestAnimationFrame(step);
+    }
+    $("#refreshStats").onclick = () => {
+      rollTo($$("[data-roll]")[0], +(6.2 + Math.random() * 1.2).toFixed(1));
+      rollTo($$("[data-roll]")[1], Math.round(86 + Math.random() * 10));
+      rollTo($$("[data-roll]")[2], +(1.2 + Math.random() * 2).toFixed(1));
+    };
+
+    const drop = $("#drop");
+    const fileInput = $("#fileInput");
+    const fileList = $("#fileList");
+    drop.onclick = () => fileInput.click();
+    ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("drag"); }));
+    ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("drag"); }));
+    function addFiles(files) {
+      [...files].forEach((f) => {
+        const row = document.createElement("div");
+        row.className = "file-item";
+        row.innerHTML = `<span>${f.name}</span><span class="muted">${Math.max(1, Math.round(f.size / 1024))} KB</span>`;
+        fileList.appendChild(row);
+      });
+    }
+    drop.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+    fileInput.onchange = () => addFiles(fileInput.files);
+
+    let dose = 4;
+    const doseTrack = $("#doseTrack");
+    function paintDose(animate) {
+      const items = [];
+      for (let i = 0; i <= 20; i++) items.push(`<b>${i}</b>`);
+      doseTrack.innerHTML = items.join("");
+      doseTrack.style.transition = animate ? "transform 320ms var(--ease)" : "none";
+      doseTrack.style.transform = `translateY(-${dose * 36}px)`;
+    }
+    paintDose(false);
+    $("#doseMinus").onclick = () => { dose = Math.max(0, dose - 1); paintDose(true); };
+    $("#dosePlus").onclick = () => { dose = Math.min(20, dose + 1); paintDose(true); };
+  </script>
+</body>
+</html>

@@ -9,7 +9,7 @@ object DisplayDeltaSource {
     const val NOTIFICATION_ENABLED = "notification_show_delta"
     const val INTERVAL = "delta_interval_minutes"
 
-    internal data class Result(val text: String, val validUntilMillis: Long)
+    internal data class Result(val text: String, val validUntilMillis: Long, val delta: Float = Float.NaN)
 
     @JvmStatic
     fun resolve(enabled: Boolean, shown: CurrentDisplaySource.Snapshot?, intervalMinutes: Int): String =
@@ -43,6 +43,26 @@ object DisplayDeltaSource {
         if (!enabled || sensorId.isNullOrBlank()) return ""
         return formatResult(history, sensorId, shownAt, viewMode, isMmol, intervalMinutes, now, maxAgeMillis)
             ?.text.orEmpty()
+    }
+
+    /**
+     * The same measured, calibrated Δ as [format], without the live-freshness gate.
+     * History and recent-list rows keep showing a change after the current reading
+     * has aged out of the hero timeout.
+     */
+    internal fun historical(
+        history: List<GlucosePoint>,
+        sensorId: String?,
+        shownAt: Long,
+        viewMode: Int,
+        isMmol: Boolean,
+        intervalMinutes: Int
+    ): Result? {
+        if (sensorId.isNullOrBlank() || shownAt <= 0L) return null
+        return formatResult(
+            history, sensorId, shownAt, viewMode, isMmol, intervalMinutes,
+            shownAt, Long.MAX_VALUE / 4
+        )
     }
 
     /**
@@ -87,10 +107,16 @@ object DisplayDeltaSource {
             .maxByOrNull { it.timestamp } ?: return null
         fun corrected(point: GlucosePoint): Float =
             CurrentDisplaySource.resolveDisplayValuesForPoint(point, viewMode, isMmol, sensorId).primaryValue
-        val text = GlucoseDelta.format(
-            GlucoseDelta.delta(anchor.timestamp, corrected(anchor), previous.timestamp, corrected(previous), intervalMinutes), isMmol
+        val delta = GlucoseDelta.delta(
+            anchor.timestamp, corrected(anchor), previous.timestamp, corrected(previous), intervalMinutes
         )
-        return text.takeIf { it.isNotEmpty() }?.let { Result(it, anchor.timestamp + maxAgeMillis) }
+        val text = GlucoseDelta.format(delta, isMmol)
+        val validUntil = if (maxAgeMillis > Long.MAX_VALUE - anchor.timestamp) {
+            Long.MAX_VALUE
+        } else {
+            anchor.timestamp + maxAgeMillis
+        }
+        return text.takeIf { it.isNotEmpty() }?.let { Result(it, validUntil, delta) }
     }
 
     private fun isFresh(shownAt: Long, now: Long, maxAgeMillis: Long): Boolean =

@@ -12,7 +12,7 @@ class DexcomRecoveryTests {
             .first { File(it, "tools/test-dexcom-connect.py").isFile }
         val output = File.createTempFile("dexcom-recovery-", ".log")
         try {
-            val process = ProcessBuilder("python3", File(root, "tools/test-dexcom-connect.py").path)
+            val process = ProcessBuilder(pythonExecutable(), File(root, "tools/test-dexcom-connect.py").path)
                 .directory(root).redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(60, TimeUnit.SECONDS)
             if (!finished) process.destroyForcibly()
@@ -28,7 +28,7 @@ class DexcomRecoveryTests {
             .first { File(it, "tools/test-dexcom-backfill-room-sync.py").isFile }
         val output = File.createTempFile("dexcom-backfill-", ".log")
         try {
-            val process = ProcessBuilder("python3", File(root, "tools/test-dexcom-backfill-room-sync.py").path)
+            val process = ProcessBuilder(pythonExecutable(), File(root, "tools/test-dexcom-backfill-room-sync.py").path)
                 .directory(root).redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(60, TimeUnit.SECONDS)
             if (!finished) process.destroyForcibly()
@@ -44,7 +44,7 @@ class DexcomRecoveryTests {
             .first { File(it, "tools/test-dexcom-native.py").isFile }
         val output = File.createTempFile("dexcom-native-", ".log")
         try {
-            val process = ProcessBuilder("python3", File(root, "tools/test-dexcom-native.py").path)
+            val process = ProcessBuilder(pythonExecutable(), File(root, "tools/test-dexcom-native.py").path)
                 .directory(root).redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(60, TimeUnit.SECONDS)
             if (!finished) process.destroyForcibly()
@@ -60,7 +60,7 @@ class DexcomRecoveryTests {
             .first { File(it, "tools/test-dexcom-slot-repair.py").isFile }
         val output = File.createTempFile("dexcom-slot-repair-", ".log")
         try {
-            val process = ProcessBuilder("python3", File(root, "tools/test-dexcom-slot-repair.py").path)
+            val process = ProcessBuilder(pythonExecutable(), File(root, "tools/test-dexcom-slot-repair.py").path)
                 .directory(root).redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(60, TimeUnit.SECONDS)
             if (!finished) process.destroyForcibly()

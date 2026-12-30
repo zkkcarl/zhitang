@@ -1581,7 +1581,8 @@ static bool storeGlucoseStreamSample(SensorGlucoseData *hist, const char *sensor
                                      jfloat rawGlucose, jfloat temperatureC,
                                      bool overwriteRaw, bool overwriteTemp,
                                      bool quiet, int *rewindFrom, bool primaryIsResolved = false,
-                                     bool onlyIfMissing = false, bool localSource = false) {
+                                     bool onlyIfMissing = false, bool localSource = false,
+                                     int trend = 0) {
   if (!hist || hist->error() || timestamp <= 0)
     return false;
   auto *info = hist->getinfo();
@@ -1654,15 +1655,15 @@ static bool storeGlucoseStreamSample(SensorGlucoseData *hist, const char *sensor
   const int storedGlucose = mgVal | (primaryIsResolved ? ScanData::resolvedGlucoseFlag : 0);
   const bool stored =
       dexslots ? (quiet ? hist->savepollallIDsQuiet<300>(
-                              timestamp, lifeCount, storedGlucose, 0, change,
+                              timestamp, lifeCount, storedGlucose, trend, change,
                               preservedRaw, preservedTemp)
                         : hist->savepollallIDs<300>(timestamp, lifeCount,
-                                                    storedGlucose, 0, change,
+                                                    storedGlucose, trend, change,
                                                     preservedRaw, preservedTemp))
       : quiet ? hist->savepollallIDsQuiet<60>(timestamp, lifeCount, storedGlucose,
-                                              0, change, preservedRaw,
+                                              trend, change, preservedRaw,
                                               preservedTemp)
-              : hist->savepollallIDs<60>(timestamp, lifeCount, storedGlucose, 0,
+              : hist->savepollallIDs<60>(timestamp, lifeCount, storedGlucose, trend,
                                          change, preservedRaw, preservedTemp);
   writing.unlock();
   if (!stored)
@@ -1805,16 +1806,23 @@ static jlong ensureSensorShellInternal(const char *str, jlong startTimeSec,
 static jint addGlucoseStreamBatchWithRawTempInternal(
     JNIEnv *env, jlongArray timestamps, jfloatArray glucoses,
     jfloatArray raws, jfloatArray temperatures, jstring sensorId, bool primaryIsResolved,
-    bool wearPeerImport = false, bool forceOnlyMissing = false) {
+    bool wearPeerImport = false, bool forceOnlyMissing = false,
+    jintArray trends = nullptr) {
   if (!sensors || !timestamps || !glucoses || !raws || !temperatures ||
       !sensorId)
     return 0;
   const jsize count = env->GetArrayLength(timestamps);
   if (count <= 0 || env->GetArrayLength(glucoses) != count ||
       env->GetArrayLength(raws) != count ||
-      env->GetArrayLength(temperatures) != count)
+      env->GetArrayLength(temperatures) != count ||
+      (trends && env->GetArrayLength(trends) != count))
     return 0;
 
+  std::vector<jint> trendValues;
+  if (trends) {
+    trendValues.resize(count);
+    env->GetIntArrayRegion(trends, 0, count, trendValues.data());
+  }
   const char *str = env->GetStringUTFChars(sensorId, nullptr);
   jlong *timeValues = env->GetLongArrayElements(timestamps, nullptr);
   jfloat *glucoseValues = env->GetFloatArrayElements(glucoses, nullptr);
@@ -1877,7 +1885,8 @@ static jint addGlucoseStreamBatchWithRawTempInternal(
       if (storeGlucoseStreamSample(
               hist, str, timeValues[index], glucoseValues[index],
               rawValues[index], temperatureValues[index], true, true, true,
-              &rewindFrom, primaryIsResolved, onlyIfMissing, localSource)) {
+              &rewindFrom, primaryIsResolved, onlyIfMissing, localSource,
+              trends ? trendValues[index] : 0)) {
         ++stored;
       }
     }
@@ -1914,6 +1923,14 @@ extern "C" JNIEXPORT jint JNICALL fromjava(addGlucoseStreamBatchWithRawTemp)(
     jfloatArray raws, jfloatArray temperatures, jstring sensorId) {
   return addGlucoseStreamBatchWithRawTempInternal(env, timestamps, glucoses, raws,
                                                  temperatures, sensorId, false);
+}
+
+extern "C" JNIEXPORT jint JNICALL fromjava(addGlucoseStreamBatchWithTrend)(
+    JNIEnv *env, jclass, jlongArray timestamps, jfloatArray glucoses,
+    jfloatArray raws, jfloatArray temperatures, jintArray trends, jstring sensorId) {
+  return addGlucoseStreamBatchWithRawTempInternal(env, timestamps, glucoses, raws,
+                                                 temperatures, sensorId, false,
+                                                 false, false, trends);
 }
 
 extern "C" JNIEXPORT jint JNICALL fromjava(addResolvedGlucoseStreamBatchWithRawTemp)(
@@ -2033,6 +2050,28 @@ extern "C" JNIEXPORT void JNICALL fromjava(setSensorWearDays)(
 // Record which managed driver family owns a direct-stream shell, so a phone that
 // only receives the sensor over Clone can still say what it is. Written by the
 // driver that holds the sensor; read anywhere a dataptr is in hand.
+extern "C" JNIEXPORT void JNICALL fromjava(setManagedLibre3Activation)(
+    JNIEnv *env, jclass cl, jstring sensorId, jlong activationSec) {
+  if (!sensors || !sensorId || activationSec <= 0 || activationSec > 0xFFFFFFFFLL)
+    return;
+  const char *str = env->GetStringUTFChars(sensorId, NULL);
+  if (!str)
+    return;
+  const uint32_t start = static_cast<uint32_t>(activationSec);
+  if (SensorGlucoseData *hist = ensureDirectStreamShellForId(str, start)) {
+    if (!hist->error()) {
+      if (auto *info = hist->getinfo()) {
+        if (info->starttime == 0 || start < info->starttime) {
+          info->starttime = start;
+          syncListStarttime(hist, start);
+          LOGGER("setManagedLibre3Activation: %s start=%u\n", str, start);
+        }
+      }
+    }
+  }
+  env->ReleaseStringUTFChars(sensorId, str);
+}
+
 extern "C" JNIEXPORT void JNICALL fromjava(setSensorManagedFamily)(
     JNIEnv *env, jclass cl, jstring sensorId, jint code) {
   if (!sensors || !sensorId || code < 0 ||
@@ -2080,6 +2119,20 @@ extern "C" JNIEXPORT jint JNICALL fromjava(getSensorManagedFamily)(
     return 0;
   const auto *info = hist->getinfo();
   return info ? static_cast<jint>(info->managedFamilyCode()) : 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL fromjava(getSensorStreamCapacity)(
+    JNIEnv *env, jclass cl, jstring sensorId) {
+  if (!sensors || !sensorId)
+    return 0;
+  const char *str = env->GetStringUTFChars(sensorId, nullptr);
+  if (!str)
+    return 0;
+  auto *hist = sensors->getSensorData(str);
+  if (!hist)
+    hist = sensors->gethistshort(str);
+  env->ReleaseStringUTFChars(sensorId, str);
+  return hist && !hist->error() ? static_cast<jint>(hist->pollStorageCapacity()) : 0;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL fromjava(hasSensorStreamCapacity)(

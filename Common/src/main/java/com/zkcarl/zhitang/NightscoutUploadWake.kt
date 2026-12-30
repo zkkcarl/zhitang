@@ -77,4 +77,9 @@ object NightscoutUploadWake {
             Log.stack(TAG, "wake failed source=$source timestamp=$timestampMillis", it)
         }
     }
+
+    /** Wake once after writing a recovered or corrected batch, even if no live frame follows. */
+    @JvmStatic
+    fun afterHistoryNativeWrite(source: String, timestampMillis: Long) =
+        afterLiveNativeWrite("$source backfill", timestampMillis)
 }

@@ -61,11 +61,9 @@ interface AiDexDriver : ManagedBluetoothSensorDriver, ManagedSensorMaintenanceDr
         }
         runCatching { softDisconnect() }
             .onFailure { android.util.Log.e("AiDexDriver", "softDisconnect before reconnect failed: ${it.message}") }
-        // softReconnect is a sync driver API (not suspend); keep Thread.sleep.
         try {
             Thread.sleep(250L)
         } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
         }
         manualReconnectNow()
     }

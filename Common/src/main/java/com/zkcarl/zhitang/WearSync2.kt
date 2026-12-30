@@ -6,6 +6,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 import com.zkcarl.zhitang.Log.doLog
+import com.zkcarl.zhitang.drivers.libre3.Libre3Persistence
+import com.zkcarl.zhitang.drivers.sibionics.SibionicsBleManager
+import com.zkcarl.zhitang.drivers.sibionics.SibionicsPeerTimeline
+import com.zkcarl.zhitang.drivers.sibionics.SibionicsPeerTimes
 
 /**
  * Wear Sync v2: the plan-of-record replacement for the legacy mirror tunnel.
@@ -303,7 +307,7 @@ object WearSync2 {
             // drops, stop here; the receiver's next incremental request resumes
             // from the contiguous prefix instead of leaving holes behind a
             // newer last timestamp.
-            if (!sendChunk(serial, triples, index, count, final)) {
+            if (!sendChunk(serial, triples, index, count, final, sibionicsTimesFor(serial, triples, index, count))) {
                 Log.w(LOG_ID, "history send stopped for $serial at $index/$total")
                 break
             }
@@ -320,10 +324,72 @@ object WearSync2 {
     @JvmStatic
     fun serveStatus(): ServeStatus = ServeStatus(lastServedMs.get(), lastServedChunkCount.get())
 
-    private fun sendChunk(serial: String, triples: LongArray, offset: Int, count: Int, final: Boolean): Boolean {
+    private fun sibionicsTimesFor(serial: String, triples: LongArray, offset: Int, count: Int): SibionicsPeerTimes? {
+        val canonical = SensorIdentity.canonicalSensorId(serial) ?: serial
+        if (!SensorOwnershipRuntime.readsLocally(canonical)) return null
+        val seconds = (0 until count).mapTo(HashSet()) { triples[(offset + it) * 3] }
+        return runCatching {
+            SensorBluetooth.mygatts()?.filterIsInstance<SibionicsBleManager>()
+                ?.singleOrNull { it.SerialNumber == canonical }
+                ?.wearSequenceTimes(seconds)
+        }.getOrNull()
+    }
+
+    private fun sendChunk(
+        serial: String,
+        triples: LongArray,
+        offset: Int,
+        count: Int,
+        final: Boolean,
+        sibionicsTimes: SibionicsPeerTimes? = null,
+    ): Boolean {
+        // Both lanes travel uncalibrated. The phone used to correct them on
+        // the way out, which meant the watch could not calibrate anything it
+        // read itself — so a handoff dropped straight back to raw values.
+        // Now native holds raw on both devices and each corrects at display
+        // time with the same shared maths.
+        val libre3Grid = Applic.app?.let { runCatching { Libre3Persistence.historyGrid(it, serial) }.getOrDefault(0L) } ?: 0L
+        val data = encodeChunk(
+            serial, triples, offset, count, final,
+            libre3Grid = libre3Grid,
+            includeSealedTrailer = false,
+            freezeEnabled = false,
+            sealedMgdl10 = null,
+            sealedViewModes = null,
+            sibionicsTimes = sibionicsTimes,
+        )
+        return MessageSender.sendSyncMessageAwait(WearMessagePath.SYNC2_CHUNK, data, timeoutSeconds = 5L)
+    }
+
+    private const val LIBRE3_GRID_TRAILER = 0x4C33475A // L3GZ
+    private const val SOURCE_ORIGIN_TRAILER = 0x4F524731 // ORG1
+    private const val REPAIR_TICKET_TRAILER = 0x48525431 // HRT1
+
+    internal data class DecodedChunkTrailers(
+        val sibionicsTimes: SibionicsPeerTimes? = null,
+        val sourceOrigin: Long = 0L,
+        val repairTicket: Long = 0L,
+        val libre3Grid: Long = 0L,
+    )
+
+    internal fun encodeChunk(
+        serial: String,
+        triples: LongArray,
+        offset: Int,
+        count: Int,
+        final: Boolean,
+        libre3Grid: Long,
+        includeSealedTrailer: Boolean,
+        freezeEnabled: Boolean,
+        sealedMgdl10: IntArray?,
+        sealedViewModes: ByteArray?,
+        sibionicsTimes: SibionicsPeerTimes? = null,
+    ): ByteArray {
         val canonical = SensorIdentity.canonicalSensorId(serial) ?: serial
         val serialBytes = canonical.toByteArray(Charsets.UTF_8)
-        val buf = ByteBuffer.allocate(1 + 1 + 2 + 1 + serialBytes.size + count * 16)
+        val sequenceTrailer = SibionicsPeerTimeline.encode(sibionicsTimes, triples, offset, count)
+        val libre3TrailerBytes = if (libre3Grid > 0L) 12 else 0
+        val buf = ByteBuffer.allocate(5 + serialBytes.size + count * 16 + libre3TrailerBytes + sequenceTrailer.size)
         buf.put(VERSION.toByte())
         buf.put(if (final) 1 else 0)
         buf.putShort(count.toShort())
@@ -331,25 +397,55 @@ object WearSync2 {
         buf.put(serialBytes)
         for (i in 0 until count) {
             val base = (offset + i) * 3
-            val timeSec = triples[base]
-            buf.putLong(timeSec)
-            // Both lanes travel uncalibrated. The phone used to correct them on
-            // the way out, which meant the watch could not calibrate anything it
-            // read itself — so a handoff dropped straight back to raw values.
-            // Now native holds raw on both devices and each corrects at display
-            // time with the same shared maths.
+            buf.putLong(triples[base])
             buf.putInt(triples[base + 1].toInt())
             val raw10 = triples[base + 2].toInt()
             val rawMgdl = raw10 / 10f
-            // Preserve 0 as the "no reading" sentinel, but clamp out-of-range
-            // positive values to the global plausible range so the watch does not
-            // show "--" for a bad calibration that merely overshot the limits.
             val outRaw10 = if (rawMgdl > 0f) {
                 (GlucoseValuePlausibility.clampToPlausibleMgdl(rawMgdl) * 10).toInt()
             } else 0
             buf.putInt(outRaw10)
         }
-        return MessageSender.sendSyncMessageAwait(WearMessagePath.SYNC2_CHUNK, buf.array(), timeoutSeconds = 5L)
+        // Keep the Libre 3 grid trailer first so older watches still locate it at trailerAt.
+        if (libre3Grid > 0L) buf.putInt(LIBRE3_GRID_TRAILER).putLong(libre3Grid)
+        buf.put(sequenceTrailer)
+        return buf.array()
+    }
+
+    internal fun decodeTrailers(buf: ByteBuffer, trailerStart: Int, count: Int): DecodedChunkTrailers {
+        var pos = trailerStart
+        var sibionicsTimes: SibionicsPeerTimes? = null
+        var sourceOrigin = 0L
+        var repairTicket = 0L
+        var libre3Grid = 0L
+        while (pos + 4 <= buf.limit()) {
+            when (buf.getInt(pos)) {
+                LIBRE3_GRID_TRAILER -> {
+                    if (pos + 12 > buf.limit()) break
+                    libre3Grid = buf.getLong(pos + 4)
+                    pos += 12
+                }
+                SibionicsPeerTimeline.TRAILER -> {
+                    val decoded = SibionicsPeerTimeline.decode(buf, pos, trailerStart - count * 16, count) ?: break
+                    sibionicsTimes = decoded.first
+                    pos = decoded.second
+                }
+                SOURCE_ORIGIN_TRAILER, REPAIR_TICKET_TRAILER -> {
+                    if (pos + 12 > buf.limit()) break
+                    val value = buf.getLong(pos + 4)
+                    if (buf.getInt(pos) == SOURCE_ORIGIN_TRAILER) sourceOrigin = value
+                    else repairTicket = value
+                    pos += 12
+                }
+                else -> break
+            }
+        }
+        return DecodedChunkTrailers(
+            sibionicsTimes = sibionicsTimes,
+            sourceOrigin = sourceOrigin,
+            repairTicket = repairTicket,
+            libre3Grid = libre3Grid,
+        )
     }
 
 
@@ -478,6 +574,9 @@ object WearSync2 {
                 val serialBytes = ByteArray(serialLen); buf.get(serialBytes)
                 val wireSerial = String(serialBytes, Charsets.UTF_8)
                 if (wireSerial.isEmpty() || count <= 0) return@execute
+                val trailerAt = buf.position() + count * 16
+                if (trailerAt > buf.limit()) return@execute
+                val trailers = decodeTrailers(buf, trailerAt, count)
                 // One physical sensor is spelled several ways — the full serial
                 // and a short native alias — and creating a store for whichever
                 // spelling happened to arrive gave the watch a second, empty
@@ -486,6 +585,13 @@ object WearSync2 {
                 val serial = existingSensorNameFor(wireSerial) ?: wireSerial
                 if (shouldIgnoreRemovedSensor(serial)) {
                     if (doLog) Log.i(LOG_ID, "ignored stale chunk for removed sensor $serial")
+                    return@execute
+                }
+                // A Libre 3 whose readings the two devices date on different grids keeps two
+                // histories: merged, minute L from there would overwrite another minute here.
+                val context = Applic.app
+                if (context != null && !Libre3Persistence.acceptsPeerHistory(context, serial, trailers.libre3Grid)) {
+                    if (doLog) Log.i(LOG_ID, "ignored chunk for $serial: another Libre 3 timestamp grid")
                     return@execute
                 }
                 // A managed watch can acquire live readings before its phone
@@ -533,6 +639,21 @@ object WearSync2 {
                     values[written] = auto10 / 10f
                     raws[written] = rawMgdl
                     written++
+                }
+                if (written > 0 && !localOwner) {
+                    trailers.sibionicsTimes?.let { times ->
+                        runCatching {
+                            val context = Applic.app ?: return@let
+                            val id = SibionicsPeerTimeline.matchingLocalSession(context, wireSerial, times.sessionStartMs)
+                            if (id != null && id == serial) {
+                                SibionicsPeerTimeline.record(
+                                    SibionicsPeerTimeline.fileFor(context, id, times.sessionStartMs),
+                                    times,
+                                    System.currentTimeMillis(),
+                                )
+                            }
+                        }.onFailure { Log.stack(LOG_ID, "store Sibionics index timestamps", it) }
+                    }
                 }
                 if (written > 0 && mirrorNative) {
                     // One JNI call for the chunk. Per reading, the native side

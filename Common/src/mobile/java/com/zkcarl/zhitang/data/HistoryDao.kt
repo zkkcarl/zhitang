@@ -322,6 +322,20 @@ interface HistoryDao {
         timestamps: List<Long>
     ): List<Long>
 
+    @Query("""
+        SELECT timestamp FROM history_deleted_readings
+        WHERE sensorSerial IN (:serials)
+          AND timestamp >= :startTime
+          AND timestamp <= :endTime
+          AND timestamp <= deletedAt
+        ORDER BY timestamp ASC
+    """)
+    suspend fun getDeletedPastTimestampsForSensors(
+        serials: List<String>,
+        startTime: Long,
+        endTime: Long,
+    ): List<Long>
+
     @Query(
         """
         SELECT DISTINCT (timestamp / 60000) * 60000 FROM history_readings

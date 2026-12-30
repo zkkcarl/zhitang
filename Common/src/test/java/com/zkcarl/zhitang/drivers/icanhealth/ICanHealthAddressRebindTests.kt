@@ -587,8 +587,16 @@ class ICanHealthAddressRebindTests {
         manager.onCharacteristicRead(gatt, characteristic, status)
     }
 
-    private fun get(name: String): Any? = manager.javaClass.getDeclaredField(name)
-        .apply { isAccessible = true }.get(manager)
+    private fun get(name: String): Any? {
+        if (name == "gattOpTimeoutRunnable") {
+            val session = manager.javaClass.getDeclaredField("gattSession")
+                .apply { isAccessible = true }.get(manager)
+            return session.javaClass.getDeclaredField("timeoutRunnable")
+                .apply { isAccessible = true }.get(session)
+        }
+        return manager.javaClass.getDeclaredField(name)
+            .apply { isAccessible = true }.get(manager)
+    }
 
     private fun set(name: String, value: Any?) = manager.javaClass.getDeclaredField(name)
         .apply { isAccessible = true }.set(manager, value)

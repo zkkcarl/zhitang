@@ -36,13 +36,18 @@ data class OttaiRecord(
     val temperatureC: Double,
     /** The 12-byte parser input (00 00 ‖ dataNoLE ‖ 8-byte record). */
     val recordBytes: ByteArray,
-)
+    /** Seconds since activation in a 9-byte record. The glucose formula still uses runtimeSec. */
+    val sensorElapsedSec: Int? = null,
+) {
+    val elapsedSec: Int get() = sensorElapsedSec ?: runtimeSec
+    val gridOffsetMs: Long get() = if (sensorElapsedSec == null) 0L else (sensorElapsedSec - dataNo * 60) * 1000L
+}
 
 data class OttaiReading(
     val record: OttaiRecord,
     /** Formula output (adjustGlucose); 0.0 means below-floor / invalid. */
     val adjustGlucose: Double,
-    /** activeTimeMs + runtimeSec*1000. 0 if activeTime unknown. */
+    /** Time of the reading in milliseconds, or zero if the start time is unknown. */
     val monitorTimeMs: Long,
     /** False when the record fails the vendor sanity gate (a1.a.b). */
     val valid: Boolean,
@@ -52,41 +57,15 @@ object OttaiParser {
 
     const val HEADER_SIZE = 8
     const val BLE_RECORD_SIZE = 8
-    /** Some V1.7 devices pack 9-byte records with a different field layout. */
+    /** Several firmware versions use this 9-byte format. */
     const val BLE_RECORD_SIZE_E12 = 9
     const val PARSER_RECORD_SIZE = 12
     const val INVALID_DATA_NO = 65535
 
     /**
-     * Choose the BLE record size for a decrypted payload.
-     *
-     * The version string is not a sufficient discriminator. A 2026-08-11 Syai and the
-     * 2026-08-23 CN V3 sensor both report E1.1.4(V1.7.S2530.1), but the Syai puts 20
-     * 8-byte records in a 168-byte frame while the CN V3 sensor advances 18 records per
-     * 176-byte frame and uses the 9-byte field layout. Hard-coding E1.1 to 8 bytes therefore
-     * decodes the V3 stream as temperatures over 500 °C and currents near zero.
-     *
-     * Only families whose layout has stayed unambiguous on hardware are trusted outright.
-     * E1.1 is inferred from every payload. The inference uses the vendor's OWN validity gate
-     * (raw current
-     * >= 1000, temperature <= 45 — a1.a.b), not a made-up physiological band: a cold reading
-     * is still valid, while the mis-aligned layout loses because it decodes an impossible
-     * current/temperature (e.g. 505 °C).
-     * 9-byte: current[0:2], temp[7:9]; 8-byte: current[4:6], temp[6:8].
-     *
-     * The inference is only as good as the payload it is given, and a minute live notify is
-     * not good enough. It carries header(8) + one 9-byte record + seven pad bytes — 24 bytes,
-     * which is equally a header plus two 8-byte records. One record cannot outvote two, and
-     * the tie below falls to 8. A 2026-08-30 trace of an E1.1.4(V1.7.S2530.1) sensor caught
-     * this happening on 112 of 702 live frames: each time, record[1] was assembled out of the
-     * padding (`runtime=0 raw=0`), the live path's records.last() landed on it, it was
-     * rejected, and the real sample in record[0] went unexamined. Fourteen consecutive
-     * minutes were lost that way while the sensor was connected and talking.
-     *
-     * So [learned] wins over the guess: once [decisiveRecordSize] has settled the layout from
-     * a payload that could actually settle it, a short frame consumes that answer rather than
-     * voting again. The version string still outranks both — a confirmed family is not a
-     * guess at all.
+     * Two sensors with the same firmware name can send different record sizes.
+     * Use the packet first, then the size we learned from this sensor.
+     * A known firmware name is only a fallback.
      */
     internal fun chooseRecordSize(
         payload: ByteArray,
@@ -101,7 +80,22 @@ object OttaiParser {
             ?.let { return it }
         confirmedRecordSize(deviceVersion)?.takeIf { bodyLen >= it }?.let { return it }
         val (nine, eight) = recordSizeEvidence(payload)
-        return if (nine > eight) BLE_RECORD_SIZE_E12 else BLE_RECORD_SIZE
+        if (nine > eight) return BLE_RECORD_SIZE_E12
+
+        // One 9-byte record and seven extra bytes take as much space as two
+        // 8-byte records. The extra bytes can look like a second reading.
+        if (bodyLen == 2 * BLE_RECORD_SIZE && nine == 1 && eight == 1 && onlyNineByteClockFits(payload)) {
+            return BLE_RECORD_SIZE_E12
+        }
+        return BLE_RECORD_SIZE
+    }
+
+    // Use this result for this packet only. A single record cannot teach us the size.
+    private fun onlyNineByteClockFits(payload: ByteArray): Boolean {
+        val shortRecords = frameRecordsAtWidth(payload, BLE_RECORD_SIZE)
+        if (shortRecords.any { isRecordSane(parseRecord(it)) }) return false
+        val record = frameRecordsAtWidth(payload, BLE_RECORD_SIZE_E12).singleOrNull() ?: return false
+        return parseFrameRecord(record, payload, BLE_RECORD_SIZE_E12).sensorElapsedSec != null
     }
 
     /**
@@ -221,10 +215,11 @@ object OttaiParser {
         payload: ByteArray,
         deviceVersion: String = "",
         learned: Int? = null,
-    ): List<ByteArray> {
+    ): List<ByteArray> = frameRecordsAtWidth(payload, chooseRecordSize(payload, deviceVersion, learned))
+
+    internal fun frameRecordsAtWidth(payload: ByteArray, bleSize: Int): List<ByteArray> {
         if (payload.size <= HEADER_SIZE) return emptyList()
         val front = frontDataNo(payload)
-        val bleSize = chooseRecordSize(payload, deviceVersion, learned)
         val nineByte = bleSize == BLE_RECORD_SIZE_E12
         val bodyLen = payload.size - HEADER_SIZE
         val count = bodyLen / bleSize
@@ -240,9 +235,8 @@ object OttaiParser {
             rec[2] = (dataNo and 0xFF).toByte()
             rec[3] = ((dataNo ushr 8) and 0xFF).toByte()
             if (nineByte) {
-                // Transcode the 9-byte record into the 12-byte parser layout so
-                // parseRecord/formula stay unchanged. The 16-bit runtime counter wraps,
-                // so derive runtime from dataNo (= minutes since activation) instead.
+                // Keep the same inputs for the glucose formula.
+                // parseFrameRecord reads the time from the original packet.
                 val runtime = dataNo * 60
                 rec[4] = payload[src + 6]                       // voltage
                 rec[5] = ((runtime ushr 16) and 0xFF).toByte() // runtime (parser: b5<<16)
@@ -258,6 +252,21 @@ object OttaiParser {
             out.add(rec)
         }
         return out
+    }
+
+    /** Count empty slots too, so we read the right bytes. See docs/ottai-syai-timing.md. */
+    internal fun parseFrameRecord(rec: ByteArray, payload: ByteArray, width: Int): OttaiRecord {
+        val record = parseRecord(rec)
+        if (width != BLE_RECORD_SIZE_E12) return record
+        val slot = (record.dataNo - frontDataNo(payload)) and 0xffff
+        val pos = HEADER_SIZE + slot * width + 4
+        if (pos + 2 >= payload.size) return record
+        val packed = le16(payload[pos], payload[pos + 1]) or ((payload[pos + 2].toInt() and 0xff) shl 16)
+        val elapsed = packed ushr 2
+        // We saw record zero 60 to 73 seconds after activation.
+        // Outside the second minute, keep the old time based on the record number.
+        if (elapsed - record.dataNo * 60 !in 60 until 120) return record
+        return record.copy(sensorElapsedSec = elapsed)
     }
 
     /** Parse a 12-byte parser record into typed fields (a1.a.e field extraction). */
@@ -302,9 +311,9 @@ object OttaiParser {
         activeTimeMs: Long,
     ): OttaiReading? {
         val payload = OttaiCrypto.decryptPayload(cipher, sessionKeyHex) ?: return null
-        val records = frameRecords(payload)
-        if (records.isEmpty()) return null
-        return toReading(records.last(), method, coefficients, activeTimeMs)
+        val width = chooseRecordSize(payload, "")
+        val last = frameRecordsAtWidth(payload, width).lastOrNull() ?: return null
+        return toReading(parseFrameRecord(last, payload, width), method, coefficients, activeTimeMs)
     }
 
     /** Full history parse: decrypt → frame → all records → run formula each. */
@@ -316,7 +325,10 @@ object OttaiParser {
         activeTimeMs: Long,
     ): List<OttaiReading> {
         val payload = OttaiCrypto.decryptPayload(cipher, sessionKeyHex) ?: return emptyList()
-        return frameRecords(payload).map { toReading(it, method, coefficients, activeTimeMs) }
+        val width = chooseRecordSize(payload, "")
+        return frameRecordsAtWidth(payload, width).map {
+            toReading(parseFrameRecord(it, payload, width), method, coefficients, activeTimeMs)
+        }
     }
 
     /** Build a reading from a 12-byte parser record (no decryption). */
@@ -325,8 +337,14 @@ object OttaiParser {
         method: String,
         coefficients: List<Double>,
         activeTimeMs: Long,
+    ): OttaiReading = toReading(parseRecord(rec12), method, coefficients, activeTimeMs)
+
+    internal fun toReading(
+        record: OttaiRecord,
+        method: String,
+        coefficients: List<Double>,
+        activeTimeMs: Long,
     ): OttaiReading {
-        val record = parseRecord(rec12)
         val adjust = if (method.isBlank()) {
             0.0
         } else {
@@ -340,10 +358,10 @@ object OttaiParser {
                     dataNo = record.dataNo,
                     voltage = record.voltage,
                 ),
-                recordBytes = rec12,
+                recordBytes = record.recordBytes,
             )
         }
-        val monitorMs = if (activeTimeMs > 0L) activeTimeMs + record.runtimeSec * 1000L else 0L
+        val monitorMs = if (activeTimeMs > 0L) activeTimeMs + record.elapsedSec * 1000L else 0L
         return OttaiReading(record, adjust, monitorMs, isRecordSane(record))
     }
 }

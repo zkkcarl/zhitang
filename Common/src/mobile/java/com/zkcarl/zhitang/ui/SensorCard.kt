@@ -259,7 +259,7 @@ private fun SensorIdentityControl(
                         life != null -> life.containerColor
                         // Nothing to toggle with one sensor, so the name sits on the same
                         // quiet surface as the reading chip instead of looking pressable.
-                        !selectable -> MaterialTheme.colorScheme.surfaceContainer
+                        !selectable -> MaterialTheme.colorScheme.surfaceContainerHigh
                         selected -> color.copy(alpha = 0.18f)
                         else -> MaterialTheme.colorScheme.surfaceDim.copy(alpha = 0.5f)
                     }
@@ -569,7 +569,7 @@ private fun SensorLinkMark(state: SensorLinkState, rssi: Int?, accent: Color, mo
         color = when {
             down -> MaterialTheme.colorScheme.errorContainer
             figure != null -> sensorQuietButtonContainer()
-            else -> MaterialTheme.colorScheme.surfaceContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         contentColor = color,
         tonalElevation = 1.dp,
@@ -646,7 +646,7 @@ private fun SensorCurrentValueChip(
     Surface(
         modifier = modifier.widthIn(max = 220.dp),
         shape = RoundedCornerShape(ShapesV3.card),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 1.dp
     ) {
@@ -1382,7 +1382,7 @@ fun SensorCard(
                         }
                     },
                     shape = RoundedCornerShape(ShapesV3.control),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -2652,8 +2652,6 @@ fun SensorCard(
             com.zkcarl.zhitang.ui.sensor.SensorLifecycleCard(
                 snapshot = lifecycleSnapshot,
                 modifier = Modifier.fillMaxWidth(),
-                // Let PaperSurface use ShapesV3.card; do not crush to 4.dp.
-                shape = null,
             )
             val gapState = remember(
                 sensor.historyGapCapability,
@@ -3106,7 +3104,7 @@ fun SensorCard(
                     modifier = Modifier.fillMaxWidth(),
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unselectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurface
                 )
                 if (isLibreStreamHistory) {
@@ -3141,7 +3139,7 @@ fun SensorCard(
                             if (sensor.isAidex) showAiDexAlgorithmSheet = true else showSibionicsCalSheet = true
                         },
                         shape = RoundedCornerShape(ShapesV3.control),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -3195,7 +3193,7 @@ fun SensorCard(
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     ),
                     shapes = paperButtonShapes(),
@@ -3234,8 +3232,8 @@ fun SensorCard(
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                         shape = RoundedCornerShape(ShapesV3.control),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 1.dp
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 0.dp
                     ) {
                         Column(
                             modifier = Modifier.animateContentSize()
@@ -3458,7 +3456,7 @@ fun SensorCard(
                             if (isAutoResetEnabled) {
                                 Surface(
                                     shape = MaterialTheme.shapes.large,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier.padding(end = 8.dp),
                                 ) {
                                     Row(
@@ -3579,7 +3577,7 @@ fun SensorCard(
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     ),
                     shapes = paperButtonShapes(),
@@ -3615,7 +3613,7 @@ fun SensorCard(
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     ),
                     shapes = paperButtonShapes(),
@@ -3657,8 +3655,8 @@ fun SensorCard(
                             .fillMaxWidth()
                             .padding(bottom = 12.dp),
                         shape = RoundedCornerShape(ShapesV3.control),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 1.dp
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 0.dp
                     ) {
                         Column(modifier = Modifier.animateContentSize()) {
                             Text(
@@ -3897,7 +3895,7 @@ fun SensorCard(
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     ),
                     shapes = paperButtonShapes(),

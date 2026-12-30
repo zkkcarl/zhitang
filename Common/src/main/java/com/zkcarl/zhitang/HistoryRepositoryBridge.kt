@@ -1,5 +1,7 @@
 package com.zkcarl.zhitang
 
+data class HistoryLiveRate(val timestampMs: Long, val mgdlPerMinute: Float)
+
 /** NOTHING_TO_STORE: every reading of the batch is one the user deleted. */
 enum class HistoryReplaceOutcome { REPLACED, NOTHING_TO_STORE, FAILED }
 
@@ -40,13 +42,15 @@ interface HistoryRepositoryBridge {
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
-    )
+        listener: HistoryWriteListener? = null,
+    ): HistoryWriteOutcome
 
     fun storeHistoryBatchBlocking(
         sensorSerial: String,
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
+        liveRate: HistoryLiveRate? = null,
     ): Boolean
 
     fun storeHistoryBatchWithSourceBlocking(
@@ -84,6 +88,19 @@ interface HistoryRepositoryBridge {
         endTime: Long,
     ): LongArray?
 
+    fun getDeletedHistoryTimestampsForSensorBlocking(
+        sensorSerial: String,
+        startTime: Long,
+        endTime: Long,
+    ): LongArray? = null
+
+    /** As [getDeletedHistoryTimestampsForSensorBlocking], without rows that were in the future when deleted. */
+    fun getDeletedPastHistoryTimestampsForSensorBlocking(
+        sensorSerial: String,
+        startTime: Long,
+        endTime: Long,
+    ): LongArray? = null
+
     /** Whether the user deleted a reading of this sensor in the minute of [timestamp]; null when unknown. */
     fun isMinuteDeletedByUserBlocking(sensorSerial: String, timestamp: Long): Boolean?
 
@@ -100,4 +117,14 @@ interface HistoryRepositoryBridge {
         startTimeMs: Long,
         isMmol: Boolean,
     ): List<GlucosePoint>?
+
+    /**
+     * Only [sensorSerial]'s own stored rows, never imported or unknown-source
+     * history, or null when the query could not be answered.
+     */
+    fun getHistoryForSensorBlocking(
+        sensorSerial: String,
+        startTimeMs: Long,
+        isMmol: Boolean,
+    ): List<GlucosePoint>? = getHistoryForNotificationForSensor(sensorSerial, startTimeMs, isMmol)
 }

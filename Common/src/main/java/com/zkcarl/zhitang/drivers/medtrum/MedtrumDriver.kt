@@ -43,7 +43,7 @@ interface MedtrumDriver : ManagedBluetoothSensorDriver, ManagedSensorMaintenance
         val nowMs = System.currentTimeMillis()
         return ManagedSensorUiSnapshot(
             serial = sn,
-            displayName = "Medtrum TouchCare S9 MD3660",
+            displayName = "Medtrum TouchCare Nano MD3658",
             deviceAddress = address.ifBlank { "Unknown" },
             startTimeMs = startMs,
             officialEndMs = endMs,
@@ -61,7 +61,6 @@ interface MedtrumDriver : ManagedBluetoothSensorDriver, ManagedSensorMaintenance
             supportsDisplayModes = supportsDisplayModes(),
             supportsManualCalibration = supportsManualCalibration(),
             supportsHardwareReset = supportsResetAction(),
-            historyGapCapability = com.zkcarl.zhitang.data.sensor.HistoryGapCapability.BACKFILL_UNSUPPORTED,
         )
     }
 

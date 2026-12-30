@@ -583,6 +583,8 @@ fun InteractiveGlucoseChart(
 
 
     val context = LocalContext.current
+    val graphUseCausal = remember(context) { com.zkcarl.zhitang.DataSmoothing.useCausalFilter(context) }
+    val graphMgdlPerUnit = if (GlucoseFormatter.isMmol(unit)) GlucoseFormatter.MGDL_PER_MMOL else 1f
     // 1. Get Vibrator & Check Capabilities ONCE (Performance)
     val hapticsConfig = remember(context) {
         val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -688,6 +690,7 @@ fun InteractiveGlucoseChart(
         safeData, multiSensorDisplay, graphSmoothingMinutes, graphCollapseMinutes,
         mainSensorOwnership, calibrationRevision, viewMode, inputHasCalibration,
         hideInitialWhenCalibrated, inputPrimarySerial, inputPrimaryIdentityColor,
+        graphUseCausal, graphMgdlPerUnit,
     ) {
         ChartResolutionInputs(
             safeData = safeData,
@@ -701,6 +704,8 @@ fun InteractiveGlucoseChart(
             hideInitialWhenCalibrated = hideInitialWhenCalibrated,
             primarySerial = inputPrimarySerial,
             primaryColorArgb = inputPrimaryIdentityColor.toArgb(),
+            graphUseCausal = graphUseCausal,
+            graphMgdlPerUnit = graphMgdlPerUnit,
         )
     }
     val resolution = rememberChartResolution(resolutionInputs, ::resolveDashboardChart)
@@ -1716,13 +1721,23 @@ fun InteractiveGlucoseChart(
         gestureEnv.maxDuration = maxDuration
         gestureEnv.minYAxisSpan = minYAxisSpan
     }
+    var plotWidthPx by remember { mutableIntStateOf(1) }
+    var plotHeightPx by remember { mutableIntStateOf(1) }
+    val plotMaxWidth = plotWidthPx.coerceAtLeast(1)
+    val plotMaxHeight = plotHeightPx.coerceAtLeast(1)
+    val plotMaxWidthDp = with(LocalDensity.current) { plotMaxWidth.toDp() }
     Layout(
         modifier = Modifier.fillMaxSize(),
         content = {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxSize()
                 .testTag(GLUCOSE_CHART_PLOT_TAG)
+                .onSizeChanged {
+                    plotWidthPx = it.width.coerceAtLeast(1)
+                    plotHeightPx = it.height.coerceAtLeast(1)
+                }
                 .onGloballyPositioned { gestureSurfaceOnScreen = it.positionOnScreen() }
                 .interactiveGlucoseChartPointerInput(previewWindowReservedIntPx, gestureEnv)
         ) {
@@ -1755,7 +1770,7 @@ fun InteractiveGlucoseChart(
 
             // Calculate gradient brush logic outside Canvas (Optimized)
             // Pre-calculate stops based on Y position (requires mapping High/Low to Y)
-            val heightPx = constraints.maxHeight.toFloat()
+            val heightPx = plotMaxHeight.toFloat()
             val chartHeightPx = (heightPx - chartUnderlayBottomPx - previewWindowReservedPx - bottomAxisHeightPx - chartPlotBottomGapPx).coerceAtLeast(1f)
             
             val ySpanForGradient = renderedYMax - renderedYMin
@@ -3131,7 +3146,7 @@ fun InteractiveGlucoseChart(
             } else {
                 with(LocalDensity.current) { ChartExpandedRightPadding.toPx() } * safeExpandedProgress
             }
-            val overlayDataWidthPx = (constraints.maxWidth.toFloat() - overlayRightPaddingPx).coerceAtLeast(1f)
+            val overlayDataWidthPx = (plotMaxWidth.toFloat() - overlayRightPaddingPx).coerceAtLeast(1f)
             val overlayDuration = plotVisibleDuration.coerceAtLeast(minDuration.toFloat())
             val overlayDurationMillis = overlayDuration.toLong()
             val overlayViewportStart = centerTime - overlayDurationMillis / 2
@@ -3172,9 +3187,12 @@ fun InteractiveGlucoseChart(
             val journalChipTextStyle = MaterialTheme.typography.labelSmall
             val journalChipTextMeasurer = rememberTextMeasurer()
             val journalChipDensity = LocalDensity.current
-            val journalChipWidthCache = remember(journalChipTextStyle, journalChipDensity) { HashMap<String, Float>() }
+            val journalChipWidthCache = remember(journalChipTextStyle, journalChipDensity) {
+                object : LinkedHashMap<String, Float>(1024, 0.75f, true) {
+                    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>): Boolean = size > 1024
+                }
+            }
             fun journalChipTextWidth(text: String): Float = journalChipWidthCache.getOrPut(text) {
-                if (journalChipWidthCache.size > 256) journalChipWidthCache.clear()
                 journalChipTextMeasurer.measure(text, style = journalChipTextStyle, maxLines = 1).size.width.toFloat()
             }
             val journalChipPillHeightPx = remember(journalChipTextStyle, journalChipDensity) {
@@ -3252,31 +3270,58 @@ fun InteractiveGlucoseChart(
             // Compact overlapping preferred label rectangles before the solver spreads them
             // across the curve. Keep the ordinary icon chips and their existing totals,
             // counts and tap-to-spread interaction; there is no separate rail or dot legend.
-            val densityPileOfEntry = remember(
-                journalMarkers, journalChipLayoutZoom, overlayDataWidthPx, chartHeightPx,
-                journalChipTextStyle, journalChipDensity, renderedYMin, renderedYMax, chartModel, insulinStyle
+            val densityEntries = remember(
+                journalMarkers, journalChipTextStyle, journalChipDensity, renderedYMin, renderedYMax, chartModel, insulinStyle
             ) {
-                val entries = journalMarkers
+                journalMarkers
                     .filter { it.type != JournalEntryType.TEMP_BASAL }
                     .sortedWith(compareBy({ it.timestamp }, { it.entryId }))
-                val leaders = JournalChipDensity.leaders(
-                    entries.map { marker ->
-                        val label = marker.detailText.ifBlank { marker.title.take(10) }
-                        val mergeKey = when {
-                            marker.amount == null || !marker.amount.isFinite() -> null
-                            marker.type == JournalEntryType.CARBS || marker.type == JournalEntryType.INSULIN -> journalChipKind(marker)
-                            else -> null
-                        }
-                        JournalChipDensity.Entry(
-                            marker.timestamp,
-                            journalChipChromePx + journalChipTextWidth(label).coerceAtMost(journalChipMaxTextPx) + 1f,
-                            mergeKey,
-                            journalChipBaseTop(marker) + journalChipPillInsetYPx
-                        )
-                    },
+            }
+            val densityLeaderCache = remember(
+                journalChipLayoutZoom, overlayDataWidthPx, journalChipPillHeightPx, journalChipGapPx,
+                journalChipTextStyle, journalChipDensity, renderedYMin, renderedYMax, chartModel, insulinStyle
+            ) {
+                JournalChipDensity.LeaderCache(
                     journalChipLayoutZoom, overlayDataWidthPx, journalChipPillHeightPx, journalChipGapPx
                 )
-                entries.indices.associate { entries[it].entryId to entries[leaders[it]].entryId }
+            }
+            val densityPileOfEntry = remember(
+                densityEntries, densityLeaderCache, overlayViewportStart, overlayViewportEnd, journalChipReachMillis
+            ) {
+                fun densityEntry(marker: JournalChartMarker): JournalChipDensity.Entry {
+                    val label = marker.detailText.ifBlank { marker.title.take(10) }
+                    val mergeKey = when {
+                        marker.amount == null || !marker.amount.isFinite() -> null
+                        marker.type == JournalEntryType.CARBS || marker.type == JournalEntryType.INSULIN -> journalChipKind(marker)
+                        else -> null
+                    }
+                    return JournalChipDensity.Entry(
+                        marker.timestamp,
+                        journalChipChromePx + journalChipTextWidth(label).coerceAtMost(journalChipMaxTextPx) + 1f,
+                        mergeKey,
+                        journalChipBaseTop(marker) + journalChipPillInsetYPx
+                    )
+                }
+                val timestamps = LongArray(densityEntries.size) { densityEntries[it].timestamp }
+                val maxChipWidth = journalChipChromePx + journalChipMaxTextPx + 1f
+                val maxFoldMillis = if (overlayDataWidthPx > 0f && journalChipLayoutZoom > 0L) {
+                    ((maxChipWidth + journalChipGapPx) * journalChipLayoutZoom / overlayDataWidthPx)
+                        .toLong()
+                        .coerceAtLeast(1L)
+                } else {
+                    1L
+                }
+                val slice = JournalChipDensity.windowSliceRange(
+                    timestamps,
+                    overlayViewportStart - journalChipReachMillis,
+                    overlayViewportEnd + journalChipReachMillis,
+                    maxFoldMillis,
+                )
+                densityLeaderCache.resolve(
+                    slice,
+                    { densityEntries[it].entryId },
+                    { densityEntry(densityEntries[it]) },
+                )
             }
             // Entries showing the same thing closer together than a few dp can't be told apart on
             // screen, as with a loop's equal doses on a wide zoom; the later ones fold behind the
@@ -3862,7 +3907,7 @@ fun InteractiveGlucoseChart(
                 val activeInsulinShape = RoundedCornerShape(ShapesV3.card)
                 // Collapsed stays under half the chart so it never reaches the date chip;
                 // expanded is allowed a little more room but still stops short of it.
-                val activeInsulinMaxWidth = maxWidth * if (isActiveInsulinExpanded) {
+                val activeInsulinMaxWidth = plotMaxWidthDp * if (isActiveInsulinExpanded) {
                     ACTIVE_INSULIN_EXPANDED_MAX_WIDTH_FRACTION
                 } else {
                     ACTIVE_INSULIN_MAX_WIDTH_FRACTION
@@ -4015,7 +4060,7 @@ fun InteractiveGlucoseChart(
                 // Sharing the line, it shrinks to its glyph; it steps aside only when even
                 // that would touch the date (a past day with an IOB pill on a narrow screen).
                 val compact = activeInsulinPillShown || showHeaderDate
-                if (maxWidth - 8.dp - afterPill - beforeDate >= 40.dp) Box(
+                if (plotMaxWidthDp - 8.dp - afterPill - beforeDate >= 40.dp) Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(
@@ -4146,14 +4191,14 @@ fun InteractiveGlucoseChart(
                                 }
                             }
                         }
-                        .pointerInput(constraints.maxHeight) {
+                        .pointerInput(plotMaxHeight) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { isAdjustingScrubLabel = true },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     val minOffset = 8f
                                     val effectiveHeight =
-                                        (constraints.maxHeight - chartUnderlayBottomIntPx - previewWindowReservedIntPx).coerceAtLeast(
+                                        (plotMaxHeight - chartUnderlayBottomIntPx - previewWindowReservedIntPx).coerceAtLeast(
                                             56.dp.roundToPx()
                                         )
                                     val maxOffset =
@@ -4337,13 +4382,13 @@ fun InteractiveGlucoseChart(
                                 }
                             }
                         }
-                        .pointerInput(constraints.maxHeight) {
+                        .pointerInput(plotMaxHeight) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { isAdjustingScrubLabel = true },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     val effectiveHeight =
-                                        (constraints.maxHeight - chartUnderlayBottomIntPx - previewWindowReservedIntPx).coerceAtLeast(
+                                        (plotMaxHeight - chartUnderlayBottomIntPx - previewWindowReservedIntPx).coerceAtLeast(
                                             40.dp.roundToPx()
                                         )
                                     val minOffset =
@@ -4387,7 +4432,7 @@ fun InteractiveGlucoseChart(
             // The old implementation positioned the whole chip from the bottom of the chart and
             // compensated with a guessed dp lift, so the chip's internal Text baseline drifted.
             val chartTimeLabelBaselinePx = (
-                constraints.maxHeight.toFloat() -
+                plotMaxHeight.toFloat() -
                     chartUnderlayBottomPx -
                     previewWindowReservedPx -
                     labelsLiftPx -

@@ -39,16 +39,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zkcarl.zhitang.Natives
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.ui.components.SensorType
-import com.zkcarl.zhitang.Applic
-import com.zkcarl.zhitang.GetGS3ID
-import com.zkcarl.zhitang.Natives
-import com.zkcarl.zhitang.SensorBluetooth
-import com.zkcarl.zhitang.Sib3Scan
 import com.zkcarl.zhitang.ui.util.BleDeviceScanner
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 
 import android.graphics.BitmapFactory
 import kotlin.math.max
@@ -66,16 +60,37 @@ import com.zkcarl.zhitang.drivers.sibionics.SibionicsConstants
 import com.zkcarl.zhitang.drivers.sibionics.SibionicsRegistry
 import com.zkcarl.zhitang.ui.symbols.Symbols
 
-enum class SibionicsType(val displayNameRes: Int, val subtype: Int, val setupVisible: Boolean = true) {
+/**
+ * @param codeSetup whether the sensor can be added from its QR code or printed label. GS3 CN has
+ *   no known label format, so it is added only by picking it from the Bluetooth list.
+ */
+enum class SibionicsType(
+    val displayNameRes: Int,
+    val subtype: Int,
+    val setupVisible: Boolean = true,
+    val codeSetup: Boolean = true,
+    val managedVariant: SibionicsConstants.Variant? = null,
+) {
     EU(R.string.eusibionics, 0),
     HEMATONIX(R.string.hematonix, 1),
     CHINESE(R.string.chsibionics, 2),
     SIBIONICS2(R.string.sibionics2, 3),
-    GS3(R.string.gs3, 4),
-}
+    GS3(R.string.gs3, 4, setupVisible = false),
+    GS1PRO(
+        R.string.gs1pro,
+        subtype = -1,
+        managedVariant = SibionicsConstants.Variant.GS1PRO_CN,
+    ),
+    GS3_CN(
+        R.string.gs3_cn,
+        subtype = -1,
+        codeSetup = false,
+        managedVariant = SibionicsConstants.Variant.GS3_CN,
+    );
 
-private fun SibionicsType.toManagedVariant(): SibionicsConstants.Variant =
-    SibionicsConstants.Variant.fromLegacySubtype(subtype)
+    internal fun toManagedVariant(): SibionicsConstants.Variant =
+        managedVariant ?: SibionicsConstants.Variant.fromLegacySubtype(subtype)
+}
 
 /**
  * Sibionics 2 split labels carry the probe identifier in AI (21) (e.g. EU2VCZUQPSHD5Q), not the
@@ -84,19 +99,18 @@ private fun SibionicsType.toManagedVariant(): SibionicsConstants.Variant =
  * still only offers Sibionics 2 transmitters. The other types keep the generation check.
  */
 internal fun SibionicsType.acceptsSetupQr(raw: String?): Boolean =
-    when (this) {
-        SibionicsType.SIBIONICS2 -> SibionicsRegistry.isSupportedQrPayload(raw)
-        SibionicsType.GS3 -> Sib3Scan.isGs3Text(raw)
-        else -> SibionicsRegistry.isSupportedQrPayload(raw, toManagedVariant())
+    if (this == SibionicsType.SIBIONICS2) {
+        SibionicsRegistry.isSupportedQrPayload(raw)
+    } else {
+        SibionicsRegistry.isSupportedQrPayload(raw, toManagedVariant())
     }
 
 internal fun SibionicsType.acceptsBleSetupDevice(name: String?): Boolean =
     when (this) {
         SibionicsType.SIBIONICS2 -> SibionicsConstants.isSibionics2TransmitterName(name)
-        SibionicsType.GS3 -> {
-            val trimmed = name?.trim().orEmpty()
-            trimmed.length in 6..16 && !SibionicsConstants.isSibionics2TransmitterName(trimmed)
-        }
+        SibionicsType.GS3 -> false
+        // GS1 Pro advertises like a GS1 China sensor, not under a GS1P/GS1H
+        // name; the user's explicit type selection decides the protocol.
         else -> !name.isNullOrBlank() && !SibionicsConstants.isSibionics2TransmitterName(name)
     }
 
@@ -209,19 +223,21 @@ fun ManualSensorEntryDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
-                    value = batch,
-                    onValueChange = {
-                        batch = it.uppercase().filter { c -> c.isLetterOrDigit() }
-                        batchValid = batch.length in 8..16
-                    },
-                    label = { Text(stringResource(R.string.batch_code_label)) },
-                    placeholder = { Text(batchExample, color = textTertiary()) },
-                    supportingText = { Text(stringResource(R.string.batch_code_supporting, batchExample)) },
-                    singleLine = true,
-                    isError = batch.isNotEmpty() && !batchValid,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (type != SibionicsType.GS1PRO) {
+                    OutlinedTextField(
+                        value = batch,
+                        onValueChange = {
+                            batch = it.uppercase().filter { c -> c.isLetterOrDigit() }
+                            batchValid = batch.length in 8..16
+                        },
+                        label = { Text(stringResource(R.string.batch_code_label)) },
+                        placeholder = { Text(batchExample, color = textTertiary()) },
+                        supportingText = { Text(stringResource(R.string.batch_code_supporting, batchExample)) },
+                        singleLine = true,
+                        isError = batch.isNotEmpty() && !batchValid,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 OutlinedTextField(
                     value = serial,
@@ -250,8 +266,14 @@ fun ManualSensorEntryDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(batch + serial) },
-                enabled = batchValid && serialValid,
+                // GS1 Pro manual identity is the (21) serial alone: the parser
+                // rejects the batch+serial concatenation other types use
+                // (26 chars, outside the serial window), which fabricated a
+                // wrong identity. GS1 Pro has no batch field in this dialog.
+                onClick = {
+                    onConfirm(if (type == SibionicsType.GS1PRO) serial else batch + serial)
+                },
+                enabled = serialValid && (batchValid || type == SibionicsType.GS1PRO),
                 shapes = paperButtonShapes(),
                 contentPadding = ButtonDefaults.TextButtonContentPadding
             ) {
@@ -440,36 +462,6 @@ fun SibionicsSetupWizard(
     var selectedType by remember { mutableStateOf(SibionicsType.EU) }
     var sensorName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    fun beginGs3(raw: String?, address: String?, bleName: String?) {
-        val text = when {
-            !raw.isNullOrBlank() && selectedType.acceptsSetupQr(raw) -> raw
-            !bleName.isNullOrBlank() -> "GJ,GS3*-SETUP,GNL,$bleName"
-            else -> null
-        }
-        val name = text?.let { Natives.gs3nfc(Sib3Scan.payloadForText(it)) }
-        if (name.isNullOrEmpty()) {
-            Applic.Toaster(context.getString(R.string.gs3_not_recognized))
-            return
-        }
-        if (!address.isNullOrBlank()) {
-            val ptr = Natives.getdataptr(name)
-            if (ptr != 0L) {
-                try {
-                    Natives.setDeviceAddress(ptr, address)
-                } finally {
-                    Natives.freedataptr(ptr)
-                }
-            }
-        }
-        if (Natives.getusebluetooth()) SensorBluetooth.updateDevices() else Natives.updateUsedSensors()
-        sensorName = name
-        currentStep = SibionicsSetupStep.CONNECTING
-        Applic.Toaster(context.getString(R.string.gs3_sensor_added, name))
-        scope.launch {
-            kotlinx.coroutines.delay(1500)
-            onComplete()
-        }
-    }
     val handleDismiss: () -> Unit = onDismiss
     val handleBack: () -> Unit = {
         when (currentStep) {
@@ -512,8 +504,6 @@ fun SibionicsSetupWizard(
                     onNavigateToReadiness = onNavigateToReadiness,
                     onTypeSelected = { type ->
                         selectedType = type
-                    },
-                    onNext = {
                         currentStep = SibionicsSetupStep.SCAN_SENSOR
                     },
                 )
@@ -522,9 +512,6 @@ fun SibionicsSetupWizard(
                     compact = ui.compact,
                     selectedType = selectedType,
                     onManagedEntry = { raw, device ->
-                        if (selectedType == SibionicsType.GS3) {
-                            beginGs3(raw, device?.address, device?.name)
-                        } else {
                         val record = SibionicsRegistry.addSensorAndStart(
                             context = context.applicationContext,
                             rawInput = raw,
@@ -542,12 +529,8 @@ fun SibionicsSetupWizard(
                             kotlinx.coroutines.delay(1500)
                             onComplete()
                         }
-                        }
                     },
                     onBleDeviceEntry = { device ->
-                        if (selectedType == SibionicsType.GS3) {
-                            beginGs3(null, device.address, device.name)
-                        } else {
                         val record = SibionicsRegistry.addSensorAndStart(
                             context = context.applicationContext,
                             rawInput = device.name,
@@ -564,7 +547,6 @@ fun SibionicsSetupWizard(
                         scope.launch {
                             kotlinx.coroutines.delay(1500)
                             onComplete()
-                        }
                         }
                     }
                 )
@@ -606,16 +588,8 @@ fun ScanSensorStep(
     }
     val sibionics2Label = stringResource(SibionicsType.SIBIONICS2.displayNameRes)
     val selectedTypeLabel = stringResource(selectedType.displayNameRes)
-    var gs3Account by remember { mutableStateOf(GetGS3ID.current()) }
-    fun accountReady(): Boolean {
-        if (selectedType != SibionicsType.GS3 || GetGS3ID.save(gs3Account)) return true
-        scanRejection = context.getString(R.string.gs3_account_bad)
-        return false
-    }
     val submitManagedQr: (String) -> Boolean = { raw ->
-        if (!accountReady()) {
-            false
-        } else if (selectedType.acceptsSetupQr(raw)) {
+        if (selectedType.acceptsSetupQr(raw)) {
             scanRejection = null
             onManagedEntry(raw, selectedBleDevice)
             true
@@ -709,7 +683,7 @@ fun ScanSensorStep(
     ) {
         item {
             Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
-            InlineQrScannerCard(
+            if (selectedType.codeSetup) InlineQrScannerCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (compact) 320.dp else 380.dp),
@@ -725,14 +699,15 @@ fun ScanSensorStep(
             )
             Text(
                 text = scanRejection
-                    // The split generation needs the transmitter connection code; the generic
-                    // text sends the user to the sensor box, whose code is then rejected.
-                    ?: if (selectedType == SibionicsType.SIBIONICS2) {
-                        stringResource(R.string.scan_sensor_instruction_sibionics2)
-                    } else if (selectedType == SibionicsType.GS3) {
-                        stringResource(R.string.gs3_scan_instruction)
-                    } else {
-                        stringResource(R.string.scan_sensor_instruction)
+                    // Each setup flow has its own copy; Sibionics 2 needs the transmitter code,
+                    // while the generic string points at the sensor packaging.
+                    ?: when {
+                        selectedType == SibionicsType.SIBIONICS2 ->
+                            stringResource(R.string.scan_sensor_instruction_sibionics2)
+                        selectedType == SibionicsType.GS1PRO ->
+                            stringResource(R.string.scan_sensor_instruction_gs1procn)
+                        !selectedType.codeSetup -> stringResource(R.string.scan_sensor_instruction_gs3cn)
+                        else -> stringResource(R.string.scan_sensor_instruction)
                     },
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
@@ -748,17 +723,6 @@ fun ScanSensorStep(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 8.dp),
             ) {
-                if (selectedType == SibionicsType.GS3) {
-                    OutlinedTextField(
-                        value = gs3Account,
-                        onValueChange = { gs3Account = it.filter { ch -> ch.isDigit() }.take(18) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.gs3_account_label)) },
-                        placeholder = { Text(stringResource(R.string.gs3_account_hint)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                }
                 OutlinedButton(
                     onClick = {
                         bleProbeDevices = emptyList()
@@ -830,9 +794,7 @@ fun ScanSensorStep(
 
                 if (selectedBleDevice != null) {
                     Button(
-                        onClick = {
-                            if (accountReady()) onBleDeviceEntry(selectedBleDevice)
-                        },
+                        onClick = { onBleDeviceEntry(selectedBleDevice) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = buttonHeight),
@@ -850,7 +812,7 @@ fun ScanSensorStep(
             }
         }
 
-        item {
+        if (selectedType.codeSetup) item {
             Spacer(modifier = Modifier.height(sectionGap))
             // Add Gallery Button
             OutlinedButton(
@@ -892,14 +854,12 @@ fun SelectTypeStep(
     selectedType: SibionicsType,
     onNavigateToReadiness: () -> Unit,
     onTypeSelected: (SibionicsType) -> Unit,
-    onNext: () -> Unit,
 ) {
     val horizontalPadding = if (compact) 16.dp else 24.dp
     // The container's own padding, so Continue keeps a full 16 dp off the navigation bar.
     val verticalPadding = 16.dp
     val listGap = if (compact) 12.dp else 16.dp
     val cardPadding = if (compact) 16.dp else 20.dp
-    val buttonHeight = 48.dp
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -954,21 +914,6 @@ fun SelectTypeStep(
         }
 
         Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
-
-        // Full-width Next button (M3 Expressive - prominent primary action)
-        Button(
-            onClick = onNext,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = buttonHeight),
-            shapes = paperButtonShapes(),
-            contentPadding = ButtonDefaults.ContentPadding,
-        ) {
-            Text(
-                text = stringResource(R.string.continue_action),
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
     }
 }
 

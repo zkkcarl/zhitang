@@ -104,14 +104,20 @@ internal data class PeerSensorChartSeries(
 
 /** The whole data-to-model pipeline, in one place so it can run on any thread. */
 internal fun resolveDashboardChart(inputs: ChartResolutionInputs): ChartResolution {
-    val renderData = buildSmoothedChartData(inputs.safeData, inputs.graphSmoothingMinutes, inputs.graphCollapseMinutes)
+    val renderData = buildSmoothedChartData(
+        inputs.safeData, inputs.graphSmoothingMinutes, inputs.graphCollapseMinutes,
+        causal = inputs.graphUseCausal, mgdlPerUnit = inputs.graphMgdlPerUnit,
+    )
     val peerChartSeries = inputs.multiSensorDisplay.series.mapNotNull { series ->
         if (series.points.size < 2) return@mapNotNull null
         PeerSensorChartSeries(
             sensorId = series.sensorId,
             viewMode = series.viewMode,
             color = Color(series.colorArgb),
-            points = buildSmoothedChartData(series.points, inputs.graphSmoothingMinutes, inputs.graphCollapseMinutes)
+            points = buildSmoothedChartData(
+                series.points, inputs.graphSmoothingMinutes, inputs.graphCollapseMinutes,
+                causal = inputs.graphUseCausal, mgdlPerUnit = inputs.graphMgdlPerUnit,
+            )
         )
     }
     val chartModel = buildDashboardChartModel(
@@ -202,24 +208,56 @@ internal fun primaryTracePalette(
 internal fun buildSmoothedChartData(
     points: List<GlucosePoint>,
     smoothingMinutes: Int,
-    collapseMinutes: Int
-): List<GlucosePoint> = com.zkcarl.zhitang.GlucoseSmoothing.smooth(
-    points = points,
-    smoothingMinutes = smoothingMinutes,
-    collapseMinutes = collapseMinutes,
-    timestamp = { it.timestamp },
-    value = { it.value },
-    rawValue = { it.rawValue },
-    sensorSerial = { it.sensorSerial },
-    sameSensor = SensorIdentity::matches,
-    withValues = { point, auto, raw ->
-        point.copy(
-            value = auto,
-            rawValue = raw,
-            uncertainty = point.uncertainty?.shifted(auto - point.value),
+    collapseMinutes: Int,
+    causal: Boolean = false,
+    mgdlPerUnit: Float = 1f,
+): List<GlucosePoint> {
+    if (causal && smoothingMinutes > 0) {
+        val shared = points.map { it.toSharedGlucosePoint() }
+        var rendered = com.zkcarl.zhitang.DataSmoothing.smoothNativePointsCausal(
+            shared, smoothingMinutes, false, mgdlPerUnit,
         )
+        if (collapseMinutes > 0) {
+            rendered = com.zkcarl.zhitang.DataSmoothing.collapsePointsForDisplay(rendered, collapseMinutes)
+        }
+        val originalByTime = points.associateBy { it.timestamp }
+        return rendered.map { src ->
+            val original = originalByTime[src.timestamp]
+            if (original != null) {
+                original.copy(
+                    value = src.value,
+                    rawValue = src.rawValue,
+                    uncertainty = original.uncertainty?.shifted(src.value - original.value),
+                )
+            } else {
+                GlucosePoint(
+                    value = src.value,
+                    time = "",
+                    timestamp = src.timestamp,
+                    rawValue = src.rawValue,
+                    sensorSerial = src.sensorSerial,
+                )
+            }
+        }
     }
-)
+    return com.zkcarl.zhitang.GlucoseSmoothing.smooth(
+        points = points,
+        smoothingMinutes = smoothingMinutes,
+        collapseMinutes = collapseMinutes,
+        timestamp = { it.timestamp },
+        value = { it.value },
+        rawValue = { it.rawValue },
+        sensorSerial = { it.sensorSerial },
+        sameSensor = SensorIdentity::matches,
+        withValues = { point, auto, raw ->
+            point.copy(
+                value = auto,
+                rawValue = raw,
+                uncertainty = point.uncertainty?.shifted(auto - point.value),
+            )
+        }
+    )
+}
 
 /** The whole timeline's first and last reading, for a chart handed only a window of it. */
 data class ChartDataBounds(val earliestMs: Long, val latestMs: Long)

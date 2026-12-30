@@ -12,7 +12,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 cpp = root / 'Common/src/main/cpp'
-source = (cpp / 'SensorGlucoseData.hpp').read_text()
+source = (cpp / 'SensorGlucoseData.hpp').read_text(encoding='utf-8')
 
 
 def extract(signature, source=source):
@@ -37,12 +37,12 @@ methods = '\n'.join(extract(s) for s in [
 sensor = '\n'.join([fields, constants, methods])
 # From the JNI call down to the backend's verdict on the frame.
 frames = '\n'.join([
-    extract('const AlgorithmResults *  libre2stream::processTooth(', (cpp / 'libre2.cpp').read_text()),
-    extract('extern "C" JNIEXPORT jlong JNICALL fromjava(processTooth)(', (cpp / 'g.cpp').read_text()),
+    extract('const AlgorithmResults *  libre2stream::processTooth(', (cpp / 'libre2.cpp').read_text(encoding='utf-8')),
+    extract('extern "C" JNIEXPORT jlong JNICALL fromjava(processTooth)(', (cpp / 'g.cpp').read_text(encoding='utf-8')),
 ])
 with tempfile.TemporaryDirectory(prefix='libre2-processing-') as directory:
     for name in ['libre2-processing', 'libre2-frames', 'libre2-wear']:
-        fixture = (root / f'tools/fixtures/{name}.cpp').read_text()
+        fixture = (root / f'tools/fixtures/{name}.cpp').read_text(encoding='utf-8')
         fixture = fixture.replace('/* SENSOR_METHODS */', sensor).replace('/* FRAME_METHODS */', frames)
         test = Path(directory) / f'{name}.cpp'
         binary = Path(directory) / name

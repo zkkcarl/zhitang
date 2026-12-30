@@ -126,15 +126,16 @@ fun Modifier.v3ChromeBlur(
     // Under-blur wash so regular tint (~0.73/0.80) still hides busy scroll-under noise.
     // Alpha ≈ 0.22 dark / 0.28 light; home chrome keeps a clear stack.
     val wash = when {
-        !elevated -> null
-        dark -> AppTokensV3.surface1Dark.copy(alpha = 0.22f)
-        else -> Color(0x47FFFFFF)
+        elevated && dark -> AppTokensV3.surface1Dark.copy(alpha = 0.22f)
+        elevated -> AppTokensV3.surface1Light.copy(alpha = 0.72f)
+        dark -> null
+        else -> AppTokensV3.bgLight.copy(alpha = 0.58f)
     }
     val sheen = when {
         elevated && dark -> Color(0x55FFFFFF)
-        elevated -> Color(0x99FFFFFF)
+        elevated -> Color(0x33FFFFFF)
         dark -> Color(0x48FFFFFF)
-        else -> Color(0x88FFFFFF)
+        else -> Color(0x22FFFFFF)
     }
     val rim = if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight
     this

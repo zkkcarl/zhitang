@@ -18,16 +18,33 @@ import java.util.Locale
 import java.util.UUID
 
 object AnytimeConstants {
-    // Precompiled once. These were built inline on every call, and because
-    // SensorIdentity.matches -> managedMatches asks every driver adapter to
-    // canonicalise both ids, a single identity comparison compiled a fresh
-    // java.util.regex.Pattern (ICU native) per adapter per side. A stuck-main-thread
-    // stack dump landed in Pattern.compile beneath canonicalSensorId, and that path
-    // runs per reading, per sensor, per UI snapshot and per notification build.
-    private val MAC_WITH_COLONS: Regex = Regex("^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$", RegexOption.IGNORE_CASE)
-    private val PLAIN_HEX_12_16: Regex = Regex("^[0-9A-F]{12,16}$", RegexOption.IGNORE_CASE)
-    private val PLAIN_HEX_12: Regex = Regex("^[0-9A-F]{12}$", RegexOption.IGNORE_CASE)
-    private val PLAIN_HEX_12_16_CASE_SENSITIVE: Regex = Regex("^[0-9A-F]{12,16}$")
+    // Pure ASCII matchers instead of java.util.regex.Pattern / ICU native compilation:
+    // SensorIdentity.matches -> managedMatches asks every driver adapter to canonicalise
+    // ids, and even precompiled Regex objects cost ~60ms on first class-init on the main thread.
+    private fun isHexChar(c: Char, allowLower: Boolean = true): Boolean =
+        c in '0'..'9' || c in 'A'..'F' || (allowLower && c in 'a'..'f')
+
+    private fun isMacWithColons(s: String): Boolean {
+        if (s.length != 17) return false
+        for (i in 0 until 17) {
+            val c = s[i]
+            if (i % 3 == 2) {
+                if (c != ':') return false
+            } else if (!isHexChar(c)) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun isPlainHex(s: String, minLen: Int, maxLen: Int, allowLower: Boolean = true): Boolean {
+        val len = s.length
+        if (len < minLen || len > maxLen) return false
+        for (i in 0 until len) {
+            if (!isHexChar(s[i], allowLower)) return false
+        }
+        return true
+    }
 
     // ---- Logging tag ----
 
@@ -394,6 +411,9 @@ object AnytimeConstants {
     /** Linear fallback Auto floor only; Raw remains unclamped and native values bypass this. */
     const val ALGO_MMOL_FLOOR = 2.2
 
+    /** Lowest glucose the CT3 native port reports; anything below is clamped to it. */
+    const val CT3_NATIVE_MMOL_FLOOR = 1.7f
+
     // ---- CT-14 empirical model (Apex/Blueberry reference, 2026-09-14) ----
     //
     // "CT-14" is the product (transmitter names SN04/SN08/SN20/SN48/SN50/SN52 in
@@ -521,6 +541,8 @@ object AnytimeConstants {
         FamilyEntry("SN91", Family.CT3_ULTRASONIC, 10, 6740),
         FamilyEntry("SN96", Family.CT3_ULTRASONIC, 12, 6740),
         FamilyEntry("SN98", Family.CT3_ULTRASONIC, 12, 6740),
+        // Not in the vendor catalog; classified by its SN96/SN98 siblings.
+        FamilyEntry("SN99", Family.CT3_ULTRASONIC, 12, 6740),
         // ---- CT4 (voltage-switching) ----
         FamilyEntry("SN72", Family.CT4, 10, 7220),
         FamilyEntry("SN76", Family.CT4, 10, 7220),
@@ -596,8 +618,8 @@ object AnytimeConstants {
         val trimmed = name?.trim().orEmpty()
         if (trimmed.isEmpty()) return false
         if (isProvisionalSensorId(trimmed)) return true
-        return MAC_WITH_COLONS.matches(trimmed) ||
-            PLAIN_HEX_12_16.matches(trimmed)
+        return isMacWithColons(trimmed) ||
+            isPlainHex(trimmed, 12, 16)
     }
 
     @JvmStatic
@@ -612,10 +634,10 @@ object AnytimeConstants {
     fun canonicalSensorId(sensorId: String?): String {
         val trimmed = sensorId?.trim().orEmpty()
         if (trimmed.isEmpty()) return ""
-        if (MAC_WITH_COLONS.matches(trimmed)) {
+        if (isMacWithColons(trimmed)) {
             return trimmed.uppercase(Locale.US).replace(":", "")
         }
-        if (PLAIN_HEX_12_16.matches(trimmed)) {
+        if (isPlainHex(trimmed, 12, 16)) {
             return trimmed.uppercase(Locale.US).take(MAX_NATIVE_SENSOR_ID_CHARS)
         }
         return trimmed
@@ -624,7 +646,7 @@ object AnytimeConstants {
     @JvmStatic
     fun macAddressFromSensorId(sensorId: String?): String? {
         val canonical = canonicalSensorId(sensorId)
-        if (!PLAIN_HEX_12.matches(canonical)) return null
+        if (!isPlainHex(canonical, 12, 12)) return null
         return canonical.chunked(2).joinToString(":")
     }
 
@@ -647,7 +669,7 @@ object AnytimeConstants {
     @JvmStatic
     fun deriveInitialSensorId(deviceName: String?, address: String?): String {
         val addr = canonicalSensorId(address)
-        if (addr.isNotEmpty() && PLAIN_HEX_12_16_CASE_SENSITIVE.matches(addr)) return addr
+        if (addr.isNotEmpty() && isPlainHex(addr, 12, 16, allowLower = false)) return addr
         val fallback = deviceName?.trim().orEmpty()
             .uppercase(Locale.US)
             .filter { it.isLetterOrDigit() }
@@ -681,6 +703,7 @@ object AnytimeConstants {
     const val PREF_DEVICE_NAME_PREFIX = "anytime_device_name_"
     const val PREF_TRANSMITTER_VERSION_PREFIX = "anytime_tx_version_"
     const val PREF_BOUND_PREFIX = "anytime_bound_"
+    const val PREF_PENDING_KR_PUSH_PREFIX = "anytime_pending_kr_push_"
     const val PREF_REF_BG_MGDL_TIMES10_PREFIX = "anytime_ref_bg_x10_"
     const val PREF_REF_BG_GLUCOSE_ID_PREFIX = "anytime_ref_bg_id_"
     const val PREF_REF_BG_APPLIED_GLUCOSE_ID_PREFIX = "anytime_ref_bg_applied_id_"
@@ -690,6 +713,8 @@ object AnytimeConstants {
     const val PREF_CALIBRATOR_FILTERED_PREV_PREFIX = "anytime_calib_filtered_"
     const val PREF_CALIBRATOR_LAST_ID_PREFIX = "anytime_calib_last_id_"
     const val PREF_CT3_NATIVE_STATE_PREFIX = "anytime_ct3_native_state_"
+    const val PREF_CT3_PROVISIONAL_PREFIX = "anytime_ct3_provisional_"
+    const val PREF_CT3_STOCK_PREFIX = "anytime_ct3_stock_"
     const val PREF_TEMPERATURE_HISTORY_PREFIX = "anytime_temp_history_"
     const val PREF_CT5_CIPHER_KEY_PREFIX = "anytime_ct5_cipher_"
 

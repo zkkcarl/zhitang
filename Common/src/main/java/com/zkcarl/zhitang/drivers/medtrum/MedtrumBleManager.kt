@@ -41,8 +41,12 @@ import com.zkcarl.zhitang.HistorySyncAccess
 import com.zkcarl.zhitang.LiveReadingLanes
 import com.zkcarl.zhitang.Log
 import com.zkcarl.zhitang.Natives
+import com.zkcarl.zhitang.R
+import com.zkcarl.zhitang.SensorBluetooth
+import com.zkcarl.zhitang.SensorOwnershipRuntime
 import com.zkcarl.zhitang.SuperGattCallback
 import com.zkcarl.zhitang.UiRefreshBus
+import com.zkcarl.zhitang.drivers.ManagedSensorStatusText
 import com.zkcarl.zhitang.drivers.ManagedSensorUiFamily
 import com.zkcarl.zhitang.drivers.VirtualGlucoseSensorBridge
 import com.zkcarl.zhitang.drivers.reconnect.BleReconnectWakeBridge
@@ -256,14 +260,22 @@ class MedtrumBleManager(
     }
 
     override fun getDetailedBleStatus(): String = when (phase) {
-        Phase.IDLE -> if (mActiveBluetoothDevice == null) "Searching" else "Idle"
-        Phase.CONNECTING -> "Connecting"
-        Phase.DISCOVERING -> "Discovering services"
-        Phase.SUBSCRIBING -> "Subscribing"
-        Phase.AUTH -> "Authenticating"
-        Phase.SYNCING -> "Syncing time"
-        Phase.STREAMING -> if (lastCgmElapsedAtMs > 0L) "Connected" else "Waiting for data"
-        Phase.ERROR -> "Error"
+        Phase.IDLE -> if (mActiveBluetoothDevice == null) {
+            ManagedSensorStatusText.get(R.string.sensor_status_searching, "Searching")
+        } else {
+            ManagedSensorStatusText.get(R.string.sensor_status_idle, "Idle")
+        }
+        Phase.CONNECTING -> ManagedSensorStatusText.get(R.string.sensor_status_connecting, "Connecting")
+        Phase.DISCOVERING -> ManagedSensorStatusText.get(R.string.sensor_status_discovering_services, "Discovering services")
+        Phase.SUBSCRIBING -> ManagedSensorStatusText.get(R.string.sensor_status_subscribing, "Subscribing")
+        Phase.AUTH -> ManagedSensorStatusText.get(R.string.sensor_status_authenticating, "Authenticating")
+        Phase.SYNCING -> ManagedSensorStatusText.get(R.string.sensor_status_syncing_time, "Syncing time")
+        Phase.STREAMING -> if (lastCgmElapsedAtMs > 0L) {
+            ManagedSensorStatusText.get(R.string.status_connected, "Connected")
+        } else {
+            ManagedSensorStatusText.get(R.string.sensor_status_waiting_for_data, "Waiting for data")
+        }
+        Phase.ERROR -> ManagedSensorStatusText.get(R.string.sensor_status_error, "Error")
     }
 
     override fun getConnectionStatus(): String = getDetailedBleStatus()
@@ -272,6 +284,10 @@ class MedtrumBleManager(
         phase == Phase.STREAMING || phase == Phase.SYNCING
 
     override fun getBatteryMillivolts(): Int = batteryMillivolts
+
+    // Nano CGM_DATA notifications, not the readState keepalive:
+    // https://www.medtrum.com/product/nano-cgm-system (MD3658).
+    override fun getReadingIntervalMinutes(): Int = 2
 
     @Volatile private var sensorStartMs = 0L
 
@@ -614,6 +630,7 @@ class MedtrumBleManager(
     @Synchronized
     override fun connectDevice(delayMillis: Long): Boolean {
         if (stop) return false
+        if (SensorOwnershipRuntime.blocksLocalConnection(SerialNumber)) return false
         if (authGaveUp || deviceRejected) {
             Log.i(TAG, "Not connecting: ${if (deviceRejected) "device rejected" else "AUTH gave up"}, waiting for a user reconnect")
             return false
@@ -685,6 +702,7 @@ class MedtrumBleManager(
         }
         connectTime = System.currentTimeMillis()
         phase = Phase.DISCOVERING
+        h.post { SensorBluetooth.stopScanIfIdle() }
         h.postDelayed({
             if (phase == Phase.DISCOVERING && mBluetoothGatt === gatt) {
                 val started = runCatching { gatt.discoverServices() }

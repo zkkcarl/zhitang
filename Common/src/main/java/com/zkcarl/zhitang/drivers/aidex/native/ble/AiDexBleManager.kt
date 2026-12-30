@@ -896,6 +896,8 @@ class AiDexBleManager(
         }
     }
 
+    override fun getReadingIntervalMinutes(): Int = (EXPECTED_LIVE_INTERVAL_MS / 60_000L).toInt()
+
     override fun supportsCustomAlgorithm(): Boolean = true
     internal fun appliedHistorySelection(): AiDexAlgorithmSelection = algorithmRuntime.controller.appliedSelection
     internal fun <T> withHistoryImportLock(work: () -> T): T = synchronized(algorithmRuntime.controller.lock) {
@@ -6488,7 +6490,7 @@ class AiDexBleManager(
         connectTime = 0L; connectElapsedMs = 0L
         resetConnectionRuntimeState(reason = "bluetooth-adapter-off", resetInvalidSetupCounter = false)
         setPhase(Phase.IDLE)
-        constatstatusstr = "Bluetooth off"
+        constatstatusstr = Applic.app?.getString(R.string.status_bluetooth_off) ?: "Bluetooth off"
         UiRefreshBus.requestStatusRefresh()
     }
 

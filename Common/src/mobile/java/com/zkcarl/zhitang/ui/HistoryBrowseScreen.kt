@@ -585,38 +585,24 @@ fun HistoryBrowseScreen(
     // The reading rows' "Δ", the dashboard's setting and function: null while the
     // setting is off, so the row's slot stays hidden exactly as it does today. The
     // index is built once per history; the visible window only asks it.
-    // The Δ states a movement, so it reads the reading as the app reasons with it rather
-    // than as it was stored — the same series the dashboard, the notification and the delta
-    // alarms use. Built once per history alongside the index it feeds. Not thinned: the
-    // rows list every stored reading, and each row's Δ must start from that row's own reading.
-    val evaluationMgdlPerUnit = if (com.zkcarl.zhitang.ui.util.GlucoseFormatter.isMmol(unit)) {
-        com.zkcarl.zhitang.ui.util.GlucoseFormatter.MGDL_PER_MMOL
-    } else {
-        1f
-    }
-    val evaluationHistory = remember(sortedHistory, evaluationSmoothingMinutes, evaluationCausal, evaluationMgdlPerUnit) {
-        buildSmoothedConsumerHistory(
-            points = sortedHistory,
-            evaluationSmoothingMinutes = evaluationSmoothingMinutes,
-            evaluationCollapseMinutes = 0,
-            causal = evaluationCausal,
-            mgdlPerUnit = evaluationMgdlPerUnit,
-        )
-    }
-    val rowDeltaIndex = remember(showRowDelta, evaluationHistory) {
+    // The Δ is the hero's measured calibrated change at that stored reading, not
+    // the smoothed evaluation series. The index is built once per history; the
+    // visible window only asks it.
+    val rowDeltaIndex = remember(showRowDelta, sortedHistory) {
         if (showRowDelta) {
             RowDeltaIndex(
-                evaluationHistory,
+                sortedHistory,
                 sameSensor = SensorIdentity::matches,
                 isShared = { HistoryRepository.isImportedHistorySerial(it) }
             )
         } else null
     }
-    val rowDeltas = remember(rowDeltaIndex, visibleTimelineRows, unit, deltaIntervalMinutes) {
+    val rowDeltas = remember(rowDeltaIndex, visibleTimelineRows, unit, deltaIntervalMinutes, viewMode) {
         rowDeltaIndex?.deltasFor(
             visibleTimelineRows.mapNotNull(TimelineRowItem::point),
             com.zkcarl.zhitang.ui.util.GlucoseFormatter.isMmol(unit),
-            deltaIntervalMinutes
+            deltaIntervalMinutes,
+            viewMode,
         ).orEmpty()
     }
     // Not keyed on the history: the markers do not depend on it, and keying on

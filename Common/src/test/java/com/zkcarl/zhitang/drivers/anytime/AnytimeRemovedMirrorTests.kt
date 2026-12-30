@@ -308,6 +308,29 @@ class AnytimeMirrorTestNatives {
         var historyValues = emptyList<Float>()
         var removed = false
         var acceptWrite = true
+        var lossAlarm = false
+        var alarmLow = 70f
+
+        @JvmStatic @Implementation
+        fun alarmlow(): Float = alarmLow
+
+        @JvmStatic @Implementation
+        fun alarmverylow(): Float = 55f
+
+        @JvmStatic @Implementation
+        fun alarmhigh(): Float = 180f
+
+        @JvmStatic @Implementation
+        fun alarmveryhigh(): Float = 250f
+
+        @JvmStatic @Implementation
+        fun hasalarmloss(): Boolean = lossAlarm
+
+        @JvmStatic @Implementation
+        fun readalarmsuspension(type: Int): Short = 30
+
+        @JvmStatic @Implementation
+        fun lastglucosetime(): Long = 0L
 
         @JvmStatic @Implementation
         fun __staticInitializer__() = Unit
@@ -354,7 +377,7 @@ class AnytimeMirrorTestNatives {
             assertEquals(SENSOR_ID, sensorId)
             events += "history"
             historyValues = glucoses.toList()
-            return timestamps.size
+            return if (acceptWrite) timestamps.size else 0
         }
 
         @JvmStatic @Implementation

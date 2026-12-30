@@ -1057,10 +1057,17 @@ public class Notify {
     private static final class AlarmLaunchResult {
         final boolean directStarted;
         final boolean queued;
+        /** The window should open by itself, so Alarm mode needs no notification yet. */
+        final boolean windowExpected;
 
         AlarmLaunchResult(boolean directStarted, boolean queued) {
+            this(directStarted, queued, directStarted || queued);
+        }
+
+        AlarmLaunchResult(boolean directStarted, boolean queued, boolean windowExpected) {
             this.directStarted = directStarted;
             this.queued = queued;
+            this.windowExpected = windowExpected;
         }
 
         boolean startedOrQueued() {
@@ -3399,7 +3406,7 @@ public class Notify {
 
                 boolean skipBanner = !AlertDeliveryPolicy.shouldPostAlertNotification(
                         mode,
-                        alarmLaunchResult.startedOrQueued());
+                        alarmLaunchResult.windowExpected);
 
                 // 2. Heads-Up Notification (Separate) - This is what standard alerts do!
                 // Only if we shouldn't skip the banner (Notification mode, Both mode, or Alarm
@@ -3596,15 +3603,16 @@ public class Notify {
         final boolean modeWantsWindow = AlertDeliveryPolicy.shouldAttemptAlarmWindow(
                 normalizeDeliveryMode(deliveryMode));
         if (!AlarmLaunchStrategy.shouldQueueBackup(directStartIsReliable) && !modeWantsWindow) {
-            return new AlarmLaunchResult(directStarted, false);
+            return new AlarmLaunchResult(directStarted, false, directStarted);
         }
         if (!AlarmLaunchStrategy.shouldQueueBackup(directStartIsReliable) && directStarted && alarmUiVisible) {
             // Window already confirmed on-screen; no need for a second launch.
-            return new AlarmLaunchResult(directStarted, false);
+            return new AlarmLaunchResult(directStarted, false, true);
         }
         final boolean queued = queueAlarmActivityLaunch(glucoseValue, alarmMessage, rate, alertTypeId,
                 customAlertId, deliveryMode);
-        return new AlarmLaunchResult(directStarted, queued);
+        return new AlarmLaunchResult(directStarted, queued,
+                AlarmLaunchStrategy.isWindowExpected(directStarted || queued, directStartIsReliable, isWearable));
     }
 
     private static boolean showpopupalarm(String glucoseValue, String alarmMessage, float rate, int alertTypeId) {
@@ -3711,9 +3719,10 @@ public class Notify {
                 alarmLaunchResult = launchOrQueueAlarmActivityResult(alarmGlucoseValue, message, rate, kind, null,
                         deliveryMode);
                 if (doLog)
-                    Log.i(LOG_ID, "Alert Debug: alarm window started=" + alarmLaunchResult.startedOrQueued()
+                    Log.i(LOG_ID, "Alert Debug: alarm window requested=" + alarmLaunchResult.startedOrQueued()
                             + " direct=" + alarmLaunchResult.directStarted
-                            + " queued=" + alarmLaunchResult.queued);
+                            + " queued=" + alarmLaunchResult.queued
+                            + " expected=" + alarmLaunchResult.windowExpected);
                 if (!alarmLaunchResult.startedOrQueued() && doLog) {
                     Log.i(LOG_ID, "Alert Debug: AlarmActivity launch failed, using notification fallback");
                 }
@@ -3721,7 +3730,7 @@ public class Notify {
 
             skipBanner = !AlertDeliveryPolicy.shouldPostAlertNotification(
                     deliveryMode,
-                    alarmLaunchResult.startedOrQueued());
+                    alarmLaunchResult.windowExpected);
             if (doLog)
                 Log.i(LOG_ID, "Alert Debug: skipBanner=" + skipBanner);
             if (skipBanner) {

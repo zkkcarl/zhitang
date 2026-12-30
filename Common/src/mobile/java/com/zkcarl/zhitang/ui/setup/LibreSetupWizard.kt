@@ -12,6 +12,8 @@ import com.zkcarl.zhitang.ui.components.IconButtonTooltip
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -269,6 +271,11 @@ fun LibreSetupWizard(
         ) {
             when (currentStep) {
                 0 -> {
+                    val activity = LocalActivity.current as? com.zkcarl.zhitang.MainActivity
+                    LifecycleResumeEffect(activity) {
+                        activity?.setLibreSetupComplete { onDismiss() }
+                        onPauseOrDispose { activity?.setLibreSetupComplete(null) }
+                    }
                     val accountReady = accountIdValue > 0L
                     Column(
                         modifier = Modifier

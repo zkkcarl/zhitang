@@ -445,6 +445,7 @@ fun StatsScreen(
                 summary = uiState.summary,
                 targets = uiState.targets,
                 unit = uiState.unit,
+                viewModel = viewModel,
                 onDismiss = { StatsArrangeMode.close() }
             )
         }
@@ -864,6 +865,7 @@ private fun ArrangeSheet(
     summary: StatsSummary,
     targets: StatsTargets,
     unit: GlucoseUnit,
+    viewModel: StatsViewModel,
     onDismiss: () -> Unit
 ) {
     // Built exactly like Show on Dashboard: default sheet state, no height of its own, the
@@ -923,7 +925,8 @@ private fun ArrangeSheet(
                     summary = summary,
                     targets = targets,
                     unit = unit,
-                    onDone = onDismiss
+                    onDone = onDismiss,
+                    onRangeChanged = { viewModel.refreshFromNative() }
                 )
             }
         }
@@ -939,19 +942,11 @@ private fun MetricsSection(
     targets: StatsTargets,
     unit: GlucoseUnit
 ) {
-    var showAll by rememberSaveable { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(emptySet<StatsMetric>()) }
-    // One drag state for both grids so a tile can be dragged across the fold, and one
-    // expansion set so the two halves agree about which tiles are open.
     val dragState = rememberMetricDragState(
         order = fullOrder,
         onReordered = StatsLayoutStore::setMetricOrder
     )
-    val rows = remember(metrics, wideMetrics) { packMetricRows(metrics, wideMetrics) }
-    val headMetrics = rows.take(StatsMetric.DEFAULT_VISIBLE_ROWS)
-        .flatMap { listOfNotNull(it.first, it.second) }
-    val tailMetrics = rows.drop(StatsMetric.DEFAULT_VISIBLE_ROWS)
-        .flatMap { listOfNotNull(it.first, it.second) }
 
     val toggleExpanded: (StatsMetric) -> Unit = { metric ->
         // A long press that turned into a drag must not also open the tile.
@@ -965,80 +960,19 @@ private fun MetricsSection(
             .fillMaxWidth()
             .animateContentSize()
     ) {
-        // The grid keeps its own even spacing; the disclosure below is deliberately not
-        // part of it.
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (metrics.isEmpty()) {
-                SectionEmptyLine(text = stringResource(R.string.stats_metrics_all_hidden))
-            } else {
-                MetricsGrid(
-                    metrics = headMetrics,
-                    wideMetrics = wideMetrics,
-                    summary = summary,
-                    targets = targets,
-                    unit = unit,
-                    expanded = expanded,
-                    onToggleExpanded = toggleExpanded,
-                    dragState = dragState
-                )
-            }
-
-            if (tailMetrics.isNotEmpty()) {
-                AnimatedVisibility(
-                    visible = showAll,
-                    enter = fadeIn(tween(180)) + expandVertically(tween(240)),
-                    exit = fadeOut(tween(140)) + shrinkVertically(tween(200))
-                ) {
-                    MetricsGrid(
-                        metrics = tailMetrics,
-                        wideMetrics = wideMetrics,
-                        summary = summary,
-                        targets = targets,
-                        unit = unit,
-                        expanded = expanded,
-                        onToggleExpanded = toggleExpanded,
-                        dragState = dragState
-                    )
-                }
-            }
-        }
-
-        // Back to the label and chevron this shipped with. Four attempts at replacing it
-        // with a bare glyph produced, in order: a disc with dead space round it, a strip
-        // that read as "scroll down", a full-bleed bar that ran into the tiles, and a
-        // chevron adrift in the gap between two cards. The label is what says this belongs
-        // to the metrics; the padding is tighter than before so it takes less room doing
-        // it.
-        if (tailMetrics.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(AppRadii.control))
-                    .clickable { showAll = !showAll }
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (showAll) {
-                        stringResource(R.string.stats_fewer_metrics)
-                    } else {
-                        stringResource(R.string.stats_more_metrics)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Icon(
-                    imageVector = if (showAll) Symbols.ExpandLessFilled else Symbols.ExpandMoreFilled,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+        if (metrics.isEmpty()) {
+            SectionEmptyLine(text = stringResource(R.string.stats_metrics_all_hidden))
+        } else {
+            MetricsGrid(
+                metrics = metrics,
+                wideMetrics = wideMetrics,
+                summary = summary,
+                targets = targets,
+                unit = unit,
+                expanded = expanded,
+                onToggleExpanded = toggleExpanded,
+                dragState = dragState
+            )
         }
     }
 }

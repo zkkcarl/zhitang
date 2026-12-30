@@ -377,6 +377,43 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
          */
         @Keep
         @JvmStatic
+        fun getDeletedPastHistoryTimestampsForSensorBlocking(
+            sensorSerial: String,
+            startTime: Long,
+            endTime: Long,
+        ): LongArray? {
+            val resolvedSerial = sensorSerial.takeIf { it.isNotBlank() } ?: return LongArray(0)
+            if (endTime < startTime) return LongArray(0)
+            return kotlinx.coroutines.runBlocking {
+                val serials = HistoryRepository().resolveQuerySensorSerials(resolvedSerial)
+                    .ifEmpty { listOf(resolvedSerial) }
+                runCatching {
+                    HistoryRepository().dao.getDeletedPastTimestampsForSensors(serials, startTime, endTime)
+                        .distinct()
+                        .sorted()
+                        .toLongArray()
+                }.getOrNull()
+            }
+        }
+
+        @Keep
+        @JvmStatic
+        fun getHistoryForSensorBlocking(
+            sensorSerial: String,
+            startTimeMs: Long,
+            isMmol: Boolean,
+        ): List<com.zkcarl.zhitang.GlucosePoint>? {
+            val resolvedSerial = sensorSerial.takeIf { it.isNotBlank() } ?: return null
+            return kotlinx.coroutines.runBlocking {
+                runCatching {
+                    HistoryRepository()
+                        .getHistoryForSensor(resolvedSerial, startTimeMs)
+                        .inDisplayUnit(isMmol)
+                        .map { p -> p.toSharedGlucosePoint() }
+                }.getOrNull()
+            }
+        }
+
         fun getHistoryTimestampsForSensorBlocking(
             sensorSerial: String,
             startTime: Long,
@@ -501,49 +538,73 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
 
         private val historyBatchLock = Any()
         private val pendingHistoryBatches = HashMap<String, ArrayList<HistoryReading>>()
+        private val pendingHistoryListeners = HashMap<String, ArrayList<com.zkcarl.zhitang.HistoryWriteListener>>()
         private val historyBatchFlushJobs = HashMap<String, kotlinx.coroutines.Job>()
 
-        private fun enqueueHistoryBatch(roomSerial: String, readings: List<HistoryReading>) {
+        private fun enqueueHistoryBatch(
+            roomSerial: String,
+            readings: List<HistoryReading>,
+            listener: com.zkcarl.zhitang.HistoryWriteListener? = null,
+        ) {
             val flushNow: List<HistoryReading>?
+            val listenersNow: List<com.zkcarl.zhitang.HistoryWriteListener>?
             synchronized(historyBatchLock) {
                 val pending = pendingHistoryBatches.getOrPut(roomSerial) { ArrayList() }
                 pending.addAll(readings)
+                if (listener != null) {
+                    pendingHistoryListeners.getOrPut(roomSerial) { ArrayList() }.add(listener)
+                }
                 if (pending.size >= HISTORY_BATCH_MAX_PENDING) {
                     historyBatchFlushJobs.remove(roomSerial)?.cancel()
                     flushNow = pendingHistoryBatches.remove(roomSerial)
+                    listenersNow = pendingHistoryListeners.remove(roomSerial)
                 } else {
                     flushNow = null
+                    listenersNow = null
                     if (!historyBatchFlushJobs.containsKey(roomSerial)) {
                         historyBatchFlushJobs[roomSerial] = historyBatchScope.launch {
                             kotlinx.coroutines.delay(HISTORY_BATCH_COALESCE_MS)
-                            val batch = synchronized(historyBatchLock) {
+                            val batch: List<HistoryReading>?
+                            val listeners: List<com.zkcarl.zhitang.HistoryWriteListener>?
+                            synchronized(historyBatchLock) {
                                 historyBatchFlushJobs.remove(roomSerial)
-                                pendingHistoryBatches.remove(roomSerial)
+                                batch = pendingHistoryBatches.remove(roomSerial)
+                                listeners = pendingHistoryListeners.remove(roomSerial)
                             }
-                            writeHistoryBatch(roomSerial, batch)
+                            writeHistoryBatch(roomSerial, batch, listeners)
                         }
                     }
                 }
             }
             if (flushNow != null) {
-                historyBatchScope.launch { writeHistoryBatch(roomSerial, flushNow) }
+                historyBatchScope.launch { writeHistoryBatch(roomSerial, flushNow, listenersNow) }
             }
         }
 
-        private suspend fun writeHistoryBatch(roomSerial: String, batch: List<HistoryReading>?) {
-            if (batch.isNullOrEmpty()) return
-            try {
+        private suspend fun writeHistoryBatch(
+            roomSerial: String,
+            batch: List<HistoryReading>?,
+            listeners: List<com.zkcarl.zhitang.HistoryWriteListener>? = null,
+        ) {
+            if (batch.isNullOrEmpty()) {
+                listeners?.forEach { it.onHistoryWriteSettled(com.zkcarl.zhitang.HistoryWriteOutcome.SKIPPED) }
+                return
+            }
+            val outcome = try {
                 HistoryRepository().storeReadingsReplacingSensorBuckets(
                     sensorSerial = roomSerial,
                     readings = batch,
                     bucketDurationMs = SENSOR_MINUTE_BUCKET_MS,
                 )
                 UiRefreshBus.requestDataRefresh()
+                com.zkcarl.zhitang.HistoryWriteOutcome.PERSISTED
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed storing history batch for $roomSerial", e)
+                com.zkcarl.zhitang.HistoryWriteOutcome.FAILED
             }
+            listeners?.forEach { runCatching { it.onHistoryWriteSettled(outcome) } }
         }
 
         /**
@@ -604,13 +665,15 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
             sensorSerial: String,
             timestamps: LongArray,
             values: FloatArray,
-            rawValues: FloatArray
+            rawValues: FloatArray,
+            listener: com.zkcarl.zhitang.HistoryWriteListener? = null,
         ) = storeHistoryBatchWithSourceAsync(
             sensorSerial,
             timestamps,
             values,
             rawValues,
             GlucoseReadingSource.SENSOR,
+            listener,
         )
 
         @JvmStatic
@@ -619,18 +682,19 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
             timestamps: LongArray,
             values: FloatArray,
             rawValues: FloatArray,
-            source: String
-        ) {
+            source: String,
+            listener: com.zkcarl.zhitang.HistoryWriteListener? = null,
+        ): com.zkcarl.zhitang.HistoryWriteOutcome {
             val roomSerial = SensorIdentity.resolveRoomStorageSensorId(sensorSerial) ?: sensorSerial
-            if (roomSerial.isBlank()) return
-            if (timestamps.isEmpty()) return
+            if (roomSerial.isBlank()) return com.zkcarl.zhitang.HistoryWriteOutcome.FAILED
+            if (timestamps.isEmpty()) return com.zkcarl.zhitang.HistoryWriteOutcome.SKIPPED
             if (timestamps.size != values.size || timestamps.size != rawValues.size) {
                 Log.w(
                     TAG,
                     "storeHistoryBatchAsync rejected mismatched arrays for $roomSerial " +
                         "(timestamps=${timestamps.size}, values=${values.size}, raw=${rawValues.size})"
                 )
-                return
+                return com.zkcarl.zhitang.HistoryWriteOutcome.FAILED
             }
 
             val readings = ArrayList<HistoryReading>(timestamps.size)
@@ -651,8 +715,9 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
                     )
                 )
             }
-            if (readings.isEmpty()) return
-            enqueueHistoryBatch(roomSerial, readings)
+            if (readings.isEmpty()) return com.zkcarl.zhitang.HistoryWriteOutcome.SKIPPED
+            enqueueHistoryBatch(roomSerial, readings, listener)
+            return com.zkcarl.zhitang.HistoryWriteOutcome.QUEUED
         }
 
         /** Resolved by name from [com.zkcarl.zhitang.HistorySyncAccess] — see [getHistoryTimestampsForSensorBlocking]. */
@@ -662,14 +727,30 @@ class HistoryRepository internal constructor(private val database: HistoryDataba
             sensorSerial: String,
             timestamps: LongArray,
             values: FloatArray,
-            rawValues: FloatArray
-        ): Boolean = storeHistoryBatchWithSourceBlocking(
-            sensorSerial,
-            timestamps,
-            values,
-            rawValues,
-            GlucoseReadingSource.SENSOR,
-        )
+            rawValues: FloatArray,
+            liveRate: com.zkcarl.zhitang.HistoryLiveRate? = null,
+        ): Boolean {
+            val stored = storeHistoryBatchWithSourceBlocking(
+                sensorSerial,
+                timestamps,
+                values,
+                rawValues,
+                GlucoseReadingSource.SENSOR,
+            )
+            if (stored && liveRate != null) {
+                val index = timestamps.indexOf(liveRate.timestampMs)
+                if (index >= 0) {
+                    storeReadingAsync(
+                        liveRate.timestampMs,
+                        values[index],
+                        rawValues[index],
+                        liveRate.mgdlPerMinute,
+                        sensorSerial,
+                    )
+                }
+            }
+            return stored
+        }
 
         @Keep
         @JvmStatic

@@ -30,15 +30,12 @@ import static android.view.View.GONE;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static com.zkcarl.zhitang.Applic.isWearable;
 import static com.zkcarl.zhitang.Applic.mgdLmult;
-import static com.zkcarl.zhitang.BuildConfig.libreVersion;
-import static com.zkcarl.zhitang.Libre3.libre3NFC;
 import static com.zkcarl.zhitang.Log.doLog;
 import static com.zkcarl.zhitang.Log.showbytes;
 import static com.zkcarl.zhitang.MainActivity.systembarBottom;
 import static com.zkcarl.zhitang.MainActivity.systembarLeft;
 import static com.zkcarl.zhitang.MainActivity.systembarRight;
 import static com.zkcarl.zhitang.MainActivity.systembarTop;
-import static com.zkcarl.zhitang.Natives.getlibreAccountIDnumber;
 import static com.zkcarl.zhitang.settings.Settings.removeContentView;
 import static com.zkcarl.zhitang.util.getbutton;
 import static com.zkcarl.zhitang.util.getlabel;
@@ -130,143 +127,25 @@ public class ScanNfcV {
     }
 
     static private int[] libre3scan(GlucoseCurve curve, MainActivity main, Vibrator vibrator, Tag tag) {
-        int value = 0;
-        int ret = 0x100000;
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            long streamptr;
-            streamptr = libre3NFC(tag);
-            vibrator.cancel();
-            if (streamptr == 2L) {
-                {
-                    if (doLog) {
-                        Log.i(LOG_ID, "streamptr==2");
-                    }
-                    ;
-                }
-                ;
-                ret = 0xFD;
-            } else {
-                if (libreVersion == 3) {
-                    if (streamptr >= 0L && streamptr < 7L) {
-                        switch ((int) (streamptr & 0xFFFFFFF)) {
-                            case 0: {
-                                if (getlibreAccountIDnumber() == 0) {
-                                    if (doLog)
-                                        Log.i(LOG_ID, "zero account ID");
-                                    ret = 0xF8;
-                                } else {
-                                    if (doLog)
-                                        Log.i(LOG_ID, "streamptr==0");
-                                    ret = 0xFA;
-                                }
-                            }
-                                ;
-                                break;
-                            case 1: {
-                                {
-                                    if (doLog) {
-                                        Log.i(LOG_ID, "streamptr==1");
-                                    }
-                                    ;
-                                }
-                                ;
-                                ret = 0xFB;
-                            }
-                                ;
-                                break;
-                            case 5: {
-                                {
-                                    if (doLog) {
-                                        Log.i(LOG_ID, "terminated");
-                                    }
-                                    ;
-                                }
-                                ;
-                                ret = 13;
-                                break;
-                            }
-                            case 6: {
-                                {
-                                    if (doLog) {
-                                        Log.i(LOG_ID, "ended");
-                                    }
-                                    ;
-                                }
-                                ;
-                                ret = 4;
-                                break;
-                            }
-                            default: {
-                                if (streamptr > 0L && streamptr < 4L) {
-                                    {
-                                        if (doLog) {
-                                            Log.i(LOG_ID, "0<streamptr<4");
-                                        }
-                                        ;
-                                    }
-                                    ;
-                                    ret = 0xFA;
-                                }
-                            }
-                        }
-                    } else {
-                        var name = Natives.getSensorName(streamptr);
-                        if (name == null) {
-                            {
-                                if (doLog) {
-                                    Log.i(LOG_ID, "name==null");
-                                }
-                                ;
-                            }
-                            ;
-                            ret = 0xFA;
-                            Natives.freedataptr(streamptr);
-                        } else {
-                            {
-                                if (doLog) {
-                                    Log.i(LOG_ID, "scanned " + name);
-                                }
-                                ;
-                            }
-                            ;
-                            if (SensorBluetooth.resetDeviceOrFree(streamptr, name))
-                                askpermission = true;
-                            ret = 0xFC;
-                            value = 1;
-                            askcalendar = true;
-                            curve.render.badscan = calendar(main, ret, name, getlibreAccountIDnumber());
-                        }
-                    }
-                } else {
-                    {
-                        if (doLog) {
-                            Log.i(LOG_ID, "libreVersion!=3");
-                        }
-                        ;
-                    }
-                    ;
-                    ret = 0xFE;
-                }
-            }
-            if (ret != 0xFC)
-                failure(vibrator);
-        } else {
-            {
-                if (doLog) {
-                    Log.i(LOG_ID, "No Libre 3 Android <8");
-                }
-                ;
-            }
-            ;
-            ret = 0xF9;
-        }
+        final int[] managed = com.zkcarl.zhitang.drivers.libre3.Libre3ManagedNfc.scanForUi(tag);
+        vibrator.cancel();
+        if (managed[0] == com.zkcarl.zhitang.drivers.libre3.Libre3ManagedNfc.RESULT_PAIRED) {
+            askpermission = true;
+            askcalendar = true;
+            curve.render.badscan = managedCalendar(main,
+                    com.zkcarl.zhitang.drivers.libre3.Libre3ManagedNfc.lastPairedSensorId());
+        } else
+            failure(vibrator);
         curve.requestRender();
-        return new int[] { ret, value };
+        return managed;
     }
 
-    static public synchronized void scan(GlucoseCurve curve, Tag tag) {
+    static public synchronized boolean scan(GlucoseCurve curve, Tag tag, Runnable setup) {
+        boolean completed = false;
         askpermission = false;
         MainActivity main = (MainActivity) (curve.getContext());
+        final boolean isLibre3 = com.zkcarl.zhitang.drivers.libre3.Libre3ManagedNfc.isLibre3Tag(tag);
+        if (isLibre3 && !main.isLibreScanStepActive(setup)) return false;
         if (!isWearable) {
             if (LegacyScreensAccess.getMenusOn()) {
                 Applic.RunOnUiThread(() -> {
@@ -279,10 +158,11 @@ public class ScanNfcV {
         startvibration(vibrator);
         curve.render.stepresult = GlucoseCurve.STEPBACK;
         {
-            if (!Natives.gethaslibrary()) {
+            // Libre 3 needs no library; this check is for Libre 1/2 only.
+            if (!isLibre3 && !Natives.gethaslibrary()) {
                 vibrator.cancel();
                 failure(vibrator);
-                return;
+                return false;
             }
             int value = 0;
             int ret = 0x100000;
@@ -310,7 +190,6 @@ public class ScanNfcV {
                  * else
                  */
                 {
-                    var isLibre3 = uid.length == 8 && uid[6] != 7;
                     byte[] info = AlgNfcV.nfcinfotimes(tag, (isLibre3 || doLog) ? 1 : 10);
                     // Restricted mode: a tap may still read a sensor this phone already has,
                     // but activating or adding one needs Libre on the adult's list.
@@ -323,6 +202,11 @@ public class ScanNfcV {
                                 android.widget.Toast.LENGTH_LONG);
                     } else if (info == null || info.length != 6) {
                         if (isLibre3) {
+                            // The user can leave setup during the initial NFC probe.
+                            if (!main.isLibreScanStepActive(setup)) {
+                                vibrator.cancel();
+                                return false;
+                            }
                             int[] uit = libre3scan(curve, main, vibrator, tag);
                             ret = uit[0];
                             value = uit[1];
@@ -493,6 +377,9 @@ public class ScanNfcV {
                 failure(vibrator);
 
             }
+            // A successful pairing, reading or warm-up finishes setup. Leave failures
+            // and a first activation needing another tap on the scan step.
+            completed = completesSetup(ret, value);
             if (value == 0) {
                 curve.render.badscan = ret;
                 failure(vibrator);
@@ -511,6 +398,13 @@ public class ScanNfcV {
             if (askpermission)
                 main.finepermission();
         });
+        return completed;
+    }
+
+    static boolean completesSetup(int resultCode, int value) {
+        // After the streaming flags are handled, the high byte still carries warm-up minutes.
+        int status = resultCode & 0xFF;
+        return value > 0 || status == 5 || status == 7;
     }
 
     /** Set by {@code Natives.nfcdata} (g.cpp {@code restartBleFlag}), after the shift by 16. */
@@ -584,6 +478,27 @@ public class ScanNfcV {
     }
 
     static boolean askcalendar = true;
+
+    static int managedCalendar(Activity act, String serial) {
+        if (!askcalendar || serial == null)
+            return 0;
+        final var record = com.zkcarl.zhitang.drivers.libre3.Libre3Persistence.INSTANCE.loadSensor(act, serial);
+        if (record == null)
+            return 0;
+        final long readyAt = record.getStartTimeMs() + record.getWarmupMinutes() * 60_000L;
+        final long waitmin = (readyAt - System.currentTimeMillis() + 59_999L) / 60_000L;
+        final String mess = (waitmin > 0)
+                ? (act.getString(R.string.sensor) + " " + serial + act.getString(R.string.ready_in) + waitmin + " "
+                        + act.getString(R.string.minutes))
+                : act.getString(R.string.ready_for_use);
+        if (!isWearable && com.zkcarl.zhitang.drivers.libre3.Libre3ManagedNfc.lastScanActivated()) {
+            XInfuus.sendSensorActivateBroadcast(act, serial, record.getStartTimeMs() / 1000L);
+        }
+        final long account = Natives.getlibreAccountIDnumber();
+        final long shownAccount = (account & 0xFFFFFFFFL) == record.getReceiverId() ? account : 0L;
+        newsensor(act, mess, serial, shownAccount);
+        return 0;
+    }
 
     static int calendar(Activity act, int ret, String name, long accountid) {
         if (askcalendar) {

@@ -48,17 +48,22 @@ inline bool serialCharacters(std::string_view value) {
 inline std::optional<ScanIdentity> parseScan(std::string_view raw) {
     if (raw.size() > 512) return std::nullopt;
     if (raw.starts_with(manualPrefix)) {
-        if (raw.size() != 55 || raw.substr(48, 3) != "240" ||
-                !digits(raw.substr(51)) || raw[19] != 'M' ||
-                !serialCharacters(raw.substr(19, 12))) return std::nullopt;
-        const auto padding = raw.substr(31, 17);
+        constexpr auto serialAt = manualPrefix.size();
+        constexpr auto paddingAt = serialAt + 12;
+        constexpr auto markerAt = paddingAt + 17;
+        constexpr auto pinAt = markerAt + 3;
+        constexpr auto payloadSize = pinAt + 4;
+        if (raw.size() != payloadSize || raw.substr(markerAt, 3) != "240" ||
+                !digits(raw.substr(pinAt)) || raw[serialAt] != 'M' ||
+                !serialCharacters(raw.substr(serialAt, 12))) return std::nullopt;
+        const auto padding = raw.substr(paddingAt, 17);
         if (padding != "00000000000000000" && padding != "15000000000000000")
             return std::nullopt;
         ScanIdentity scan;
         scan.manual = true;
         scan.days = padding.starts_with("15") ? 15 : 10;
-        std::copy_n(raw.data() + 19, 12, scan.name.data());
-        std::copy_n(raw.data() + 51, 4, scan.name.data() + 12);
+        std::copy_n(raw.data() + serialAt, 12, scan.name.data());
+        std::copy_n(raw.data() + pinAt, 4, scan.name.data() + 12);
         scan.payload = raw;
         return scan;
     }

@@ -36,6 +36,16 @@ class AnytimeProfileTests {
         assertNotEquals(AnytimeConstants.Family.CT5, profile.family)
     }
 
+    @Test
+    fun sn99ResolvesToCt3Ultrasonic() {
+        val profile = AnytimeProfileResolver.resolve("SN9900000001")
+
+        assertEquals(AnytimeConstants.Family.CT3_ULTRASONIC, profile.family)
+        assertEquals(3, profile.readingIntervalMinutes)
+        assertEquals(14, profile.ratedLifetimeDays)
+        assertEquals(EDevice.DEVICE_SN99, EDevice.getEnumDevice("SN9900000001"))
+    }
+
     /**
      * `EDevice` and `FAMILY_TABLE` are two hand-maintained copies of the same
      * vendor catalog. A prefix present in one and missing from the other resolves

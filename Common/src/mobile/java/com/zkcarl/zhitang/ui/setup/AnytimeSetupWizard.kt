@@ -90,7 +90,7 @@ import com.zkcarl.zhitang.ui.symbols.Symbols
 
 private enum class AnytimeSetupStep { SCAN, CONNECTING, SUCCESS }
 
-private data class AnytimeScanCandidate(
+internal data class AnytimeScanCandidate(
     val address: String,
     val displayName: String,
     val isLikelyAnytime: Boolean,
@@ -121,7 +121,88 @@ fun AnytimeSetupWizard(
     var selectedLabel by remember { mutableStateOf("") }
     var qrCodeContent by remember { mutableStateOf("") }
     var showManualQrEntry by remember { mutableStateOf(false) }
+    var pendingWithoutQr by remember { mutableStateOf<Pair<AnytimeScanCandidate, Boolean?>?>(null) }
+    var pendingRunning by remember { mutableStateOf<AnytimeScanCandidate?>(null) }
     val qrValidation = validateAnytimeSetupQr(qrCodeContent)
+
+    fun addDevice(candidate: AnytimeScanCandidate, joinRunning: Boolean? = null) {
+        selectedLabel = candidate.displayName.ifBlank { candidate.address }
+        currentStep = AnytimeSetupStep.CONNECTING
+        scope.launch {
+            try {
+                val normalizedQr = qrValidation.normalizedQr
+                val sensorId = withContext(Dispatchers.IO) {
+                    AnytimeRegistry.addSensor(
+                        context = context,
+                        displayName = candidate.displayName.ifBlank { null },
+                        address = candidate.address,
+                        deviceName = candidate.displayName.ifBlank { null },
+                        qrCodeContent = normalizedQr,
+                        connectNow = false,
+                        joinRunning = joinRunning,
+                    )
+                }
+                if (sensorId == null) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.nobluetooth),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    currentStep = AnytimeSetupStep.SCAN
+                    return@launch
+                }
+                withContext(Dispatchers.IO) {
+                    if (normalizedQr != null || joinRunning != null) {
+                        AnytimeRegistry.reloadAndReconnect(context, sensorId)
+                    } else {
+                        AnytimeRegistry.connectSensor(context, sensorId)
+                    }
+                }
+                delay(2000)
+                currentStep = AnytimeSetupStep.SUCCESS
+            } catch (t: Throwable) {
+                Log.e(tag, "Failed to add Anytime sensor: ${t.message}")
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.nobluetooth),
+                    Toast.LENGTH_LONG
+                ).show()
+                currentStep = AnytimeSetupStep.SCAN
+            }
+        }
+    }
+
+    fun warnOrAddDevice(candidate: AnytimeScanCandidate, joinRunning: Boolean?) {
+        if (warnsAboutMissingQr(context, candidate, qrValidation.normalizedQr, joinRunning)) {
+            pendingWithoutQr = candidate to joinRunning
+        } else {
+            addDevice(candidate, joinRunning)
+        }
+    }
+
+    pendingRunning?.let { candidate ->
+        AnytimeRunningSensorDialog(
+            onDismiss = { pendingRunning = null },
+            onAnswer = { running ->
+                pendingRunning = null
+                warnOrAddDevice(candidate, joinRunning = running)
+            },
+        )
+    }
+
+    pendingWithoutQr?.let { (candidate, joinRunning) ->
+        AnytimeMissingQrDialog(
+            onDismiss = { pendingWithoutQr = null },
+            onScanQr = {
+                pendingWithoutQr = null
+                showManualQrEntry = true
+            },
+            onContinue = {
+                pendingWithoutQr = null
+                addDevice(candidate, joinRunning)
+            },
+        )
+    }
 
     if (showManualQrEntry) {
         AnytimeManualQrEntryDialog(
@@ -193,40 +274,10 @@ fun AnytimeSetupWizard(
                             ).show()
                             return@AnytimeScanStep
                         }
-                        selectedLabel = candidate.displayName.ifBlank { candidate.address }
-                        currentStep = AnytimeSetupStep.CONNECTING
-                        scope.launch {
-                            try {
-                                val normalizedQr = qrValidation.normalizedQr
-                                val sensorId = AnytimeRegistry.addSensor(
-                                    context = context,
-                                    displayName = candidate.displayName.ifBlank { null },
-                                    address = candidate.address,
-                                    deviceName = candidate.displayName.ifBlank { null },
-                                    qrCodeContent = normalizedQr,
-                                    connectNow = false,
-                                )
-                                if (sensorId == null) {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.nobluetooth),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    currentStep = AnytimeSetupStep.SCAN
-                                    return@launch
-                                }
-                                AnytimeRegistry.connectSensor(context, sensorId)
-                                delay(2000)
-                                currentStep = AnytimeSetupStep.SUCCESS
-                            } catch (t: Throwable) {
-                                Log.e(tag, "Failed to add Anytime sensor: ${t.message}")
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.nobluetooth),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                currentStep = AnytimeSetupStep.SCAN
-                            }
+                        if (asksWhetherRunning(context, candidate)) {
+                            pendingRunning = candidate
+                        } else {
+                            warnOrAddDevice(candidate, joinRunning = null)
                         }
                     }
                 )
@@ -701,5 +752,63 @@ private fun validateAnytimeSetupQr(raw: String): AnytimeQrSetupValidation {
         normalizedQr = normalized,
         error = null,
         summary = "Calibration QR OK · K=${"%.2f".format(parsed.k)} R=${"%.1f".format(parsed.r)} · ${parsed.lifeTime}d",
+    )
+}
+
+/** A sensor this phone is running is never restarted; the restart on init was seen on SN99, so ask for its family. */
+internal fun asksWhetherRunning(context: android.content.Context, candidate: AnytimeScanCandidate): Boolean =
+    familyOf(context, candidate).family == AnytimeConstants.Family.CT3_ULTRASONIC &&
+        !AnytimeRegistry.isRunningHere(AnytimeConstants.canonicalSensorId(candidate.address))
+
+private fun familyOf(context: android.content.Context, candidate: AnytimeScanCandidate): AnytimeConstants.FamilyEntry =
+    AnytimeConstants.resolveFamily(
+        AnytimeRegistry.bestDeviceName(context, candidate.address, candidate.displayName)
+    )
+
+/** A saved code belongs to the sensor it was scanned for, so it does not count for a new one ([joinRunning] false). */
+internal fun warnsAboutMissingQr(
+    context: android.content.Context,
+    candidate: AnytimeScanCandidate,
+    scannedQr: String?,
+    joinRunning: Boolean?,
+): Boolean = scannedQr == null && AnytimeAlgorithm.isCt3Family(familyOf(context, candidate)) &&
+    (joinRunning == false ||
+        AnytimeRegistry.loadQrContent(context, AnytimeConstants.canonicalSensorId(candidate.address)).isBlank())
+
+@Composable
+internal fun AnytimeRunningSensorDialog(onDismiss: () -> Unit, onAnswer: (Boolean) -> Unit) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.anytime_setup_running_title)) },
+        text = { Text(stringResource(R.string.anytime_setup_running_message)) },
+        confirmButton = {
+            Button(onClick = { onAnswer(true) }, shapes = paperButtonShapes(), contentPadding = ButtonDefaults.ContentPadding) {
+                Text(stringResource(R.string.anytime_setup_running_keep))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }, shapes = paperButtonShapes(), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                Text(stringResource(R.string.anytime_setup_running_new))
+            }
+        },
+    )
+}
+
+@Composable
+private fun AnytimeMissingQrDialog(onDismiss: () -> Unit, onScanQr: () -> Unit, onContinue: () -> Unit) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.anytime_setup_qr_missing_title)) },
+        text = { Text(stringResource(R.string.anytime_setup_qr_missing_message)) },
+        confirmButton = {
+            Button(onClick = onScanQr, shapes = paperButtonShapes(), contentPadding = ButtonDefaults.ContentPadding) {
+                Text(stringResource(R.string.scan_sensor_qr))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onContinue, shapes = paperButtonShapes(), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                Text(stringResource(R.string.anytime_setup_qr_missing_continue))
+            }
+        },
     )
 }

@@ -842,8 +842,7 @@ class NotificationStartupRestoreTests {
             val fnSig = "    void fornotify(Notification notif) {"
             val fnStart = source.indexOf(fnSig)
             check(fnStart >= 0) { "fornotify not found" }
-            val fnEndAnchor = source.indexOf(
-                "    // static final long glucosetimeout=1000*60*3;", fnStart)
+            val fnEndAnchor = source.indexOf("    void oldnotification(long time) {", fnStart)
             check(fnEndAnchor > fnStart) { "fornotify end anchor missing" }
             val fnClose = source.lastIndexOf("\n    }", fnEndAnchor)
             check(fnClose > fnStart) { "fornotify close brace missing" }

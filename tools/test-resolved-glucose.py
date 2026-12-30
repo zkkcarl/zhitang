@@ -25,7 +25,7 @@ def extract(path, signature, ref=None):
             ["git", "show", f"{ref}:Common/src/main/cpp/{path}"], cwd=ROOT, text=True,
         )
     else:
-        source = (CPP / path).read_text()
+        source = (CPP / path).read_text(encoding='utf-8')
     # Upload functions contain braces in JSON/raw strings and comments.
     masked = re.sub(
         r'R"([^ ()\\\t\r\n]{0,16})\(.*?\)\1"|"(?:\\.|[^"\\])*"|'
@@ -228,7 +228,7 @@ bool isManagedDirectStreamSensorId(JNIEnv *, const char *id) {
 void seedDirectStreamStateIfMissing(SensorGlucoseData *, time_t) { ++seeds; }
 void setstreaming(SensorGlucoseData *) { ++streamings; }
 """
-    trend = (CPP / "exchangetrend.hpp").read_text() if not args.trend_ref else subprocess.check_output(
+    trend = (CPP / "exchangetrend.hpp").read_text(encoding='utf-8') if not args.trend_ref else subprocess.check_output(
         ["git", "show", f"{args.trend_ref}:Common/src/main/cpp/exchangetrend.hpp"], cwd=ROOT, text=True,
     )
     trend = trend[trend.index("static constexpr const uint32_t minderivegapsecs"):]
@@ -251,7 +251,7 @@ void setstreaming(SensorGlucoseData *) { ++streamings; }
             body = head[:-1] + ",bool primaryIsResolved=false) " + tail
         return body
     code += extract("g.cpp", "static bool storeGlucoseStreamSample(")
-    code = code.replace("/* WEAR_HISTORY_ORIGIN */", (CPP / "wearhistoryorigin.hpp").read_text().replace('#pragma once', ''))
+    code = code.replace("/* WEAR_HISTORY_ORIGIN */", (CPP / "wearhistoryorigin.hpp").read_text(encoding='utf-8').replace('#pragma once', ''))
     code += "\n#define WEAROS\n"
     code += extract("g.cpp", "static bool addGlucoseStreamInternal(")
     code += extract("g.cpp", "static jint addGlucoseStreamBatchWithRawTempInternal(")

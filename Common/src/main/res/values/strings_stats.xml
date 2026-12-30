@@ -208,6 +208,9 @@
     <string name="stats_goal_tight">Goal ≥50%</string>
 
     <string name="stats_goal_range">Goal %1$s</string>
+    <string name="stats_goal_at_least">Goal ≥%1$s</string>
+    <string name="stats_goal_below_percent">Goal &lt;%1$s</string>
+    <string name="stats_goal_at_most">Goal ≤%1$s</string>
 
     <string name="stats_time_below_description">Share of readings below your low threshold (Level 1 hypo band). Consensus goal for most adults is under 4%.</string>
 
@@ -660,7 +663,20 @@
 
     <string name="stats_arrange_title">Arrange</string>
 
-    <string name="stats_arrange_hint">Drag to reorder, tap the eye to hide.</string>
+    <string name="stats_arrange_hint">Drag to reorder, tap the eye to hide. Goals and glucose range are set below.</string>
+    <string name="stats_arrange_goals">Metric goals</string>
+    <string name="stats_arrange_goals_hint">These cut-offs colour the tiles and print as the goal line under each number.</string>
+    <string name="stats_arrange_glucose_range">Glucose range</string>
+    <string name="stats_arrange_glucose_range_hint">Used by time in range, average, and the very-low / very-high bands.</string>
+    <string name="stats_goal_label_tir">Time in range at least</string>
+    <string name="stats_goal_label_tbr">Time below range under</string>
+    <string name="stats_goal_label_tar">Time above range under</string>
+    <string name="stats_goal_label_very_low">Very low time under</string>
+    <string name="stats_goal_label_very_high">Very high time under</string>
+    <string name="stats_goal_label_gmi">GMI under</string>
+    <string name="stats_goal_label_cv">CV at most</string>
+    <string name="stats_goal_label_tight">Tight range at least</string>
+    <string name="stats_goal_label_coverage">Coverage at least</string>
 
     <string name="stats_arrange_action">Arrange screen</string>
 

@@ -57,11 +57,11 @@ class HealthConnectNullSensorptrTests {
     fun exportChecksSensorptrBeforeClaimingHealthConnect() {
         val callback = flattened("Common/src/main/java/com/zkcarl/zhitang/SuperGattCallback.java")
         assertEquals(
-            "every export in SuperGattCallback goes through exportToHealthConnect()",
-            1,
+            "SuperGattCallback has separate live-owner and history-only export entry points",
+            2,
             Regex("[.]writeAll[(]").findAll(callback).count(),
         )
-        val export = callback.substring(callback.indexOf("private void exportToHealthConnect()"))
+        val export = callback.substring(callback.indexOf("protected final void exportToHealthConnect()"))
             .substringBefore("protected void handleGlucoseResult(")
         val check = export.indexOf("sensorptr == 0L")
         val claim = export.indexOf("dohealth(this)")

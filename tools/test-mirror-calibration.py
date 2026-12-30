@@ -16,7 +16,7 @@ def main():
     def source(path):
         if args.source_ref:
             return subprocess.check_output(['git', 'show', f'{args.source_ref}:{path}'], cwd=ROOT, text=True)
-        return (ROOT / path).read_text()
+        return (ROOT / path).read_text(encoding='utf-8')
 
     sender = source('Common/src/main/cpp/sensoren.hpp')
     sender = sender[sender.index('  int sendCalibrates('):sender.index('  int update(', sender.index('  int sendCalibrates('))]

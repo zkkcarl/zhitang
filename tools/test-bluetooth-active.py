@@ -13,7 +13,7 @@ from pathlib import Path
 import os, shlex, subprocess, tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'Common/src/main/cpp/sensoren.hpp').read_text()
+source = (root / 'Common/src/main/cpp/sensoren.hpp').read_text(encoding='utf-8')
 
 
 def extract(signature):

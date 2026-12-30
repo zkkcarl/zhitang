@@ -3,4 +3,10 @@
     <string name="ican_cloud_unavailable_title">iCan calibration server unreachable</string>
     <string name="ican_cloud_unavailable_channel">iCan calibration cloud status</string>
     <string name="ican_calibration_pending">The sensor\'s per-sensor calibration could not be fetched (no network or vendor cloud unreachable). The sensor keeps its current calibration; readings may be inaccurate until a connection succeeds and the sensor is reconnected.</string>
+    <string name="ican_scan_nearby">Scan nearby sensors</string>
+    <string name="ican_searching_nearby">Searching for nearby iCan sensors…</string>
+    <string name="ican_nearby_hint">Keep the sensor close. Some sensors advertise a long name. If the list is empty, show all devices. A new unused sensor still needs the box QR or serial for calibration.</string>
+    <string name="ican_nearby_detected">%1$s · iCan sensor</string>
+    <string name="ican_nearby_unrecognized">%1$s · shown because \"See all devices\" is on</string>
+    <string name="ican_nearby_add_failed">Could not add this nearby sensor.</string>
 </resources>

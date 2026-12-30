@@ -9,6 +9,7 @@ import com.zkcarl.zhitang.drivers.aidex.AiDexManagedSensorIdentityAdapter
 import com.zkcarl.zhitang.drivers.api.ApiGlucoseSourceIdentityAdapter
 import com.zkcarl.zhitang.drivers.anytime.AnytimeManagedSensorIdentityAdapter
 import com.zkcarl.zhitang.drivers.icanhealth.ICanHealthManagedSensorIdentityAdapter
+import com.zkcarl.zhitang.drivers.libre3.Libre3IdentityAdapter
 import com.zkcarl.zhitang.drivers.medtrum.MedtrumIdentityAdapter
 import com.zkcarl.zhitang.drivers.mq.MQManagedSensorIdentityAdapter
 import com.zkcarl.zhitang.drivers.ottai.OttaiManagedSensorIdentityAdapter
@@ -24,6 +25,7 @@ object ManagedSensorIdentityRegistry {
         ICanHealthManagedSensorIdentityAdapter,
         MQManagedSensorIdentityAdapter,
         MedtrumIdentityAdapter,
+        Libre3IdentityAdapter,
         OttaiManagedSensorIdentityAdapter,
         SibionicsManagedSensorIdentityAdapter,
         NightscoutFollowerIdentityAdapter,
@@ -62,6 +64,11 @@ object ManagedSensorIdentityRegistry {
             runCatching { adapter.hasPersistedManagedRecord(normalized) }.getOrDefault(false)
         }?.uiFamily
     }
+
+    /** Persisted-only display identity recovery; safe under the selection write lock. */
+    fun resolvePromotedDisplaySelection(context: Context?, sensorId: String?): String? =
+        all.mapNotNull { it.resolvePromotedDisplaySelection(context, sensorId) }
+            .distinct().singleOrNull()
 
     fun persistedSensorIds(context: Context): List<String> =
         all.asSequence()
@@ -119,6 +126,11 @@ object ManagedSensorIdentityRegistry {
                     "Refusing ambiguous persisted sensor removal for $normalized: " +
                         owners.joinToString { it.javaClass.simpleName }
                 )
+            }
+            // Refused or incomplete removal must not turn a persisted
+            // phone-prepared standby lane into an independent local collector.
+            if (Applic.isWearable && owners.size <= 1 && resolvePersistedFamily(normalized) == null) {
+                com.zkcarl.zhitang.WearDirectSetup.forgetPreparedLane(context, normalized)
             }
         }
         ManagedSensorViewModeStore.clear(context, sensorId)

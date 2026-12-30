@@ -160,6 +160,9 @@
     <string name="stats_goal_tight">合理 ≥50%</string>
 
     <string name="stats_goal_range">合理 %1$s</string>
+    <string name="stats_goal_at_least">合理 ≥%1$s</string>
+    <string name="stats_goal_below_percent">合理 &lt;%1$s</string>
+    <string name="stats_goal_at_most">合理 ≤%1$s</string>
 
     <string name="stats_time_below_description">低于你设定的低血糖阈值的时间占比（1 级低血糖）。成人共识目标一般是低于 4%。</string>
 
@@ -2564,7 +2567,20 @@
 
     <string name="stats_arrange_title">排列</string>
 
-    <string name="stats_arrange_hint">拖动可调整顺序，点按眼睛可隐藏。</string>
+    <string name="stats_arrange_hint">拖动可调整顺序，点按眼睛可隐藏。下面可以改指标目标和血糖范围。</string>
+    <string name="stats_arrange_goals">指标目标</string>
+    <string name="stats_arrange_goals_hint">这些阈值决定卡片上的达标判断，以及数字下方的合理范围。</string>
+    <string name="stats_arrange_glucose_range">血糖范围</string>
+    <string name="stats_arrange_glucose_range_hint">用于范围内时间、平均值，以及严重偏低 / 严重偏高。</string>
+    <string name="stats_goal_label_tir">范围内时间至少</string>
+    <string name="stats_goal_label_tbr">偏低时间低于</string>
+    <string name="stats_goal_label_tar">偏高时间低于</string>
+    <string name="stats_goal_label_very_low">严重偏低时间低于</string>
+    <string name="stats_goal_label_very_high">严重偏高时间低于</string>
+    <string name="stats_goal_label_gmi">预估糖化低于</string>
+    <string name="stats_goal_label_cv">变异系数不超过</string>
+    <string name="stats_goal_label_tight">严格范围内至少</string>
+    <string name="stats_goal_label_coverage">覆盖率至少</string>
 
     <string name="stats_arrange_action">调整页面布局</string>
 

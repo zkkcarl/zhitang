@@ -43,6 +43,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Immutable
@@ -210,12 +211,13 @@ internal fun GlycemicOverviewCard(
     val noData = window != null && window.second == 0
     val tir = window?.first ?: summary.tir
     val multiDay = summary.coverage.windowDays > 1.5f
+    val goals = StatsLayoutStore.state.collectAsStateWithLifecycle().value.metricGoals
 
     val rows = listOf(
         TirBandRow(
             band = TirBand.VERY_HIGH,
             label = stringResource(R.string.very_high),
-            rangeLabel = "≥ ${formatMgDl(targets.veryHighMgDl, unit)} · ${stringResource(R.string.stats_goal_very_high)}",
+            rangeLabel = "≥ ${formatMgDl(targets.veryHighMgDl, unit)} · ${stringResource(R.string.stats_goal_below_percent, formatLocalePercent(goals.veryHighMaxPercent))}",
             percent = tir.veryHighPercent,
             color = TirVeryHighColor
         ),
@@ -231,7 +233,7 @@ internal fun GlycemicOverviewCard(
         TirBandRow(
             band = TirBand.IN_RANGE,
             label = stringResource(R.string.in_range),
-            rangeLabel = "${formatMgDl(targets.lowMgDl, unit)}–${formatMgDl(targets.highMgDl, unit)} · ${stringResource(R.string.stats_goal_tir)}",
+            rangeLabel = "${formatMgDl(targets.lowMgDl, unit)}–${formatMgDl(targets.highMgDl, unit)} · ${stringResource(R.string.stats_goal_at_least, formatLocalePercent(goals.tirMinPercent))}",
             percent = tir.inRangePercent,
             color = TirInRangeColor
         ),
@@ -246,7 +248,7 @@ internal fun GlycemicOverviewCard(
         TirBandRow(
             band = TirBand.VERY_LOW,
             label = stringResource(R.string.very_low),
-            rangeLabel = "< ${formatMgDl(targets.veryLowMgDl, unit)} · ${stringResource(R.string.stats_goal_very_low)}",
+            rangeLabel = "< ${formatMgDl(targets.veryLowMgDl, unit)} · ${stringResource(R.string.stats_goal_below_percent, formatLocalePercent(goals.veryLowMaxPercent, 1))}",
             percent = tir.veryLowPercent,
             color = TirVeryLowColor
         )

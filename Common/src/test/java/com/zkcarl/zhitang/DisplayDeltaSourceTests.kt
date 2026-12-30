@@ -83,7 +83,7 @@ class DisplayDeltaSourceTests {
         val oldLocale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.GERMANY)
-            assertEquals("+0,5", text(points = listOf(point(5, 5f), point(0, 5.5f)), mmol = true))
+            assertEquals("+0,50", text(points = listOf(point(5, 5f), point(0, 5.5f)), mmol = true))
         } finally {
             Locale.setDefault(oldLocale)
         }
@@ -174,6 +174,16 @@ class DisplayDeltaSourceTests {
 
     @Test fun aTolerantMatchDoesNotExtendTheMeasuredReadingsFreshness() {
         assertEquals("", text(shownAt = now + 25_000L, clock = now + timeout + 1L))
+    }
+
+    @Test fun historicalKeepsAStoredReadingDeltaAfterTheLiveTimeout() {
+        val shownAt = now - timeout - 60_000L
+        val points = listOf(
+            GlucosePoint(shownAt - 5 * 60_000L, 100f),
+            GlucosePoint(shownAt, 110f),
+        )
+        assertEquals("", text(points = points, shownAt = shownAt, clock = now))
+        assertEquals("+10", DisplayDeltaSource.historical(points, "sensor", shownAt, 0, false, 5)?.text)
     }
 
 }

@@ -1112,6 +1112,15 @@ object AnytimeFrames {
     }
 
     /**
+     * A CT3 answer to 0x11. "Not bound" makes the app start a session, which restarts a worn
+     * sensor, so only a whole answer with a valid checksum and 0 in the bind byte says that.
+     * Anything else in that byte leaves the session alone, and null means ask again.
+     */
+    @JvmStatic
+    fun parseCt3BindState(bytes: ByteArray): AnytimeResetStatus? =
+        parseResetResponse(bytes)?.takeIf { it.isBound || (bytes.size == 14 && verifySum(bytes)) }
+
+    /**
      * Parse a CT5 0x11 answer the way the vendor's `TransmitterReset` does:
      * opcode, a valid checksum and a full 14 bytes are all required, because
      * `isBind()` there throws below that length rather than guessing.

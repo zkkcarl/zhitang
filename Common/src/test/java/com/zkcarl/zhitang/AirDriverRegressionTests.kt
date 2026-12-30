@@ -13,7 +13,7 @@ class AirDriverRegressionTests {
             .first { File(it, "tools/test-air-driver.py").isFile }
         val output = File.createTempFile("air-regression-", ".log")
         try {
-            val process = ProcessBuilder("python3", File(root, "tools/test-air-driver.py").path, mode)
+            val process = ProcessBuilder(pythonExecutable(), File(root, "tools/test-air-driver.py").path, mode)
                 .directory(root).redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(60, TimeUnit.SECONDS)
             if (!finished) process.destroyForcibly()

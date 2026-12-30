@@ -16,7 +16,7 @@ cpp = root / 'Common/src/main/cpp'
 
 
 def extract(file, signature):
-    source = (cpp / file).read_text()
+    source = (cpp / file).read_text(encoding='utf-8')
     start = source.index(signature)
     end = source.index('{', start) + 1
     depth = 1
@@ -31,7 +31,7 @@ def methods(file, signatures):
     return '\n'.join(extract(file, signature) for signature in signatures)
 
 
-fixture = (root / 'tools/fixtures/dexcom-native.cpp').read_text()
+fixture = (root / 'tools/fixtures/dexcom-native.cpp').read_text(encoding='utf-8')
 fixture = fixture.replace('/* SENSOR_METHODS */', methods('SensorGlucoseData.hpp', [
     'int getDexWearMinutes()', 'int getmaxdexcount()', 'int getDexMaxSecs()',
     'const int historybytes(', 'int32_t maxstreampos(', 'int32_t pollStorageSize(',

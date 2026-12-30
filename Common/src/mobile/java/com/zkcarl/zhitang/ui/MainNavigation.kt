@@ -121,6 +121,7 @@ import com.zkcarl.zhitang.ui.journal.JournalEntryTypesSettingsScreen
 import com.zkcarl.zhitang.ui.journal.JournalScreen
 import com.zkcarl.zhitang.ui.journal.JournalSettingsScreen
 import com.zkcarl.zhitang.ui.viewmodel.DashboardViewModel
+import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.ui.symbols.Symbols
 
 sealed class CalibrationSheetState {
@@ -838,7 +839,13 @@ private fun TabSelectedWash(
         modifier = Modifier
             .size(width = 48.dp, height = 28.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f * wash)),
+            .background(
+                if (isAppInDarkTheme()) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f * wash)
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = wash)
+                },
+            ),
         contentAlignment = Alignment.Center,
         content = { content() },
     )

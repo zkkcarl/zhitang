@@ -64,7 +64,7 @@ public class CalibrationAccess {
         return value + (raw ? -20f : 15f) / (Applic.unit == 1 ? 18.0182f : 1f);
     }
 }""",
-            "com/zkcarl/zhitang/NightscoutCalibration.java": (ROOT / "Common/src/main/java/com/zkcarl/zhitang/NightscoutCalibration.java").read_text(),
+            "com/zkcarl/zhitang/NightscoutCalibration.java": (ROOT / "Common/src/main/java/com/zkcarl/zhitang/NightscoutCalibration.java").read_text(encoding='utf-8'),
         }
         for name, source in sources.items():
             path = work / name
@@ -136,7 +136,7 @@ SensorIndex *sensors = &sensorIndex;
                           "inline void addjsonpadded3(", "inline void addjsonfixed3(",
                           "inline int addNightscoutDateString(", "inline void addjsonescaped("]:
             code += extract("net/watchserver/common.hpp", signature)
-        trend = (ROOT / "Common/src/main/cpp/exchangetrend.hpp").read_text()
+        trend = (ROOT / "Common/src/main/cpp/exchangetrend.hpp").read_text(encoding='utf-8')
         code += trend[trend.index("static constexpr const uint32_t minderivegapsecs"):]
         code += '\n#define DOUBLETHRESHOLD 3.0f\n#define NOT_DETERMINED ""\n'
         for signature in ["int getdeltaindex(float rate) {", "std::string_view getdeltanamefromindex(int index) {", "std::string_view getdeltaname(float rate) {"]:

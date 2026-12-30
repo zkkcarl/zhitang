@@ -12,8 +12,8 @@ def between(source, start, end):
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    sender = (root / 'Common/src/main/cpp/datbackup.cpp').read_text()
-    receiver = (root / 'Common/src/main/cpp/net/getcommand.cpp').read_text()
+    sender = (root / 'Common/src/main/cpp/datbackup.cpp').read_text(encoding='utf-8')
+    receiver = (root / 'Common/src/main/cpp/net/getcommand.cpp').read_text(encoding='utf-8')
     code = '#include <algorithm>\n#include <cassert>\n#include <cstdint>\n#include <limits>\n#include <string>\n#include <string_view>\n#include <vector>\n#include <iostream>\n'
     code += 'namespace sender {\n'
     code += between(sender, 'constexpr uint8_t cloneRecoveryActionVersion', 'struct CloneRecoveryHostBinding')

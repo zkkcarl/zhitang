@@ -20,6 +20,11 @@ interface ICanHealthDriver : ManagedBluetoothSensorDriver {
     /** Read-only calibration marker (F6) shown in the sensor details. */
     fun getSensorDetailTelemetry(): String = ""
 
+    /** True when F6 reports an installed factory calibration; null before the first report. */
+    fun getFactoryCalibrationActivated(): Boolean? = null
+
+    fun getSensorBatteryPercent(): Int = -1
+
 
     override fun canConnectWithoutDataptr(): Boolean = true
 
@@ -95,8 +100,11 @@ interface ICanHealthDriver : ManagedBluetoothSensorDriver {
             sensorRemainingHours = runCatching { getSensorRemainingHours() }.getOrDefault(-1),
             sensorAgeHours = runCatching { getSensorAgeHours() }.getOrDefault(-1),
             vendorFirmware = runCatching { vendorFirmwareVersion }.getOrDefault(""),
+            vendorHardware = runCatching { vendorHardwareRevision }.getOrDefault(""),
             vendorModel = runCatching { vendorModelName }.getOrDefault(""),
             sensorDetailTelemetry = runCatching { getSensorDetailTelemetry() }.getOrDefault(""),
+            factoryCalibrationInstalled = runCatching { getFactoryCalibrationActivated() }.getOrNull(),
+            batteryPercent = runCatching { getSensorBatteryPercent() }.getOrDefault(-1),
             historyBackfillLimited = runCatching { isHistoryBackfillLimited() }.getOrDefault(false),
             catchingUp = runCatching { isHistoryCatchingUp() }.getOrDefault(false),
         )
@@ -123,6 +131,9 @@ interface ICanHealthDriver : ManagedBluetoothSensorDriver {
     fun calibrateSensor(glucoseMgDl: Int): Boolean
 
     val vendorFirmwareVersion: String
+
+    val vendorHardwareRevision: String
+        get() = ""
 
     val vendorModelName: String
 }

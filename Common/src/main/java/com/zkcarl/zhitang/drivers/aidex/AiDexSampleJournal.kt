@@ -8,6 +8,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.CRC32
@@ -67,6 +70,20 @@ internal class AiDexSampleJournal(private val file: File) {
         changed.size
     }
 
+    fun removeIf(predicate: (AiDexSourceSample) -> Boolean): Int = synchronized(lock) {
+        load()
+        val kept = TreeMap<Long, AiDexSourceSample>()
+        var removed = 0
+        samples.forEach { (minute, sample) ->
+            if (predicate(sample)) removed++ else kept[minute] = sample
+        }
+        if (removed == 0) return@synchronized 0
+        if (file.exists()) compact(kept.values)
+        samples.clear()
+        samples.putAll(kept)
+        removed
+    }
+
     fun bytes(): ByteArray = synchronized(lock) { load(); file.takeIf { it.exists() }?.readBytes() ?: ByteArray(0) }
 
     private fun load() {
@@ -103,21 +120,36 @@ internal class AiDexSampleJournal(private val file: File) {
      */
     private fun quarantine(error: Throwable) {
         val moved = File(file.parentFile, "${file.name}.corrupt-${System.currentTimeMillis()}")
-        if (!file.renameTo(moved)) throw IOException("Cannot move unreadable AiDex source journal aside", error)
+        if (!replaceJournalFile(file, moved)) throw IOException("Cannot move unreadable AiDex source journal aside", error)
         samples.clear()
         loadedLength = 0L
         runCatching { quarantineListener?.invoke(moved, error) }
     }
 
-    private fun compact() {
+    private fun compact(entries: Collection<AiDexSourceSample> = samples.values) {
         val staging = File(file.parentFile, file.name + ".tmp")
         FileOutputStream(staging).use { stream ->
-            samples.values.forEach { stream.write(encode(it)) }
+            entries.forEach { stream.write(encode(it)) }
             stream.flush()
             stream.fd.sync()
         }
-        if (!staging.renameTo(file)) throw IOException("Cannot replace AiDex source journal")
+        if (!replaceJournalFile(staging, file)) throw IOException("Cannot replace AiDex source journal")
         loadedLength = file.length()
+    }
+
+    private fun replaceJournalFile(source: File, destination: File): Boolean = try {
+        Files.move(
+            source.toPath(),
+            destination.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        true
+    } catch (_: AtomicMoveNotSupportedException) {
+        Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        true
+    } catch (_: IOException) {
+        false
     }
 
     companion object {
@@ -148,6 +180,15 @@ internal class AiDexSampleJournal(private val file: File) {
                     if (held == null || sample.origin >= held.origin) folded[sample.minute] = sample
                 }
             }
+
+        // Export must never run load() recovery on the live file.
+        fun exportRecords(file: File): List<AiDexSourceSample> = file.inputStream().use { stream ->
+            val length = stream.channel.size()
+            require(length <= MAX_BYTES)
+            val bytes = ByteArray((length / RECORD_BYTES * RECORD_BYTES).toInt())
+            DataInputStream(stream).readFully(bytes)
+            decode(bytes)
+        }
 
         fun decode(bytes: ByteArray): List<AiDexSourceSample> {
             require(bytes.size <= MAX_BYTES && bytes.size % RECORD_BYTES == 0) { "Incomplete AiDex source journal" }

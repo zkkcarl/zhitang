@@ -7,8 +7,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.ui.symbols.Symbols
+import com.zkcarl.zhitang.ui.util.softPress
 
 /**
  * Shared Switch: checkmark when on, semantic track/thumb so off-state clears
@@ -26,19 +30,21 @@ fun StyledSwitch(
     interactionSource: MutableInteractionSource? = null
 ) {
     val scheme = MaterialTheme.colorScheme
+    val dark = isAppInDarkTheme()
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        modifier = modifier,
+        modifier = modifier.softPress(enabled = enabled, interactionSource = source),
         enabled = enabled,
-        interactionSource = interactionSource,
+        interactionSource = source,
         colors = SwitchDefaults.colors(
             checkedThumbColor = scheme.onPrimary,
             checkedTrackColor = scheme.primary,
             checkedIconColor = scheme.primary,
-            uncheckedThumbColor = scheme.outline,
-            uncheckedTrackColor = scheme.surfaceContainerHighest,
-            uncheckedBorderColor = scheme.outline,
+            uncheckedThumbColor = if (dark) scheme.outline else Color.White,
+            uncheckedTrackColor = if (dark) scheme.surfaceContainerHighest else scheme.surfaceVariant,
+            uncheckedBorderColor = if (dark) scheme.outline else scheme.outline.copy(alpha = 0.55f),
         ),
         thumbContent = if (checked) {
             {

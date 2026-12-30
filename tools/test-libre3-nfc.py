@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'Common/src/main/cpp/sensoren.hpp').read_text()
+source = (root / 'Common/src/main/cpp/sensoren.hpp').read_text(encoding='utf-8')
 
 def method(marker):
     begin = source.index(marker)

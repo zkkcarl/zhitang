@@ -46,6 +46,7 @@ import com.zkcarl.zhitang.ui.theme.AppSpace
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
 import com.zkcarl.zhitang.ui.util.softPress
+import com.zkcarl.zhitang.ui.util.toSharedGlucosePoint
 import com.zkcarl.zhitang.ui.theme.displayLargeExpressive
 import com.zkcarl.zhitang.ui.theme.glucoseValue
 import com.zkcarl.zhitang.ui.theme.labelSmallPrim
@@ -297,12 +298,20 @@ fun DashboardCombinedHeader(
     // number to sanity-check the estimated arrow against. Same computation as
     // the per-row deltas in the readings list, anchored at the newest point.
     val heroDeltaText = if (showDelta) {
-        remember(movementHistory, isMmol, deltaIntervalMinutes, viewMode) {
-            movementHistory.lastOrNull()?.let { newest ->
-                readingDeltaTexts(listOf(newest.timestamp), movementHistory, isMmol, deltaIntervalMinutes,
-                    useRaw = viewMode == 1 || viewMode == 3)
-                    .first()
-            }
+        remember(history, currentSnapshot, latestPoint, sensorName, isMmol, deltaIntervalMinutes, viewMode) {
+            val shownAt = currentSnapshot?.timeMillis ?: latestPoint?.timestamp ?: return@remember null
+            val sensorId = currentSnapshot?.sensorId?.takeIf { it.isNotBlank() } ?: sensorName
+            com.zkcarl.zhitang.DisplayDeltaSource.format(
+                enabled = true,
+                history = history.map { it.toSharedGlucosePoint() },
+                sensorId = sensorId,
+                shownAt = shownAt,
+                viewMode = viewMode,
+                isMmol = isMmol,
+                intervalMinutes = deltaIntervalMinutes,
+                now = System.currentTimeMillis(),
+                maxAgeMillis = com.zkcarl.zhitang.Notify.glucosetimeout,
+            ).ifBlank { null }
         }
     } else {
         null
@@ -1891,23 +1900,6 @@ internal fun CustomCalendarIcon(
     modifier: Modifier = Modifier,
     currentDay: Int = 0
 ) {
-    // 1. Subtle Idle "Breathing" Flip (0 -> -6 -> 0)
-    val infiniteTransition = rememberInfiniteTransition(label = "CalendarFlip")
-    val subtleFlip = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = androidx.compose.animation.core.keyframes {
-                durationMillis = 8000 // Occasional flip
-                0f at 0
-                -8f at 200 using androidx.compose.animation.core.EaseOut // Flip up
-                0f at 500 using androidx.compose.animation.core.EaseIn   // Settle
-                0f at 8000
-            }
-        ),
-        label = "CalendarPageFlip"
-    )
-
     // 2. Prominent "Day Change" Flip (Triggered by currentDay)
     // 0 -> -25 -> 0 (Big Nod)
     val prominentFlip = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1927,7 +1919,7 @@ internal fun CustomCalendarIcon(
 
     androidx.compose.foundation.Canvas(modifier = modifier) {
         // Read while drawing: a flip redraws the glyph and recomposes nothing.
-        val totalRotation = subtleFlip.value + prominentFlip.value
+        val totalRotation = prominentFlip.value
         val w = size.width
         val h = size.height
         // Refine stroke: 1.5dp might be too thick for 13dp size. Let's try 1.25dp visual weight equivalence.

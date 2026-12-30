@@ -45,6 +45,7 @@ public class SensorSourceResolverTests {
         assertEquals(SensorSourceResolver.SENSOR_KIND_NIGHTSCOUT, SensorSourceResolver.kindForSnapshot(libre2, 7));
         // Codes above 7 use the fourth family bit (the formerly reserved one).
         assertEquals(SensorSourceResolver.SENSOR_KIND_MEDTRUM, SensorSourceResolver.kindForSnapshot(libre2, 8));
+        assertEquals(SensorSourceResolver.SENSOR_KIND_LIBRE3, SensorSourceResolver.kindForSnapshot(libre2, 9));
         assertFalse(SensorSourceResolver.isLibreKind(SensorSourceResolver.kindForSnapshot(libre2, 5)));
     }
 

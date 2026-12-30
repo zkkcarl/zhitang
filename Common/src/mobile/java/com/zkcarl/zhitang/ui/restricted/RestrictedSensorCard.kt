@@ -274,7 +274,7 @@ private fun SensorLifeBar(life: SensorLife, modifier: Modifier = Modifier) {
             bottomStart = SensorStackCorner,
             bottomEnd = SensorStackCorner,
         ),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = life.contentColor,
     ) {
         // The dates' own side padding, so the bar's two ends sit over the two dates.
@@ -376,7 +376,7 @@ internal fun SensorDates(
                 measurer.measure(it.oneLine, dateStyle, softWrap = false).size.width <= sideWidth
             }
         }
-        val tileColor = MaterialTheme.colorScheme.surfaceContainer
+        val tileColor = MaterialTheme.colorScheme.surfaceContainerHigh
         // Two halves, as tall as the taller needs.
         Layout(
             content = {

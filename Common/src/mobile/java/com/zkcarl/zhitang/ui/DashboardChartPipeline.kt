@@ -1,6 +1,7 @@
 package com.zkcarl.zhitang.ui
 
 import com.zkcarl.zhitang.DataSmoothing
+import com.zkcarl.zhitang.ui.util.toSharedGlucosePoint
 import com.zkcarl.zhitang.data.journal.JournalEntry
 import com.zkcarl.zhitang.data.journal.JournalInsulinPreset
 import com.zkcarl.zhitang.data.prediction.GlucosePredictionSeries
@@ -462,8 +463,9 @@ internal fun readingDeltas(
  * sensor stored under two names stays one — and every row walks back through its
  * own sensor's bucket only. Rows the app cannot attribute ([isShared]: imported and
  * unknown serials) belong to every bucket, which is what the dashboard's per-sensor
- * history holds as well. Within one bucket the delta is exactly [readingDeltas]'s,
- * gaps included: a row with no old-enough partner is absent.
+ * history holds as well. Within one bucket the delta is [historicalReadingDelta],
+ * the same measured calibrated computation as the hero, gaps included: a row with
+ * no old-enough partner is absent.
  *
  * Build one index per [history] (oldest-first, unsmoothed) and ask it per visible
  * window: [deltasFor] does a binary search per bucket, not a pass over the data.
@@ -508,7 +510,12 @@ internal class RowDeltaIndex(
      * the text so a history row can point its arrow at the number it prints, the same
      * way the dashboard's rows do.
      */
-    fun deltasFor(rows: List<GlucosePoint>, isMmol: Boolean, deltaIntervalMinutes: Int): Map<GlucosePoint, ReadingDelta> {
+    fun deltasFor(
+        rows: List<GlucosePoint>,
+        isMmol: Boolean,
+        deltaIntervalMinutes: Int,
+        viewMode: Int = 0,
+    ): Map<GlucosePoint, ReadingDelta> {
         if (rows.isEmpty() || historyByKey.isEmpty()) return emptyMap()
         val deltas = HashMap<GlucosePoint, ReadingDelta>()
         rows.groupBy { keyOf(it.sensorSerial) }.forEach { (key, sensorRows) ->
@@ -518,14 +525,23 @@ internal class RowDeltaIndex(
             val newest = sensorRows.first().timestamp
             var cut = bucket.binarySearchBy(newest) { it.timestamp }.let { if (it >= 0) it + 1 else -it - 1 }
             while (cut < bucket.size && bucket[cut].timestamp == newest) cut++
-            val sensorDeltas = readingDeltas(
-                sensorRows.map { it.timestamp },
-                bucket.subList(0, cut),
-                isMmol,
-                deltaIntervalMinutes
-            )
-            sensorRows.forEachIndexed { index, row ->
-                sensorDeltas.getOrNull(index)?.let { deltas[row] = it }
+            val sensorId = sensorRows.firstNotNullOfOrNull { row ->
+                row.sensorSerial?.trim()?.takeIf { it.isNotEmpty() }
+            } ?: key ?: "history-row"
+            // Bucket membership already applied SensorIdentity / imported-share rules.
+            // Rewrite serials so DisplayDeltaSource's belongs() sees one measured lane.
+            val scoped = bucket.subList(0, cut).map { point ->
+                if (point.sensorSerial == sensorId) point else point.copy(sensorSerial = sensorId)
+            }
+            sensorRows.forEach { row ->
+                historicalReadingDelta(
+                    history = scoped,
+                    sensorId = sensorId,
+                    shownAt = row.timestamp,
+                    viewMode = viewMode,
+                    isMmol = isMmol,
+                    deltaIntervalMinutes = deltaIntervalMinutes,
+                )?.let { deltas[row] = it }
             }
         }
         return deltas
@@ -535,6 +551,31 @@ internal class RowDeltaIndex(
         /** The bucket of the rows no sensor owns; a string no serial can be. */
         const val SHARED = "\u0000shared"
     }
+}
+
+/**
+ * The same measured, calibrated Δ as the hero, anchored at a stored reading.
+ * Live freshness is skipped so a history row keeps its change after the hero timeout.
+ */
+internal fun historicalReadingDelta(
+    history: List<GlucosePoint>,
+    sensorId: String?,
+    shownAt: Long,
+    viewMode: Int,
+    isMmol: Boolean,
+    deltaIntervalMinutes: Int,
+): ReadingDelta? {
+    val scopedId = sensorId?.trim()?.takeIf { it.isNotEmpty() } ?: "history-row"
+    val shared = history.map { it.toSharedGlucosePoint() }
+    val result = com.zkcarl.zhitang.DisplayDeltaSource.historical(
+        history = shared,
+        sensorId = scopedId,
+        shownAt = shownAt,
+        viewMode = viewMode,
+        isMmol = isMmol,
+        intervalMinutes = deltaIntervalMinutes,
+    ) ?: return null
+    return ReadingDelta(result.text, perMinuteMgdl(result.delta, isMmol, deltaIntervalMinutes))
 }
 
 /**

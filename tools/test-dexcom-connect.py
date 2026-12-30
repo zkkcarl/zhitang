@@ -6,9 +6,9 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'Common/src/main/java/com/zkcarl/zhitang/DexGattCallback.java').read_text()
-roster_source = (root / 'Common/src/main/java/com/zkcarl/zhitang/SensorBluetooth.java').read_text()
-slot_source = (root / 'Common/src/main/java/com/zkcarl/zhitang/DexcomBluetoothSlot.java').read_text()
+source = (root / 'Common/src/main/java/com/zkcarl/zhitang/DexGattCallback.java').read_text(encoding='utf-8')
+roster_source = (root / 'Common/src/main/java/com/zkcarl/zhitang/SensorBluetooth.java').read_text(encoding='utf-8')
+slot_source = (root / 'Common/src/main/java/com/zkcarl/zhitang/DexcomBluetoothSlot.java').read_text(encoding='utf-8')
 # The real slot store, compiled against the fake preferences below.
 slot_class = re.sub(r'^(package|import) [^\n]*\n', '', slot_source, flags=re.M)
 slot_class = re.sub(r'\bSharedPreferences\b', 'Prefs', slot_class).replace('public final class', 'final class')
@@ -55,7 +55,12 @@ fields += source[phase_start:phase_end]
 bond_start = source.index('private static final byte[][] bondBytes')
 fields += source[bond_start:source.index(';', bond_start) + 1]
 roster_field = re.search(r'public static final \w+<SuperGattCallback> gattcallbacks = new \w+<>\(\);', roster_source).group()
-roster_methods = method('public static ArrayList<SuperGattCallback> mygatts()', roster_source)
+roster_methods = '\n'.join((
+    '    private static final Object mygattsSnapshotLock = new Object();',
+    '    private static ArrayList<SuperGattCallback> mygattsSnapshot = new ArrayList<>();',
+    method('private static boolean mygattsSnapshotMatches(', roster_source),
+    method('public static ArrayList<SuperGattCallback> mygatts()', roster_source),
+))
 body = r'''
 package com.zkcarl.zhitang;
 import java.util.*;
@@ -176,8 +181,11 @@ class PowerManager {
     List<WakeLock> created=new ArrayList<>();
     WakeLock newWakeLock(int level,String tag){WakeLock w=new WakeLock();created.add(w);return w;}
     static class WakeLock {
-        boolean held;
-        void acquire(){held=true;}
+        boolean held, referenceCounted=true;long timeout;
+        void setReferenceCounted(boolean r){referenceCounted=r;}
+        boolean isHeld(){return held;}
+        void acquire(){held=true;timeout=0;}
+        void acquire(long ms){held=true;timeout=ms;}
         void release(){
             if(!Thread.holdsLock(owner))throw new AssertionError("wake lock released outside callback monitor");
             if(!held)throw new AssertionError("wake lock released twice");
@@ -207,6 +215,9 @@ class Prefs {
 class Applic extends Context {
     static boolean isWearable;static Applic app=new Applic();static Prefs prefs=new Prefs();static AlarmManager alarms=new AlarmManager();
     static PowerManager power=new PowerManager();
+    static final boolean usewakelock=true;
+    static final long GLUCOSE_WAKELOCK_TIMEOUT_MS=60_000L;
+    static void releasewakelock(PowerManager.WakeLock wakelock){if(wakelock!=null&&wakelock.isHeld())wakelock.release();}
     static class Scheduler {void schedule(Runnable r,long delay,TimeUnit unit){}}
     static Scheduler scheduler=new Scheduler();
     void redraw(){}
@@ -580,6 +591,6 @@ public class DexGattCallback extends SuperGattCallback {
 with tempfile.TemporaryDirectory(prefix='dexcom-connect-') as directory:
     directory = Path(directory)
     java = directory / 'DexGattCallback.java'
-    java.write_text(body)
+    java.write_text(body, encoding='utf-8')
     subprocess.run(['javac', '-d', str(directory), str(java)], check=True)
     subprocess.run(['java', '-cp', str(directory), 'com.zkcarl.zhitang.DexGattCallback'], check=True)

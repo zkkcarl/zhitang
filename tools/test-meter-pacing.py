@@ -7,8 +7,8 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-gatt = (root / 'Common/src/mobile/java/com/zkcarl/zhitang/GlucoseMeterGatt.java').read_text()
-pacing = (root / 'Common/src/main/java/com/zkcarl/zhitang/glucosemeter/MeterSyncPacing.kt').read_text()
+gatt = (root / 'Common/src/mobile/java/com/zkcarl/zhitang/GlucoseMeterGatt.java').read_text(encoding='utf-8')
+pacing = (root / 'Common/src/main/java/com/zkcarl/zhitang/glucosemeter/MeterSyncPacing.kt').read_text(encoding='utf-8')
 
 
 def method(source, signature):

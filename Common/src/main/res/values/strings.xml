@@ -773,6 +773,10 @@
 
     <string name="gs3">Sibionics GS3</string>
 
+    <string name="gs1pro">Sibionics GS1 Pro</string>
+
+    <string name="gs3_cn">Sibionics GS3 CN</string>
+
     <string name="gs3_account_label">账户编号</string>
 
     <string name="gs3_account_hint">GS3 新版鉴权使用的账户编号，可以稍后再填</string>

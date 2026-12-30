@@ -5,7 +5,6 @@ import com.zkcarl.zhitang.ui.theme.textTertiary
 
 import com.zkcarl.zhitang.ui.theme.AppRadii
 import com.zkcarl.zhitang.ui.theme.AppSpace
-import com.zkcarl.zhitang.ui.theme.v3GroupedCellColor
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.paperIconButtonShapes
 
@@ -69,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -142,26 +142,20 @@ internal fun ScoreTile(
     reserveMeta: Boolean = false,
     // Set by the row, so both tiles step their value down together.
     valueStyleOverride: TextStyle? = null,
-    /** Derived stats (median/IQR/CV/…) — flat surface, no tinted wash. */
+    /** Kept for call-site compatibility; page tiles now share one card surface. */
+    @Suppress("UNUSED_PARAMETER")
     quietSurface: Boolean = false,
 ) {
     val expandable = !infoText.isNullOrBlank()
     val hasStatus = status.isNotBlank() || reserveStatus
     val hasMeta = meta.isNotBlank() || reserveMeta
     val tileShape = statsCardShape()
-    val tileSurfaceModifier = if (quietSurface) {
-        Modifier.statsQuietTile(
-            tileShape,
-            MaterialTheme.colorScheme.surfaceContainerLow,
-        )
-    } else {
-        Modifier
-            .graphicsLayer {
-                shape = tileShape
-                clip = true
-            }
-            .background(v3GroupedCellColor(), tileShape)
-    }
+    // Page-level metric tiles share one card surface; quiet vs primary is a type
+    // distinction, not a second material.
+    val tileSurfaceModifier = Modifier.statsQuietTile(
+        tileShape,
+        MaterialTheme.colorScheme.surfaceContainerLow,
+    )
     val titleStyle = MaterialTheme.typography.titleSmall.copy(lineHeight = 16.sp)
     val statusStyle = MaterialTheme.typography.labelMedium.copy(lineHeight = 14.sp)
     val valueStyle = valueStyleOverride ?: scoreTileValueStyle()
@@ -531,9 +525,15 @@ internal fun metricSpec(
     metric: StatsMetric,
     summary: StatsSummary,
     targets: StatsTargets,
-    unit: GlucoseUnit
+    unit: GlucoseUnit,
+    goals: StatsMetricGoals = StatsLayoutStore.state.collectAsStateWithLifecycle().value.metricGoals
 ): MetricSpec {
     val title = stringResource(metric.titleResId)
+    @Composable
+    fun percentGoal(template: Int, percent: Float, digits: Int = 0): String =
+        stringResource(template, formatLocalePercent(percent, digits))
+    @Composable
+    fun gmiGoal(percent: Float): String = percentGoal(R.string.stats_goal_below_percent, percent, digits = 1)
     val targetRange = "${formatMgDl(targets.lowMgDl, unit)}–${formatMgDl(targets.highMgDl, unit)}"
 
     val lowWord = stringResource(R.string.low_range)
@@ -582,8 +582,8 @@ internal fun metricSpec(
     return when (metric) {
         StatsMetric.TIME_IN_RANGE -> spec(
             value = String.format(Locale.getDefault(), "%.0f%%", summary.tir.inRangePercent),
-            status = if (summary.tir.inRangePercent >= 70f) onTargetWord else belowTargetWord,
-            meta = stringResource(R.string.stats_goal_tir),
+            status = if (summary.tir.inRangePercent >= goals.tirMinPercent) onTargetWord else belowTargetWord,
+            meta = percentGoal(R.string.stats_goal_at_least, goals.tirMinPercent),
             tone = tirHeatColor(summary.tir.inRangePercent)
         )
 
@@ -591,9 +591,9 @@ internal fun metricSpec(
             val percent = summary.tir.belowRangePercent
             spec(
                 value = String.format(Locale.getDefault(), "%.0f%%", percent),
-                status = if (percent < 4f) onTargetWord else belowTargetWord,
-                meta = stringResource(R.string.stats_goal_tbr),
-                tone = belowGoalTone(percent, goodBelow = 4f, warnBelow = 8f),
+                status = if (percent < goals.tbrMaxPercent) onTargetWord else belowTargetWord,
+                meta = percentGoal(R.string.stats_goal_below_percent, goals.tbrMaxPercent),
+                tone = belowGoalTone(percent, goodBelow = goals.tbrMaxPercent, warnBelow = goals.tbrMaxPercent * 2f),
                 infoText = stringResource(R.string.stats_time_below_description)
             )
         }
@@ -602,9 +602,13 @@ internal fun metricSpec(
             val percent = summary.tir.aboveRangePercent
             spec(
                 value = String.format(Locale.getDefault(), "%.0f%%", percent),
-                status = if (percent < 25f) onTargetWord else belowTargetWord,
-                meta = stringResource(R.string.stats_goal_tar),
-                tone = belowGoalTone(percent, goodBelow = 25f, warnBelow = 40f),
+                status = if (percent < goals.tarMaxPercent) onTargetWord else belowTargetWord,
+                meta = percentGoal(R.string.stats_goal_below_percent, goals.tarMaxPercent),
+                tone = belowGoalTone(
+                    percent,
+                    goodBelow = goals.tarMaxPercent,
+                    warnBelow = (goals.tarMaxPercent + 15f).coerceAtMost(60f)
+                ),
                 infoText = stringResource(R.string.stats_time_above_description)
             )
         }
@@ -613,9 +617,13 @@ internal fun metricSpec(
             val percent = summary.tir.veryLowPercent
             spec(
                 value = String.format(Locale.getDefault(), "%.1f%%", percent),
-                status = if (percent < 1f) onTargetWord else belowTargetWord,
-                meta = stringResource(R.string.stats_goal_very_low),
-                tone = belowGoalTone(percent, goodBelow = 1f, warnBelow = 2f),
+                status = if (percent < goals.veryLowMaxPercent) onTargetWord else belowTargetWord,
+                meta = percentGoal(R.string.stats_goal_below_percent, goals.veryLowMaxPercent, digits = 1),
+                tone = belowGoalTone(
+                    percent,
+                    goodBelow = goals.veryLowMaxPercent,
+                    warnBelow = goals.veryLowMaxPercent * 2f
+                ),
                 infoText = stringResource(R.string.stats_time_very_low_description)
             )
         }
@@ -624,9 +632,13 @@ internal fun metricSpec(
             val percent = summary.tir.veryHighPercent
             spec(
                 value = String.format(Locale.getDefault(), "%.0f%%", percent),
-                status = if (percent < 5f) onTargetWord else belowTargetWord,
-                meta = stringResource(R.string.stats_goal_very_high),
-                tone = belowGoalTone(percent, goodBelow = 5f, warnBelow = 10f),
+                status = if (percent < goals.veryHighMaxPercent) onTargetWord else belowTargetWord,
+                meta = percentGoal(R.string.stats_goal_below_percent, goals.veryHighMaxPercent),
+                tone = belowGoalTone(
+                    percent,
+                    goodBelow = goals.veryHighMaxPercent,
+                    warnBelow = goals.veryHighMaxPercent * 2f
+                ),
                 infoText = stringResource(R.string.stats_time_very_high_description)
             )
         }
@@ -641,11 +653,11 @@ internal fun metricSpec(
         StatsMetric.GMI -> {
             // Status word and tone both read [GmiBand], so the tile cannot call a
             // number "target" and colour it like the worst one at the same time.
-            val band = GmiBand.of(summary.gmiPercent)
+            val band = GmiBand.of(summary.gmiPercent, goals.gmiMaxPercent)
             spec(
                 value = String.format(Locale.getDefault(), "%.1f%%", summary.gmiPercent),
                 status = if (band == GmiBand.AT_TARGET) targetWord else highWord,
-                meta = stringResource(R.string.stats_goal_gmi),
+                meta = gmiGoal(goals.gmiMaxPercent),
                 tone = when (band) {
                     GmiBand.AT_TARGET -> TirInRangeColor
                     GmiBand.ABOVE_TARGET -> TirHighColor
@@ -655,33 +667,35 @@ internal fun metricSpec(
             )
         }
 
-        StatsMetric.CV -> spec(
-            value = String.format(Locale.getDefault(), "%.1f%%", summary.cvPercent),
-            // ATTD/ADA: ≤36% is stable for most adults on CGM.
-            status = when {
-                summary.cvPercent <= 36f -> steadyWord
-                summary.cvPercent <= 40f -> middlingWord
-                else -> swingyWord
-            },
-            meta = stringResource(R.string.stats_goal_cv),
-            tone = when {
-                summary.cvPercent <= 36f -> TirInRangeColor
-                summary.cvPercent <= 40f -> TirHighColor
-                else -> TirVeryHighColor
-            },
-            infoText = stringResource(R.string.cv_description)
-        )
+        StatsMetric.CV -> {
+            val warn = goals.cvMaxPercent + 4f
+            spec(
+                value = String.format(Locale.getDefault(), "%.1f%%", summary.cvPercent),
+                status = when {
+                    summary.cvPercent <= goals.cvMaxPercent -> steadyWord
+                    summary.cvPercent <= warn -> middlingWord
+                    else -> swingyWord
+                },
+                meta = percentGoal(R.string.stats_goal_at_most, goals.cvMaxPercent),
+                tone = when {
+                    summary.cvPercent <= goals.cvMaxPercent -> TirInRangeColor
+                    summary.cvPercent <= warn -> TirHighColor
+                    else -> TirVeryHighColor
+                },
+                infoText = stringResource(R.string.cv_description)
+            )
+        }
 
         StatsMetric.TIGHT_RANGE -> {
             val (low, high) = StatsAnalytics.tightRangeBounds(targets)
             val bounds = "${formatMgDl(low, unit)}–${formatMgDl(high, unit)}"
             spec(
                 value = String.format(Locale.getDefault(), "%.0f%%", summary.tightRangePercent),
-                status = if (summary.tightRangePercent >= 50f) onTargetWord else belowTargetWord,
-                meta = stringResource(R.string.stats_goal_tight),
+                status = if (summary.tightRangePercent >= goals.tightMinPercent) onTargetWord else belowTargetWord,
+                meta = percentGoal(R.string.stats_goal_at_least, goals.tightMinPercent),
                 tone = when {
-                    summary.tightRangePercent >= 50f -> TirInRangeColor
-                    summary.tightRangePercent >= 30f -> TirHighColor
+                    summary.tightRangePercent >= goals.tightMinPercent -> TirInRangeColor
+                    summary.tightRangePercent >= goals.tightMinPercent * 0.6f -> TirHighColor
                     else -> TirVeryHighColor
                 },
                 infoText = stringResource(R.string.stats_tight_range_description, bounds)
@@ -700,8 +714,8 @@ internal fun metricSpec(
             status = typicalWord,
             meta = "${formatMgDl(summary.p25MgDl, unit)}–${formatMgDl(summary.p75MgDl, unit)}",
             tone = when {
-                summary.cvPercent <= 36f -> TirInRangeColor
-                summary.cvPercent <= 40f -> TirHighColor
+                summary.cvPercent <= goals.cvMaxPercent -> TirInRangeColor
+                summary.cvPercent <= goals.cvMaxPercent + 4f -> TirHighColor
                 else -> TirVeryHighColor
             },
             infoText = stringResource(R.string.iqr_description)
@@ -714,8 +728,8 @@ internal fun metricSpec(
             // called moderate at the exact same reading CV called steady — two tiles side
             // by side, same underlying number, opposite verdicts.
             status = when {
-                summary.cvPercent <= 36f -> steadyWord
-                summary.cvPercent <= 40f -> middlingWord
+                summary.cvPercent <= goals.cvMaxPercent -> steadyWord
+                summary.cvPercent <= goals.cvMaxPercent + 4f -> middlingWord
                 else -> swingyWord
             },
             // One deviation either side of the mean, stated the way IQR states its own
@@ -724,8 +738,8 @@ internal fun metricSpec(
             meta = "${formatMgDl((summary.avgMgDl - summary.stdDevMgDl).coerceAtLeast(0f), unit)}-" +
                 formatMgDl(summary.avgMgDl + summary.stdDevMgDl, unit),
             tone = when {
-                summary.cvPercent <= 36f -> TirInRangeColor
-                summary.cvPercent <= 40f -> TirHighColor
+                summary.cvPercent <= goals.cvMaxPercent -> TirInRangeColor
+                summary.cvPercent <= goals.cvMaxPercent + 4f -> TirHighColor
                 else -> TirVeryHighColor
             },
             infoText = stringResource(R.string.std_dev_description)
@@ -750,11 +764,11 @@ internal fun metricSpec(
         StatsMetric.COVERAGE -> spec(
             value = String.format(Locale.getDefault(), "%.0f%%", summary.coverage.percent),
             // Consensus AGP guidance: ≥70% active CGM time for a usable report.
-            status = if (summary.coverage.percent >= 70f) onTargetWord else belowTargetWord,
-            meta = stringResource(R.string.stats_goal_coverage),
+            status = if (summary.coverage.percent >= goals.coverageMinPercent) onTargetWord else belowTargetWord,
+            meta = percentGoal(R.string.stats_goal_at_least, goals.coverageMinPercent),
             tone = when {
-                summary.coverage.percent >= 70f -> TirInRangeColor
-                summary.coverage.percent >= 50f -> TirHighColor
+                summary.coverage.percent >= goals.coverageMinPercent -> TirInRangeColor
+                summary.coverage.percent >= (goals.coverageMinPercent - 20f).coerceAtLeast(0f) -> TirHighColor
                 else -> TirVeryHighColor
             },
             infoText = stringResource(R.string.stats_card_coverage_description)
@@ -1077,7 +1091,9 @@ private fun Modifier.metricDrag(metric: StatsMetric, dragState: MetricDragState?
     if (dragState == null) return this
     val view = LocalView.current
     val isDragging = dragState.dragging == metric
+    val isHover = dragState.hover == metric && !isDragging && dragState.dragging != null
     val lift by animateFloatAsState(if (isDragging) 1f else 0f, label = "metricLift")
+    val hoverBorder = MaterialTheme.colorScheme.primary
     // A tile that has been hidden must stop offering itself as a drop target.
     DisposableEffect(metric, dragState) {
         onDispose { dragState.forget(metric) }
@@ -1085,6 +1101,13 @@ private fun Modifier.metricDrag(metric: StatsMetric, dragState: MetricDragState?
     return this
         .reportMetricBounds(metric, dragState)
         .zIndex(if (isDragging) 1f else 0f)
+        .then(
+            if (isHover) {
+                Modifier.border(2.dp, hoverBorder, statsCardShape())
+            } else {
+                Modifier
+            }
+        )
         .graphicsLayer {
             translationX = if (isDragging) dragState.offset.x else 0f
             translationY = if (isDragging) dragState.offset.y else 0f

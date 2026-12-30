@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'Common/src/main/java/com/zkcarl/zhitang/WearSync2.kt').read_text()
+source = (root / 'Common/src/main/java/com/zkcarl/zhitang/WearSync2.kt').read_text(encoding='utf-8')
 
 
 def method(signature, source=source):
@@ -207,9 +207,9 @@ kotlin += method('private fun allowDeepServe(') + '\n'
 kotlin += method('fun requestSync(') + '\n'
 kotlin += method('private fun serveSensorSince(').replace('private fun', 'fun', 1) + '\n'
 kotlin += method('private fun sendChunk(') + '\n}\n'
-kotlin += (root / 'Common/src/main/java/com/zkcarl/zhitang/NotificationHistorySource.kt').read_text().replace(
+kotlin += (root / 'Common/src/main/java/com/zkcarl/zhitang/NotificationHistorySource.kt').read_text(encoding='utf-8').replace(
     'package com.zkcarl.zhitang', '').replace('import android.util.Log', '').replace('import java.util.TreeMap', '')
-kotlin += method('fun resolveLocalOwnershipProof(', (root / 'Common/src/main/java/com/zkcarl/zhitang/SensorOwnershipRuntime.kt').read_text())
+kotlin += method('fun resolveLocalOwnershipProof(', (root / 'Common/src/main/java/com/zkcarl/zhitang/SensorOwnershipRuntime.kt').read_text(encoding='utf-8'))
 kotlin += r'''
 fun chunk(serial: String = "3038HVEAD0D"): ByteArray {
     val name = serial.toByteArray()

@@ -31,7 +31,7 @@ def run(command):
 
 
 def library(directory):
-    source = (ROOT / 'Common/src/main/cpp/air/java.cpp').read_text()
+    source = (ROOT / 'Common/src/main/cpp/air/java.cpp').read_text(encoding='utf-8')
     loader = source[source.index('typedef unsigned char (*air1_opcal4_algorithm_t)'):
                     source.index('bool airstream::setNumberNew(')]
     process = method(source, 'static jlong airProcessData(', source.index('// Returns 0:'))
@@ -130,8 +130,8 @@ int main() {
 
 
 def gatt(directory):
-    air = (ROOT / 'Common/src/main/java/com/zkcarl/zhitang/AirGattCallback.java').read_text()
-    base = (ROOT / 'Common/src/main/java/com/zkcarl/zhitang/SuperGattCallback.java').read_text()
+    air = (ROOT / 'Common/src/main/java/com/zkcarl/zhitang/AirGattCallback.java').read_text(encoding='utf-8')
+    base = (ROOT / 'Common/src/main/java/com/zkcarl/zhitang/SuperGattCallback.java').read_text(encoding='utf-8')
     base_methods = '\n'.join(method(base, signature) for signature in [
         'protected final synchronized boolean acceptConnectionAttemptCallback(',
         'public void onConnectionStateChange(', 'public final boolean hasLocallyConnectedGatt('])

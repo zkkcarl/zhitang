@@ -662,6 +662,20 @@ public class SensorBluetooth {
         return false;
     }
 
+    /** Stops an active or pending shared scan once every discovery target is connected. */
+    public static void stopScanIfIdle() {
+        final SensorBluetooth blue = blueone;
+        if (blue == null) {
+            return;
+        }
+        synchronized (blue) {
+            if ((blue.mScanning || blue.scanstart) && !gattcallbacks.isEmpty()
+                    && everyScanTargetFound(mygatts())) {
+                blue.stopScan(false);
+            }
+        }
+    }
+
     /**
      * Whether every callback the shared scan looks for has its device. Network followers share
      * the roster but never get one; counting them kept every scan running to its timeout, and a
@@ -669,7 +683,9 @@ public class SensorBluetooth {
      */
     static boolean everyScanTargetFound(Iterable<SuperGattCallback> callbacks) {
         for (SuperGattCallback one : callbacks) {
-            if (one.usesBluetoothDiscovery() && one.mActiveBluetoothDevice == null) {
+            if (one.usesBluetoothDiscovery()
+                    && !SensorOwnershipRuntime.blocksLocalConnection(one.SerialNumber)
+                    && one.mActiveBluetoothDevice == null) {
                 if (doLog) {
                     Log.i(LOG_ID, one.SerialNumber + " not found");
                 }
@@ -1149,6 +1165,37 @@ public class SensorBluetooth {
             stopScan(false);
             removeDevices();
         }
+    }
+
+    public static void retireCallback(SuperGattCallback callback) {
+        if (callback == null) return;
+        final SensorBluetooth blue = blueone;
+        if (blue != null) {
+            blue.retireCallbackLocked(callback);
+            return;
+        }
+        synchronized (SensorBluetooth.class) {
+            if (gattcallbacks.remove(callback)) {
+                callback.free();
+                Natives.setmaxsensors(gattcallbacks.size());
+            }
+        }
+    }
+
+    private synchronized void retireCallbackLocked(SuperGattCallback callback) {
+        if (!gattcallbacks.remove(callback)) return;
+        if (doLog) {
+            Log.i(LOG_ID, "retireCallback " + callback.SerialNumber);
+        }
+        callback.free();
+        Natives.setmaxsensors(gattcallbacks.size());
+    }
+
+    public static void finishDriverHandover(CurrentSensorSelection.DriverHandover handover, String successor) {
+        if (handover != null && CurrentSensorSelection.completeDriverHandover(handover, successor)) {
+            updateDevices();
+        }
+        GlucoseUpdateBroadcaster.sendNow();
     }
 
     public static void destructor() {
@@ -1923,7 +1970,9 @@ public class SensorBluetooth {
             int vers = Natives.getLibreVersion(dataptr);
             if (libreVersion == 3) {
                 if (vers == 3) {
-                    return new Libre3GattCallback(name, dataptr);
+                    // Libre 3 runs only on the Kotlin driver now; a sensor the removed
+                    // proprietary driver was reading moves to it here.
+                    return com.zkcarl.zhitang.drivers.libre3.Libre3Registry.adoptLegacySensor(Applic.app, name, dataptr);
                 }
             }
             if (com.zkcarl.zhitang.BuildConfig.DexCom == 1) {
@@ -1934,7 +1983,7 @@ public class SensorBluetooth {
                     return new AccuGattCallback(name, dataptr);
                 }
                 if (vers == SensorSourceResolver.SENSOR_KIND_CARESENS_AIR) {
-                    return new AirGattCallback(name, dataptr);
+                    return CareSensAirGattCallback.create(name, dataptr);
                 }
             }
             if (com.zkcarl.zhitang.BuildConfig.SiBionics == 1) {

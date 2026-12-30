@@ -96,16 +96,27 @@ class StatsLayoutTests {
     }
 
     @Test
-    fun threeRowsShowBeforeTheDisclosure() {
-        val rows = packMetricRows(StatsLayoutState().visibleMetrics, emptySet())
-        val head = rows.take(StatsMetric.DEFAULT_VISIBLE_ROWS)
+    fun everyVisibleMetricIsPackedOntoTheGrid() {
+        val visible = StatsLayoutState().visibleMetrics
+        val packed = packMetricRows(visible, emptySet())
             .flatMap { listOfNotNull(it.first, it.second) }
-        assertEquals(6, head.size)
-        assertEquals(StatsMetric.TIME_IN_RANGE, head.first())
-        assertEquals(StatsMetric.TIME_BELOW_RANGE, head[1])
-        assertEquals(StatsMetric.AVERAGE, head.last())
-        // One row left to fold away — a disclosure that reveals nothing is worse than none.
-        assertTrue(rows.size > StatsMetric.DEFAULT_VISIBLE_ROWS)
+        assertEquals(visible, packed)
+        assertEquals(StatsMetric.TIME_IN_RANGE, packed.first())
+        assertEquals(StatsMetric.COVERAGE, packed.last())
+    }
+
+    @Test
+    fun defaultMetricGoalsMatchTheOldClinicCutoffs() {
+        val goals = StatsLayoutState().metricGoals
+        assertEquals(70f, goals.tirMinPercent)
+        assertEquals(4f, goals.tbrMaxPercent)
+        assertEquals(25f, goals.tarMaxPercent)
+        assertEquals(1f, goals.veryLowMaxPercent)
+        assertEquals(5f, goals.veryHighMaxPercent)
+        assertEquals(7.0f, goals.gmiMaxPercent)
+        assertEquals(36f, goals.cvMaxPercent)
+        assertEquals(50f, goals.tightMinPercent)
+        assertEquals(70f, goals.coverageMinPercent)
     }
 
     @Test

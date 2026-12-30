@@ -47,14 +47,18 @@ object MobileHistoryRepositoryBridge : HistoryRepositoryBridge {
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
-    ) = HistoryRepository.storeHistoryBatchAsync(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl)
+        listener: com.zkcarl.zhitang.HistoryWriteListener?,
+    ) = HistoryRepository.storeHistoryBatchAsync(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, listener)
 
     override fun storeHistoryBatchBlocking(
         sensorSerial: String,
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
-    ): Boolean = HistoryRepository.storeHistoryBatchBlocking(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl)
+        liveRate: com.zkcarl.zhitang.HistoryLiveRate?,
+    ): Boolean = HistoryRepository.storeHistoryBatchBlocking(
+        sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, liveRate,
+    )
 
     override fun storeHistoryBatchWithSourceBlocking(
         sensorSerial: String,
@@ -92,6 +96,18 @@ object MobileHistoryRepositoryBridge : HistoryRepositoryBridge {
         startTime: Long,
         endTime: Long,
     ): LongArray? = HistoryRepository.getHistoryTimestampsForSensorBlocking(sensorSerial, startTime, endTime)
+
+    override fun getDeletedPastHistoryTimestampsForSensorBlocking(
+        sensorSerial: String,
+        startTime: Long,
+        endTime: Long,
+    ): LongArray? = HistoryRepository.getDeletedPastHistoryTimestampsForSensorBlocking(sensorSerial, startTime, endTime)
+
+    override fun getHistoryForSensorBlocking(
+        sensorSerial: String,
+        startTimeMs: Long,
+        isMmol: Boolean,
+    ): List<GlucosePoint>? = HistoryRepository.getHistoryForSensorBlocking(sensorSerial, startTimeMs, isMmol)
 
     override fun isMinuteDeletedByUserBlocking(sensorSerial: String, timestamp: Long): Boolean? =
         HistoryRepository.isMinuteDeletedByUserBlocking(sensorSerial, timestamp)

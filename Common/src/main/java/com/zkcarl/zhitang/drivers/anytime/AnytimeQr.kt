@@ -71,6 +71,10 @@ data class AnytimeQrCalibration(
     val isFactoryCalibration: Boolean
         get() = format != Format.UDI && format != Format.DEFAULT && k > 0f && r > 0f
 
+    /** False when [lifeTime] is only the parser's default because the code does not say. */
+    val namesLifetime: Boolean
+        get() = AnytimeQr.lifeTimeDaysFor(marketNo) != null
+
     /** K/R that may be written to a transmitter: a factory code or the CT5 default, never a UDI label. */
     val hasTransmitterKr: Boolean
         get() = format != Format.UDI && k > 0f && r > 0f
@@ -426,11 +430,14 @@ object AnytimeQr {
      * the chemistry suffix alone since we may not always know the prefix.
      * Anytime CT3 sensors are 14, 15 or 16 days.
      */
-    private fun inferLifeTimeDays(marketNo: String): Int = when {
+    private fun inferLifeTimeDays(marketNo: String): Int =
+        lifeTimeDaysFor(marketNo) ?: AnytimeConstants.DEFAULT_RATED_LIFETIME_DAYS
+
+    internal fun lifeTimeDaysFor(marketNo: String): Int? = when {
         marketNo.startsWith("44") -> 16
         marketNo.startsWith("55") -> 15
         marketNo.startsWith("33") -> 14
-        else -> AnytimeConstants.DEFAULT_RATED_LIFETIME_DAYS
+        else -> null
     }
 
 }

@@ -8,6 +8,15 @@ import java.util.LinkedHashSet
 import org.json.JSONArray
 import org.json.JSONObject
 import com.zkcarl.zhitang.drivers.ManagedSensorIdentityRegistry
+import com.zkcarl.zhitang.drivers.sibionics.SibionicsBleManager
+import com.zkcarl.zhitang.drivers.sibionics.SibionicsConstants
+import com.zkcarl.zhitang.drivers.sibionics.SibionicsRegistry
+import com.zkcarl.zhitang.drivers.icanhealth.ICanHealthConstants
+import com.zkcarl.zhitang.drivers.icanhealth.ICanHealthRegistry
+import com.zkcarl.zhitang.drivers.libre3.Libre3Persistence
+import com.zkcarl.zhitang.drivers.libre3.Libre3Registry
+import com.zkcarl.zhitang.drivers.medtrum.MedtrumPersistence
+import com.zkcarl.zhitang.drivers.medtrum.MedtrumRegistry
 
 object ManagedSensorHandoff {
     private const val LOG_ID = "ManagedSensorHandoff"
@@ -21,6 +30,7 @@ object ManagedSensorHandoff {
     private const val AIDEX_PAIR_KEY_ENTRY_PREFIX = "pairKey_v1_"
     private const val VIEW_MODE_PREFS = "managed_sensor_view_modes"
     private const val KEY_MANAGED_CURRENT = "managed_current_sensor"
+    private const val MEDTRUM_PREFS = MedtrumPersistence.PREFS_NAME
 
     private val prefsToExport = arrayOf(
         MAIN_PREFS,
@@ -80,8 +90,18 @@ object ManagedSensorHandoff {
             prefsToExport.forEach { prefsName ->
                 exportPrefs(ctx, prefsName, candidates, entries)
             }
+            exportMedtrumPrefs(ctx, candidates, entries)
         }
         root.put("entries", entries)
+        // Libre 3 secrets are sealed with this device's Keystore, so they cannot travel as
+        // preference entries; the driver exports them for the watch to seal again.
+        if (ctx != null) {
+            val libre3 = JSONArray()
+            Libre3Persistence.sensorIds(ctx)
+                .filter { id -> candidates.any { SensorIdentity.matches(it, id) } }
+                .forEach { id -> Libre3Persistence.exportForWatch(ctx, id)?.let(libre3::put) }
+            if (libre3.length() > 0) root.put("libre3", libre3)
+        }
         // A Dexcom has no preferences to carry; its setup is the scan it came from.
         DexcomWatchSetup.attach(root, SensorIdentity.resolveMainSensor())
         // Which namespaces actually travelled is otherwise invisible: a receiver that comes up
@@ -121,10 +141,98 @@ object ManagedSensorHandoff {
                 return@runCatching false
             }
             val entries = if (parts.managed) root.optJSONArray("entries") ?: JSONArray() else JSONArray()
+            val incomingMedtrumId = incomingMedtrumSensorId(entries)
+            val localMedtrumId = MedtrumPersistence.getSensorId(ctx).trim().takeIf { it.isNotEmpty() }
+            val applyMedtrum = incomingMedtrumId != null && shouldApplyMedtrumHandoff(
+                localMedtrumId = localMedtrumId,
+                incomingMedtrumId = incomingMedtrumId,
+                readsHere = { SensorOwnershipRuntime.readsLocally(it) },
+            )
+            if (incomingMedtrumId != null && !applyMedtrum) {
+                Log.i(LOG_ID, "handoff skipped Medtrum entries: already reading ${localMedtrumId ?: incomingMedtrumId} here")
+            }
+            if (applyMedtrum && localMedtrumId != null && !SensorIdentity.matches(localMedtrumId, incomingMedtrumId)) {
+                MedtrumPersistence.setPendingArchive(ctx, "")
+                runCatching { MedtrumRegistry.retireOtherDrivers(incomingMedtrumId) }
+                    .onFailure { Log.stack(LOG_ID, "retireOtherMedtrumDrivers", it) }
+                runCatching { Natives.finishSensorById(localMedtrumId) }
+                    .onFailure { Log.stack(LOG_ID, "finishPreviousMedtrumMirror", it) }
+            }
+            val iCanEdgeEntries = ArrayList<JSONObject>()
+            // Existing GS1 callbacks keep a private in-memory cursor. Transfer the
+            // complete checkpoint to that callback, not just its preferences.
+            val existingSibi = managedSensor?.takeIf { parts.managed }?.let { sensorId ->
+                SensorBluetooth.mygatts()?.filterIsInstance<SibionicsBleManager>()
+                    ?.firstOrNull { it.SerialNumber == sensorId }
+            }
+            val sibiSensor = existingSibi?.SerialNumber ?: managedSensor?.takeIf { parts.managed }
+            val existingSibiId = existingSibi?.SerialNumber ?: sibiSensor?.takeIf { id ->
+                id.startsWith(SibionicsConstants.MANAGED_PREFIX, ignoreCase = true) &&
+                    SibionicsRegistry.persistedRecords(ctx).any { it.sensorId == id &&
+                        !it.variant.usesGs1ProProtocol && !it.variant.usesGs3Protocol }
+            }
+            val sibiKeys = sibiSensor?.let(SibionicsRegistry::handoffCheckpointKeys).orEmpty()
+            val sibiFields = sibiSensor?.let { sibionicsCheckpointFields(it, entries, includeRoster = existingSibiId != null) }.orEmpty()
             for (index in 0 until entries.length()) {
                 val entry = entries.optJSONObject(index) ?: continue
+                if (entry.optString("prefs") == MAIN_PREFS && isICanCoveredEdgeKey(entry.optString("key"))) {
+                    iCanEdgeEntries.add(entry)
+                    continue
+                }
+                if (!applyMedtrum && incomingMedtrumId != null) {
+                    val prefsName = entry.optString("prefs")
+                    if (prefsName == MEDTRUM_PREFS) continue
+                    if (prefsName == MAIN_PREFS &&
+                        entry.optString("key") == KEY_MANAGED_CURRENT &&
+                        SensorIdentity.matches(entry.optString("value", ""), incomingMedtrumId)
+                    ) {
+                        continue
+                    }
+                }
+                if (existingSibiId != null && entry.optString("prefs") == MAIN_PREFS &&
+                    entry.optString("key") == SibionicsRegistry.HANDOFF_RECORDS_KEY
+                ) {
+                    val array = entry.optJSONArray("value") ?: continue
+                    val records = (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
+                    val unrelated = records.filterNot { SibionicsRegistry.isHandoffRecordFor(existingSibiId, it) }
+                    if (unrelated.isNotEmpty() && !importEntry(ctx, JSONObject(entry.toString()).put("value", JSONArray(unrelated)))) {
+                        continue
+                    }
+                    continue
+                }
+                if (existingSibiId != null && entry.optString("prefs") == MAIN_PREFS && entry.optString("key") in sibiKeys) continue
                 importEntry(ctx, entry)
             }
+            sibiSensor?.let { sensorId ->
+                if (existingSibiId != null) {
+                    val checkpoint = SibionicsRegistry.requestedCheckpoint(sensorId, sibiFields)
+                    val fullRecord = (sibiFields[SibionicsRegistry.HANDOFF_RECORDS_KEY] as? Set<*>)?.isNotEmpty() == true
+                    val explicit = fullRecord
+                    val autoRefresh = fullRecord && (root.optBoolean("refresh", false))
+                    checkpoint?.let {
+                        existingSibi?.stageHandoffCheckpoint(it, explicit, autoRefresh)
+                            ?: SibionicsRegistry.stageHandoffCheckpoint(ctx, sensorId, it, explicit = explicit, autoRefresh = autoRefresh)
+                    }
+                    if (checkpoint != null) SibionicsRegistry.learnHandoffProtocol(ctx, sensorId, sibiFields)
+                } else SibionicsRegistry.incomingCheckpoint(sensorId, sibiFields)?.let {
+                    SibionicsRegistry.noteProvisionedPeerCheckpoint(sensorId, it)
+                }
+            }
+            applyICanCoveredEdges(ctx, iCanEdgeEntries, directTarget = null)
+            if (applyMedtrum) {
+                val transferredAddr = MedtrumPersistence.getLastBtAddress(ctx).takeIf { it.isNotBlank() }
+                runCatching {
+                    incomingMedtrumId?.let { medtrumId ->
+                        MedtrumRegistry.findDriver(medtrumId)?.let { driver ->
+                            if (!driver.mActiveDeviceAddress.equals(transferredAddr, ignoreCase = true)) {
+                                driver.mActiveDeviceAddress = transferredAddr
+                                driver.mActiveBluetoothDevice = null
+                            }
+                        }
+                    }
+                }.onFailure { Log.stack(LOG_ID, "refreshMedtrumAddress", it) }
+            }
+            if (parts.managed) importLibre3(ctx, root.optJSONArray("libre3"))
             managedSensor
                 ?.takeIf { parts.managed }
                 ?.let { sensorId ->
@@ -288,9 +396,117 @@ object ManagedSensorHandoff {
         return out
     }
 
-    private fun importEntry(context: Context, entry: JSONObject) {
-        val prefsName = entry.optString("prefs", "").takeIf { it.isNotBlank() } ?: return
-        val key = entry.optString("key", "").takeIf { it.isNotBlank() } ?: return
+    private fun sibionicsCheckpointFields(sensorId: String, entries: JSONArray, includeRoster: Boolean): Map<String, Any> {
+        val keys = SibionicsRegistry.handoffCheckpointKeys(sensorId)
+        val fields = HashMap<String, Any>()
+        for (index in 0 until entries.length()) {
+            val entry = entries.optJSONObject(index) ?: continue
+            if (entry.optString("prefs") != MAIN_PREFS) continue
+            val key = entry.optString("key")
+            if (includeRoster && key == SibionicsRegistry.HANDOFF_RECORDS_KEY) {
+                val array = entry.optJSONArray("value") ?: continue
+                fields[key] = (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
+                    .filter { SibionicsRegistry.isHandoffRecordFor(sensorId, it) }.toSet()
+            } else if (key in keys) {
+                when (entry.optString("type")) {
+                    "int" -> fields[key] = entry.optInt("value")
+                    "long" -> fields[key] = entry.optLong("value")
+                    "string" -> fields[key] = entry.optString("value")
+                    "float" -> fields[key] = entry.optDouble("value").toFloat()
+                    "boolean" -> fields[key] = entry.optBoolean("value")
+                }
+            }
+        }
+        return fields
+    }
+
+    private fun isICanCoveredEdgeKey(key: String) =
+        key.startsWith(ICanHealthConstants.PREF_HISTORY_EDGE_SEQUENCE_PREFIX) ||
+            key.startsWith(ICanHealthConstants.PREF_HISTORY_EDGE_TIMESTAMP_PREFIX)
+
+    /** The covered sequence and its timestamp describe the same real reading;
+     * generic per-entry preference imports may split or rewind that checkpoint. */
+    private fun applyICanCoveredEdges(context: Context, entries: List<JSONObject>, directTarget: String?): Boolean {
+        if (entries.isEmpty()) return true
+        val records = ICanHealthRegistry.persistedRecords(context)
+        val directCanonical = directTarget?.let(SensorIdentity::canonicalSensorId)
+        val sequencePrefix = ICanHealthConstants.PREF_HISTORY_EDGE_SEQUENCE_PREFIX
+        val timestampPrefix = ICanHealthConstants.PREF_HISTORY_EDGE_TIMESTAMP_PREFIX
+        val bySensor = entries.groupBy {
+            it.optString("key").removePrefix(sequencePrefix).removePrefix(timestampPrefix)
+        }.mapNotNull { (suffix, fields) ->
+            val record = records.singleOrNull { it.sensorId.equals(suffix, ignoreCase = true) }
+                ?: records.singleOrNull { it.matchesId(suffix) } ?: return@mapNotNull null
+            if (ICanHealthConstants.isProvisionalSensorId(record.sensorId) ||
+                (directTarget != null && !record.sensorId.equals(directCanonical, ignoreCase = true))) return@mapNotNull null
+            record.sensorId to fields
+        }.groupBy({ it.first }, { it.second })
+        for ((sensor, groups) in bySensor) {
+            val fields = groups.singleOrNull() ?: continue
+            val sequence = fields.singleOrNull { it.optString("key").startsWith(sequencePrefix) }
+                ?.takeIf { it.optString("type") == "int" }?.optInt("value", -1) ?: continue
+            val timestamp = fields.singleOrNull { it.optString("key").startsWith(timestampPrefix) }
+                ?.takeIf { it.optString("type") == "long" }?.optLong("value", 0L) ?: continue
+            if (sequence < 0 || timestamp <= 0L) continue
+            if (!ICanHealthRegistry.importHandoffCoveredEdge(context, sensor, sequence, timestamp)) return false
+        }
+        return true
+    }
+
+    private fun exportMedtrumPrefs(
+        context: Context,
+        candidates: Set<String>,
+        entries: JSONArray,
+    ) {
+        val sensorId = MedtrumPersistence.getSensorId(context).trim()
+        val serialNumber = MedtrumPersistence.getSerialNumber(context)
+        if (sensorId.isEmpty() || serialNumber <= 0L) return
+        if (candidates.none { SensorIdentity.matches(it, sensorId) }) return
+        entries.put(encodeEntry(MEDTRUM_PREFS, MedtrumPersistence.KEY_SERIAL_NUMBER, serialNumber))
+        entries.put(encodeEntry(MEDTRUM_PREFS, MedtrumPersistence.KEY_SENSOR_ID, sensorId))
+        entries.put(encodeEntry(MEDTRUM_PREFS, MedtrumPersistence.KEY_BT_ADDRESS, MedtrumPersistence.getLastBtAddress(context)))
+        entries.put(encodeEntry(MEDTRUM_PREFS, MedtrumPersistence.KEY_LEGACY_AUTH, MedtrumPersistence.isLegacyAuth(context)))
+        entries.put(encodeEntry(MEDTRUM_PREFS, MedtrumPersistence.KEY_SENSOR_START_MS, MedtrumPersistence.getSensorStartMs(context)))
+        entries.put(encodeEntry(MEDTRUM_PREFS, MedtrumPersistence.KEY_SESSION_KEY, MedtrumPersistence.getSessionKey(context)))
+    }
+
+    private fun incomingMedtrumSensorId(entries: JSONArray): String? {
+        for (index in 0 until entries.length()) {
+            val entry = entries.optJSONObject(index) ?: continue
+            if (entry.optString("prefs") != MEDTRUM_PREFS) continue
+            if (entry.optString("key") == MedtrumPersistence.KEY_SENSOR_ID) {
+                return entry.optString("value", "").trim().takeIf { it.isNotEmpty() }
+            }
+        }
+        return null
+    }
+
+    private fun importLibre3(context: Context, sensors: JSONArray?): Boolean {
+        if (sensors == null) return true
+        var applied = true
+        for (i in 0 until sensors.length()) {
+            val json = sensors.optJSONObject(i)
+            val id = json?.let {
+                runCatching { Libre3Persistence.importFromPhone(context, it) }
+                    .onFailure { Log.stack(LOG_ID, "Libre 3 handoff", it) }.getOrNull()
+            }
+            if (id == null) {
+                applied = false
+                continue
+            }
+            Libre3Registry.findDriver(id)?.onNfcRecordUpdated()
+            Log.i(LOG_ID, "Libre 3 $id received")
+        }
+        return applied
+    }
+
+    private fun importEntry(context: Context, entry: JSONObject): Boolean {
+        val prefsName = entry.optString("prefs", "").takeIf { it.isNotBlank() } ?: return false
+        val key = entry.optString("key", "").takeIf { it.isNotBlank() } ?: return false
+        if (prefsName == MEDTRUM_PREFS && key == MedtrumPersistence.KEY_SESSION_KEY) {
+            MedtrumPersistence.setSessionKey(context, entry.optString("value", ""))
+            return true
+        }
         val editor = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit()
         when (entry.optString("type")) {
             "string" -> editor.putString(key, entry.optString("value", ""))
@@ -299,14 +515,15 @@ object ManagedSensorHandoff {
             "float" -> editor.putFloat(key, entry.optDouble("value").toFloat())
             "boolean" -> editor.putBoolean(key, entry.optBoolean("value"))
             "stringSet" -> mergeStringSet(context, prefsName, key, entry.optJSONArray("value"), editor)
-            else -> return
+            else -> return false
         }
-        editor.commit()
+        val committed = editor.commit()
         // Written straight through SharedPreferences, so the in-memory cache in
         // ManagedCurrentSensor would otherwise keep serving the pre-handoff value.
         if (prefsName == MAIN_PREFS && key == KEY_MANAGED_CURRENT) {
             ManagedCurrentSensor.invalidate()
         }
+        return committed
     }
 
     private fun mergeStringSet(
@@ -379,4 +596,15 @@ internal fun handoffToApply(
         return null
     }
     return HandoffApply(managed = !managedHere, dexcom = !dexcomHere)
+}
+
+/** Medtrum has one transmitter slot: do not overwrite it while this device is already reading. */
+internal fun shouldApplyMedtrumHandoff(
+    localMedtrumId: String?,
+    incomingMedtrumId: String?,
+    readsHere: (String) -> Boolean,
+): Boolean {
+    if (localMedtrumId != null && readsHere(localMedtrumId)) return false
+    if (incomingMedtrumId != null && readsHere(incomingMedtrumId)) return false
+    return true
 }

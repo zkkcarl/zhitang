@@ -34,8 +34,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.zkcarl.zhitang.ui.components.SliderHeader
+import com.zkcarl.zhitang.ui.components.SliderHeaderGap
+import com.zkcarl.zhitang.ui.util.GlucoseFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +74,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.zkcarl.zhitang.R
-import kotlin.math.roundToInt
 import com.zkcarl.zhitang.ui.symbols.Symbols
 
 private val EditorRowHeight = 56.dp
@@ -89,6 +94,7 @@ internal fun StatsLayoutEditor(
     targets: StatsTargets,
     unit: GlucoseUnit,
     onDone: () -> Unit,
+    onRangeChanged: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -160,6 +166,15 @@ internal fun StatsLayoutEditor(
             )
         }
 
+        Spacer(modifier = Modifier.height(8.dp))
+        MetricGoalsEditor(goals = layout.metricGoals)
+        Spacer(modifier = Modifier.height(8.dp))
+        GlucoseRangeEditor(
+            targets = targets,
+            unit = unit,
+            onRangeChanged = onRangeChanged
+        )
+
         TextButton(
             onClick = { StatsLayoutStore.resetLayout() },
             modifier = Modifier.padding(top = 4.dp),
@@ -170,6 +185,213 @@ internal fun StatsLayoutEditor(
         }
     }
 }
+
+@Composable
+private fun MetricGoalsEditor(goals: StatsMetricGoals) {
+    EditorSectionLabel(stringResource(R.string.stats_arrange_goals))
+    Text(
+        text = stringResource(R.string.stats_arrange_goals_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_tir),
+        value = goals.tirMinPercent,
+        range = 40f..100f,
+        onValue = { value -> updateGoals { copy(tirMinPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_tbr),
+        value = goals.tbrMaxPercent,
+        range = 1f..20f,
+        onValue = { value -> updateGoals { copy(tbrMaxPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_tar),
+        value = goals.tarMaxPercent,
+        range = 5f..50f,
+        onValue = { value -> updateGoals { copy(tarMaxPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_very_low),
+        value = goals.veryLowMaxPercent,
+        range = 0.1f..5f,
+        step = 0.1f,
+        digits = 1,
+        onValue = { value -> updateGoals { copy(veryLowMaxPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_very_high),
+        value = goals.veryHighMaxPercent,
+        range = 1f..20f,
+        onValue = { value -> updateGoals { copy(veryHighMaxPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_gmi),
+        value = goals.gmiMaxPercent,
+        range = 5.5f..9f,
+        step = 0.1f,
+        digits = 1,
+        onValue = { value -> updateGoals { copy(gmiMaxPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_cv),
+        value = goals.cvMaxPercent,
+        range = 20f..60f,
+        onValue = { value -> updateGoals { copy(cvMaxPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_tight),
+        value = goals.tightMinPercent,
+        range = 20f..90f,
+        onValue = { value -> updateGoals { copy(tightMinPercent = value) } }
+    )
+    GoalPercentSlider(
+        label = stringResource(R.string.stats_goal_label_coverage),
+        value = goals.coverageMinPercent,
+        range = 40f..100f,
+        onValue = { value -> updateGoals { copy(coverageMinPercent = value) } }
+    )
+}
+
+private fun updateGoals(transform: StatsMetricGoals.() -> StatsMetricGoals) {
+    StatsLayoutStore.setMetricGoals(StatsLayoutStore.state.value.metricGoals.transform())
+}
+
+@Composable
+private fun GoalPercentSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValue: (Float) -> Unit,
+    step: Float = 1f,
+    digits: Int = 0
+) {
+    var slider by remember(value) { mutableFloatStateOf(value) }
+    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+        SliderHeader(
+            label = label,
+            value = formatGoalPercent(slider, digits)
+        )
+        Spacer(modifier = Modifier.height(SliderHeaderGap))
+        Slider(
+            value = slider,
+            onValueChange = { candidate ->
+                val snapped = (candidate / step).roundToInt() * step
+                slider = snapped.coerceIn(range.start, range.endInclusive)
+            },
+            onValueChangeFinished = { onValue(slider) },
+            valueRange = range
+        )
+    }
+}
+
+@Composable
+private fun GlucoseRangeEditor(
+    targets: StatsTargets,
+    unit: GlucoseUnit,
+    onRangeChanged: () -> Unit
+) {
+    val isMmol = unit == GlucoseUnit.MMOL
+    val step = if (isMmol) 0.1f else 1f
+    fun display(mg: Float) = GlucoseFormatter.displayFromMgDl(mg, isMmol)
+    fun format(value: Float) = GlucoseFormatter.format(value, isMmol)
+
+    val lowBounds = if (isMmol) 2.0f..8.0f else 40f..140f
+    val highBounds = if (isMmol) 6.0f..16.0f else 100f..350f
+    val veryLowBounds = if (isMmol) 2.0f..4.0f else 36f..70f
+    val veryHighBounds = if (isMmol) 10.0f..20.0f else 180f..360f
+
+    var targetLow by remember(targets.lowMgDl, isMmol) { mutableFloatStateOf(display(targets.lowMgDl)) }
+    var targetHigh by remember(targets.highMgDl, isMmol) { mutableFloatStateOf(display(targets.highMgDl)) }
+    var veryLow by remember(targets.veryLowMgDl, isMmol) { mutableFloatStateOf(display(targets.veryLowMgDl)) }
+    var veryHigh by remember(targets.veryHighMgDl, isMmol) { mutableFloatStateOf(display(targets.veryHighMgDl)) }
+
+    EditorSectionLabel(stringResource(R.string.stats_arrange_glucose_range))
+    Text(
+        text = stringResource(R.string.stats_arrange_glucose_range_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+    )
+    GlucoseValueSlider(
+        label = stringResource(R.string.low_label),
+        value = targetLow,
+        formatted = format(targetLow),
+        range = lowBounds,
+        step = step,
+        onChange = { targetLow = it.coerceAtMost(targetHigh - step) },
+        onFinished = {
+            writeTargetRange(targetLow, targetHigh)
+            onRangeChanged()
+        }
+    )
+    GlucoseValueSlider(
+        label = stringResource(R.string.high_label),
+        value = targetHigh,
+        formatted = format(targetHigh),
+        range = highBounds,
+        step = step,
+        onChange = { targetHigh = it.coerceAtLeast(targetLow + step) },
+        onFinished = {
+            writeTargetRange(targetLow, targetHigh)
+            onRangeChanged()
+        }
+    )
+    GlucoseValueSlider(
+        label = stringResource(R.string.very_low_label),
+        value = veryLow,
+        formatted = format(veryLow),
+        range = veryLowBounds,
+        step = step,
+        onChange = { veryLow = it.coerceAtMost(targetLow - step) },
+        onFinished = {
+            writeVeryRange(veryLow, veryHigh)
+            onRangeChanged()
+        }
+    )
+    GlucoseValueSlider(
+        label = stringResource(R.string.very_high_label),
+        value = veryHigh,
+        formatted = format(veryHigh),
+        range = veryHighBounds,
+        step = step,
+        onChange = { veryHigh = it.coerceAtLeast(targetHigh + step) },
+        onFinished = {
+            writeVeryRange(veryLow, veryHigh)
+            onRangeChanged()
+        }
+    )
+}
+
+@Composable
+private fun GlucoseValueSlider(
+    label: String,
+    value: Float,
+    formatted: String,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit
+) {
+    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+        SliderHeader(label = label, value = formatted)
+        Spacer(modifier = Modifier.height(SliderHeaderGap))
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = { candidate ->
+                val snapped = (candidate / step).roundToInt() * step
+                onChange(snapped.coerceIn(range.start, range.endInclusive))
+            },
+            onValueChangeFinished = onFinished,
+            valueRange = range
+        )
+    }
+}
+
+private fun formatGoalPercent(value: Float, digits: Int): String =
+    String.format(Locale.getDefault(), if (digits == 0) "%.0f%%" else "%.1f%%", value)
 
 @Composable
 private fun EditorSectionLabel(text: String) {
@@ -535,9 +757,11 @@ internal fun Modifier.draggableStatsCard(
 /**
  * Inline drag reordering for the individual metric tiles.
  *
- * Two-dimensional, unlike the card list, and split across two grids (the three visible
- * rows and the disclosed remainder). Tiles therefore report their bounds in *root*
- * coordinates, so hit-testing works across both grids and across the fold.
+ * The list is left alone for the whole gesture: the held tile follows the finger, and
+ * the nearest slot lights up as the drop target. Reordering live while also translating
+ * the tile displaced it twice — each swap used bounds that had not settled yet, so the
+ * tile jumped out from under the finger. Dropping onto a slot is one move, committed
+ * once, with bounds frozen at the start of the drag.
  */
 internal class MetricDragState(
     private val orderOf: () -> List<StatsMetric>,
@@ -547,8 +771,12 @@ internal class MetricDragState(
         private set
     var offset by mutableStateOf(Offset.Zero)
         private set
+    var hover by mutableStateOf<StatsMetric?>(null)
+        private set
 
     private val bounds = mutableMapOf<StatsMetric, Rect>()
+    private var startBounds: Map<StatsMetric, Rect> = emptyMap()
+    private var startOrder: List<StatsMetric> = emptyList()
 
     fun reportBounds(metric: StatsMetric, rect: Rect) {
         bounds[metric] = rect
@@ -556,44 +784,48 @@ internal class MetricDragState(
 
     fun forget(metric: StatsMetric) {
         bounds.remove(metric)
+        if (hover == metric) hover = dragging
     }
 
     fun start(metric: StatsMetric) {
         dragging = metric
         offset = Offset.Zero
+        hover = metric
+        startOrder = orderOf()
+        startBounds = bounds.toMap()
     }
 
-    fun stop() {
+    fun stop(commit: Boolean = true) {
+        val metric = dragging
+        val target = hover
+        if (commit && metric != null && target != null && metric != target) {
+            val order = startOrder.ifEmpty { orderOf() }
+            val from = order.indexOf(metric)
+            val to = order.indexOf(target)
+            if (from >= 0 && to >= 0 && from != to) {
+                onReordered(order.moved(from, to))
+            }
+        }
         dragging = null
         offset = Offset.Zero
+        hover = null
+        startBounds = emptyMap()
+        startOrder = emptyList()
     }
 
-    /** Returns true when the tile crossed into another tile's slot. */
+    /** Returns true when the drop target changed, so the caller can tick. */
     fun onDrag(delta: Offset): Boolean {
         val metric = dragging ?: return false
         offset += delta
-        val held = bounds[metric] ?: return false
+        val slots = startBounds.ifEmpty { bounds }
+        val held = slots[metric] ?: return false
         val centre = held.center + offset
-        // Whichever slot the tile is now nearest to, and only once it is nearer to that
-        // one than to its own. Hit-testing by containment instead meant every gap between
-        // and around the tiles was dead space where a drag did nothing, which is what made
-        // dragging feel like it could only ever move a tile to the neighbouring slot.
-        val nearest = bounds.entries
-            .filter { (other, _) -> other != metric }
-            .minByOrNull { (_, rect) -> (rect.center - centre).getDistance() }
-            ?: return false
-        if ((nearest.value.center - centre).getDistance() >= (held.center - centre).getDistance()) {
-            return false
-        }
-        val target = nearest.key
-
-        val order = orderOf()
-        val from = order.indexOf(metric)
-        val to = order.indexOf(target)
-        if (from < 0 || to < 0 || from == to) return false
-        onReordered(order.moved(from, to))
-        // The tile has taken the target's slot; keep it under the finger.
-        offset += held.center - (bounds[target]?.center ?: held.center)
+        val nearest = slots.entries.minByOrNull { (_, rect) ->
+            (rect.center - centre).getDistance()
+        } ?: return false
+        val nextHover = nearest.key
+        if (nextHover == hover) return false
+        hover = nextHover
         return true
     }
 }
@@ -639,8 +871,8 @@ internal fun Modifier.draggableMetric(
                 state.start(metric)
                 onLift()
             },
-            onDragEnd = { state.stop() },
-            onDragCancel = { state.stop() }
+            onDragEnd = { state.stop(commit = true) },
+            onDragCancel = { state.stop(commit = false) }
         ) { change, amount ->
             change.consume()
             if (state.onDrag(amount)) onTick()

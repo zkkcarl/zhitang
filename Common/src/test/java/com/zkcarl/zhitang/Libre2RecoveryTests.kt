@@ -16,7 +16,7 @@ class Libre2RecoveryTests {
             .first { File(it, "tools/$script").isFile }
         val output = File.createTempFile("libre2-recovery-", ".log")
         try {
-            val process = ProcessBuilder("python3", File(root, "tools/$script").path)
+            val process = ProcessBuilder(pythonExecutable(), File(root, "tools/$script").path)
                 .directory(root).redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(60, TimeUnit.SECONDS)
             if (!finished) process.destroyForcibly()

@@ -57,6 +57,17 @@
 
     <string name="libre3_activation_legacy_fallback">The open-source Libre 3 activation could not be verified; using the established method.</string>
 
+    <string name="libre3_managed_identity_missing">Libre 3 app identity is not installed yet. Connect to the internet and scan again.</string>
+    <string name="libre3_lingo_identity_missing">Libre 3 Lingo identity is missing. Scan again after identities are installed.</string>
+    <string name="libre3_lingo_version_unsupported">This Libre 3 Lingo sensor version is not supported.</string>
+    <string name="libre3_status_identity_missing">Waiting for Libre 3 app identity</string>
+    <string name="libre3_status_lingo_identity_missing">Waiting for Libre 3 Lingo identity</string>
+    <string name="libre3_status_identity_rejected">Libre 3 identity was rejected</string>
+    <string name="libre3_status_certificate_rejected">Libre 3 certificate was rejected</string>
+    <string name="libre3_status_services_missing">Libre 3 Bluetooth services are missing</string>
+    <string name="libre3_status_data_quality">Libre 3 data quality issue</string>
+    <string name="libre3_status_rescan_nfc">Scan the Libre 3 sensor with NFC again</string>
+
     <string name="libreview_account_ready">Account ID ready</string>
 
     <string name="libreview_account_missing">Account ID missing</string>
@@ -176,6 +187,13 @@
     <string name="anytime_status_warming_up">Warming up</string>
 
     <string name="anytime_status_warming_up_remaining">Warming up • %1$d min left</string>
+
+    <string name="anytime_status_missing_records">Waiting for earlier records</string>
+    <string name="anytime_status_fetching_history">Fetching history %1$d/%2$d</string>
+    <string name="anytime_status_ending_cycle">Ending cycle</string>
+    <string name="anytime_status_end_cycle_failed">End cycle failed</string>
+    <string name="calibration_signal_too_low">Not calibrated: the sensor signal is too low to calibrate against.</string>
+    <string name="ottai_status_needs_cloud_bind">Needs cloud bind</string>
 
     <string name="ottai_status_loading_history">Loading history • %1$d%%</string>
 
@@ -367,6 +385,13 @@
     <string name="anytime_selectable_unrecognized">%1$s · shown because \"See all devices\" is on</string>
 
     <string name="anytime_connecting_to">Pairing %1$s…</string>
+    <string name="anytime_setup_running_title">Is this sensor already worn?</string>
+    <string name="anytime_setup_running_message">The transmitter cannot tell a sensor worn for days from a new one. Connecting can restart a running session, so say whether you already wear it.</string>
+    <string name="anytime_setup_running_keep">Already wearing</string>
+    <string name="anytime_setup_running_new">New sensor</string>
+    <string name="anytime_setup_qr_missing_title">Factory calibration code missing</string>
+    <string name="anytime_setup_qr_missing_message">Without the sensor QR code, glucose uses a guessed slope.</string>
+    <string name="anytime_setup_qr_missing_continue">Continue anyway</string>
 
     <string name="mq_setup_title">MQ / Glutec Setup</string>
 

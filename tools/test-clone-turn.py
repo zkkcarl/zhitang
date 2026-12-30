@@ -46,11 +46,11 @@ def main():
                         str(ROOT / 'Common/src/test/cpp/TurnRelayPoolTests.cpp'),
                         '-o', str(pool_test)], check=True)
         subprocess.run([str(pool_test)], check=True)
-        ice = (ROOT / 'Common/src/main/cpp/net/ICE/ICE.cpp').read_text()
+        ice = (ROOT / 'Common/src/main/cpp/net/ICE/ICE.cpp').read_text(encoding='utf-8')
         start = ice.index('static std::vector<TurnRelay> twilioTurnRelays()')
         end = ice.index('juice_agent *createAgent(', start)
         cache_source = directory / 'twilio-turn-cache.cpp'
-        fixture = (ROOT / 'tools/fixtures/twilio-turn-cache.cpp').read_text()
+        fixture = (ROOT / 'tools/fixtures/twilio-turn-cache.cpp').read_text(encoding='utf-8')
         cache_source.write_text(fixture.replace('/* TWILIO_PROVIDER */', ice[start:end]))
         cache_test = directory / 'twilio-turn-cache'
         subprocess.run(['c++', '-std=c++20', '-pthread', '-Wall', '-Werror',

@@ -19,6 +19,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -46,27 +47,27 @@ import com.zkcarl.zhitang.ui.isAppInDarkTheme
 object AppTokensV3 {
     // Night field — deeper canvas, stepped elevation, cooler ice accent.
     val bgDark = Color(0xFF07090D)
-    val bgLight = Color(0xFFF6F7F9)
+    val bgLight = Color(0xFFF6F8FB)
     val surface1Dark = Color(0xFF12161E)
     val surface1Light = Color(0xFFFFFFFF)
     val surface2Dark = Color(0xFF1A2030)
-    val surface2Light = Color(0xFFE8EAEE)
+    val surface2Light = Color(0xFFEEF2F6)
     val overlayDark = Color(0xFF242C3C)
     val overlayLight = Color(0xFFFFFFFF)
 
     val textPrimaryDark = Color(0xFFF3F6FB)
-    val textPrimaryLight = Color(0xFF0B0D11)
+    val textPrimaryLight = Color(0xFF1B2430)
     val textSecondaryDark = Color(0xFFB4BCCB)
-    val textSecondaryLight = Color(0xFF5A6474)
+    val textSecondaryLight = Color(0xFF5B6778)
     val textTertiaryDark = Color(0xFF8A93A3)
     val textTertiaryLight = Color(0xFF6B7280)
 
-    // One accent
+    // One accent — light uses a low-saturation blue so chrome stays quiet.
     val accentDark = Color(0xFF8FBAFF)
-    val accentLight = Color(0xFF1552D6)
+    val accentLight = Color(0xFF4E73A8)
     val onAccent = Color(0xFFFFFFFF)
     val accentWashDark = Color(0xFF122033)
-    val accentWashLight = Color(0xFFE4ECFF)
+    val accentWashLight = Color(0xFFE7EEF6)
 
     // Status — digits / chart only
     val statusLow = Color(0xFF3E63DD)
@@ -77,7 +78,7 @@ object AppTokensV3 {
     val statusTargetDark = Color(0xFF4AE0B8)
 
     val hairlineDark = Color(0x3DFFFFFF)
-    val hairlineLight = Color(0x293C3C43)
+    val hairlineLight = Color(0x1A2E4058)
     val scrim = Color(0x66000000)
 }
 
@@ -125,7 +126,7 @@ object ColorSchemeV3 {
         primary = AppTokensV3.accentLight,
         onPrimary = AppTokensV3.onAccent,
         primaryContainer = AppTokensV3.accentWashLight,
-        onPrimaryContainer = Color(0xFF1A4DE0),
+        onPrimaryContainer = Color(0xFF34557E),
         inversePrimary = AppTokensV3.accentDark,
         secondary = AppTokensV3.textSecondaryLight,
         onSecondary = AppTokensV3.bgLight,
@@ -157,7 +158,7 @@ object ColorSchemeV3 {
         surfaceContainerLow = AppTokensV3.surface1Light,
         surfaceContainer = AppTokensV3.surface1Light,
         surfaceContainerHigh = AppTokensV3.surface2Light,
-        surfaceContainerHighest = Color(0xFFD8DCE4),
+        surfaceContainerHighest = Color(0xFFE2E8F0),
     )
 
     fun scheme(darkTheme: Boolean): ColorScheme = if (darkTheme) dark else light
@@ -344,6 +345,21 @@ object ElevationV3 {
 }
 
 /**
+ * Soft lift for light paper cards. Dark theme stays flat.
+ * Place before clip so the shadow is not cut off.
+ */
+fun Modifier.v3LightCardLift(shape: Shape): Modifier = composed {
+    if (isAppInDarkTheme()) this
+    else this.shadow(
+        elevation = 6.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = Color(0x141B2430),
+        spotColor = Color(0x143E5470),
+    )
+}
+
+/**
  * Floating journal / overlay pills — denser rim + brighter sheen so they read as
  * glass over a busy chart (Popup cannot share the page Haze source).
  */
@@ -351,10 +367,11 @@ fun Modifier.v3FloatingGlass(
     shape: Shape = RoundedCornerShape(ShapesV3.card),
 ): Modifier = composed {
     val dark = isAppInDarkTheme()
-    val fill = if (dark) AppTokensV3.surface2Dark.copy(alpha = 0.80f) else Color(0xE6FFFFFF)
-    val sheen = if (dark) Color(0x66FFFFFF) else Color(0xB3FFFFFF)
-    val rim = if (dark) Color(0x73FFFFFF) else Color(0x99FFFFFF)
+    val fill = if (dark) AppTokensV3.surface2Dark.copy(alpha = 0.80f) else AppTokensV3.surface1Light
+    val sheen = if (dark) Color(0x66FFFFFF) else Color(0x33FFFFFF)
+    val rim = if (dark) Color(0x73FFFFFF) else AppTokensV3.hairlineLight
     this
+        .v3LightCardLift(shape)
         .clip(shape)
         .background(fill, shape)
         .drawWithContent {
@@ -390,22 +407,22 @@ fun Modifier.v3GlassChrome(
     val elevated = LocalV3GlassElevated.current
     val wash = when {
         elevated && dark -> AppTokensV3.bgDark.copy(alpha = 0.30f)
-        elevated -> Color(0x55FFFFFF)
+        elevated -> Color(0x22FFFFFF)
         dark -> AppTokensV3.bgDark.copy(alpha = 0.19f)
-        else -> Color(0x38FFFFFF)
+        else -> Color(0x14FFFFFF)
     }
-    // Home tiles stay open; secondary cards fog up (still short of opaque white/ink).
+    // Light cards sit opaque white with a soft lift; dark cards keep frost.
     val fillSolid = when {
         elevated && dark -> AppTokensV3.surface1Dark.copy(alpha = 0.88f)
-        elevated -> Color(0xE6FFFFFF) // ~0.90
+        elevated -> AppTokensV3.surface1Light
         dark -> AppTokensV3.surface1Dark.copy(alpha = 0.72f)
-        else -> Color(0xB3FFFFFF) // ~0.70
+        else -> AppTokensV3.surface1Light
     }
     val sheen = when {
         elevated && dark -> Color(0x55FFFFFF)
-        elevated -> Color(0x88FFFFFF)
+        elevated -> Color(0x28FFFFFF)
         dark -> Color(0x66FFFFFF)
-        else -> Color(0x99FFFFFF)
+        else -> Color(0x22FFFFFF)
     }
     val rim = if (dark) Color(0x55FFFFFF) else AppTokensV3.hairlineLight
     val sheenBrush = Brush.verticalGradient(
@@ -417,6 +434,7 @@ fun Modifier.v3GlassChrome(
         ),
     )
     val frosted = this
+        .v3LightCardLift(shape)
         .clip(shape)
         .background(fillSolid, shape)
     val withSheen = if (sheenOverContent) {
@@ -485,7 +503,7 @@ fun Modifier.v3ChartFrostOverlay(): Modifier = composed {
     val dark = isAppInDarkTheme()
     // Tighter bands — keep the plot middle clean; frost only kisses the edges.
     val topSheen = if (dark) Color(0x18FFFFFF) else Color(0x22FFFFFF)
-    val bottomWash = if (dark) AppTokensV3.bgDark.copy(alpha = 0.30f) else Color(0x22F6F7F9)
+    val bottomWash = if (dark) AppTokensV3.bgDark.copy(alpha = 0.30f) else Color(0x22F6F8FB)
     this.drawWithContent {
         drawContent()
         drawRect(

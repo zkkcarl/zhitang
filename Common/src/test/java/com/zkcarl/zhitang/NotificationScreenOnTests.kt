@@ -129,8 +129,16 @@ class NotificationScreenOnTests {
             val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
                 .first { File(it, "Common/src/main/java/com/zkcarl/zhitang/Notify.java").exists() }
             val source = File(root, "Common/src/main/java/com/zkcarl/zhitang/Notify.java").readText()
-            val methods = source.substring(source.indexOf("    private boolean isScreenOffChartPauseEnabled()"),
+            val pauseMethods = source.substring(
+                source.indexOf("    private boolean isScreenOffChartPauseEnabled()"),
+                source.indexOf("    private Bitmap cachedNotificationChartCollapsed;"))
+            val chartGate = source.substring(
+                source.indexOf("    private boolean canRenderNotificationCharts(boolean chartsEnabled)"),
+                source.indexOf("    private long notificationChartFingerprint("))
+            val receiverMethods = source.substring(
+                source.indexOf("    private final BroadcastReceiver screenOnReceiver"),
                 source.indexOf("    private final Runnable glucoseRefreshRunnable"))
+            val methods = pauseMethods + chartGate + receiverMethods
             val dir = java.nio.file.Files.createTempDirectory("notify-screen-on-test").toFile()
             val file = File(dir, "NotifyScreenOnHarness.java")
             file.writeText("""

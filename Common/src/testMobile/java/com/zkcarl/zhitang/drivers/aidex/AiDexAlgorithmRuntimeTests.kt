@@ -194,7 +194,7 @@ class AiDexAlgorithmRuntimeTests {
         HistoryRepositoryAccess.register(Proxy.newProxyInstance(HistoryRepositoryBridge::class.java.classLoader,
             arrayOf(HistoryRepositoryBridge::class.java)) { _, method, args ->
             when (method.name) {
-                "getHistoryForNotificationForSensor" -> room.map { (time, value) ->
+                "getHistoryForNotificationForSensor", "getHistoryForSensorBlocking" -> room.map { (time, value) ->
                     val unit = if (args!![2] as Boolean) 18.0182f else 1f
                     GlucosePoint(time, value / unit, (roomRaw[time] ?: 0f) / unit)
                 }

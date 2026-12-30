@@ -50,6 +50,9 @@ class AnytimeNativeOutput {
     var errorCode = 0
     var trend = 0
     var sdGlu = 0f
+
+    /** The fingerstick handed in with this record set the gain. An error on the record prevents that. */
+    var referenceUsed = false
 }
 
 /** Per-sensor state (`internalState`, param_5) + the vendor's shared statics. */
@@ -94,6 +97,12 @@ class AnytimeNativeState {
     fun setGi(off: Int, v: Int) {
         globals[off] = v.toByte(); globals[off + 1] = (v ushr 8).toByte()
         globals[off + 2] = (v ushr 16).toByte(); globals[off + 3] = (v ushr 24).toByte()
+    }
+
+    fun copy(): AnytimeNativeState = AnytimeNativeState().also {
+        b.copyInto(it.b)
+        globals.copyInto(it.globals)
+        smooth.copyInto(it.smooth)
     }
 
     /** Hex encoding of the whole state, for persistence via AnytimeRegistry. */
@@ -162,6 +171,7 @@ object AnytimeNativeAlgorithm {
     private const val S_R = 0x64
     private const val S_WU_GAIN = 0x68
     private const val S_GAIN_RAMPED = 0x6c
+    private const val S_SENS_STEPS = 0xc8
     private const val S_ABNORMAL_COUNT = 0x8c
     private const val S_ABNORMAL_A = 0x90
     private const val S_ABNORMAL_B = 0x94
@@ -253,7 +263,7 @@ object AnytimeNativeAlgorithm {
             else -> 0
         }
         if (errorCode != 0) {
-            clearChain(g)
+            clearBody(g)
             g.setI(S_ERROR, errorCode)
             val out = AnytimeNativeOutput()
             writeOutput(g, out)
@@ -266,6 +276,7 @@ object AnytimeNativeAlgorithm {
         var tRefBits = g.i(S_T_REF)
         val t = g.f(S_T)
         var tempPath = true
+        var referenceTaken = false
 
         if (t <= 0.01f || ramp > 0 || input.glucoseId < previousGlucoseId - 1) {
             if (input.flags == 0x80 && g.i(S_STATUS) != 0) {
@@ -277,6 +288,7 @@ object AnytimeNativeAlgorithm {
                 g.setF(S_REF_MMOL, ref / 18f)
                 tRefBits = input.temperatureC.toRawBits()
                 ramp = 1
+                referenceTaken = true
             } else if (ramp > 0) {
                 ramp += 1
             } else {
@@ -307,12 +319,18 @@ object AnytimeNativeAlgorithm {
         // SUTC_SD3_NC3 (INIT_IW3): G_IW3 = state+0x30
         g.setGi(G_IW3, g.i(S_GAIN_PREV))
 
-        g.setI(S_SAMPLES, samples)
-        g.setI(S_RAMP, ramp)
-        g.setI(S_T_REF, tRefBits)
-
-        if (!errorIw(g, input.glucoseId)) algorithmBody(input, g)
         val out = AnytimeNativeOutput()
+        if (errorIw(g, input.glucoseId)) {
+            clearBody(g)
+            g.setI(S_ERROR, 0x67)
+        } else {
+            // A record too low to use does not count towards the ramp.
+            g.setI(S_SAMPLES, samples)
+            g.setI(S_RAMP, ramp)
+            g.setI(S_T_REF, tRefBits)
+            algorithmBody(input, g)
+            out.referenceUsed = referenceTaken && g.i(S_ERROR) == 0
+        }
         writeOutput(g, out)
         return out
     }
@@ -321,12 +339,13 @@ object AnytimeNativeAlgorithm {
     // SUTC_SD_GE3_PD5 — INIT_IW statistics
     // =====================================================================
     private fun initIwStatistics(g: AnytimeNativeState, iw: Float, k0: Float, glucoseId: Int) {
-        if (glucoseId < glucoseId - 1) { // vendor w1==glucoseId at the call site -> never
+        if (glucoseId < 0x13) { // SUTC_SD_GE3 passes 20: nothing is kept from the first records
             java.util.Arrays.fill(g.globals, 0.toByte())
             return
         }
         val count0 = g.gi(G_COUNT)
         g.setGf(G_CUR, iw)
+        g.setGf(G_PREV, if (count0 < 1) iw else g.gf(G_RING + (count0 - 1) * 4))
         // fVar9 (Mean10 accumulator) starts as param_1 in the vendor
         var sum10 = iw
         var meanAll = 0f
@@ -350,8 +369,10 @@ object AnytimeNativeAlgorithm {
                 if (idxN > 0xe1) {
                     val d = abs(v - g.gf(G_RING + i * 4))
                     absAcc += d
-                    if (idxN > 0xe6 && d > 4f) noise += 1
-                    sum10 += v
+                    if (idxN > 0xe6) {
+                        if (d > 4f) noise += 1
+                        sum10 += v
+                    }
                 }
                 sumAll += v
                 g.setGf(G_RING + i * 4, v)
@@ -367,7 +388,6 @@ object AnytimeNativeAlgorithm {
             meanAll = (sumAll + iw) / 240f
             mean10 = sum10 / 10f
         } else {
-            g.setGf(G_PREV, if (count0 < 1) iw else g.gf(G_RING + (count0 - 1) * 4))
             g.setGf(G_RING + count0 * 4, iw)
             // ---- partial accumulation (uVar4 = count0+1) ----
             val uVar4 = count0 + 1
@@ -396,8 +416,11 @@ object AnytimeNativeAlgorithm {
             mean10 = sum10 / 10f
             meanAll = 0f
         }
-        g.setGi(G_COUNT, count0 + 1)
-        postStats(g, iw, k0, count0 + 1, meanAll, mean15, mean10)
+        // The ring holds 240 samples and then shifts, so that is also where the count stops:
+        // past it postStats would read beyond the ring and, from sample 262, throw.
+        val count = minOf(count0 + 1, 240)
+        g.setGi(G_COUNT, count)
+        postStats(g, iw, k0, count, meanAll, mean15, mean10)
     }
 
     /** The tail of SUTC_SD_GE3_PD5: variance loop + the 10-sample moving average ring. */
@@ -426,7 +449,7 @@ object AnytimeNativeAlgorithm {
         }
         g.setGf(G_SD10, if (k0 <= 1f) sqrt(var10 / 10f) else sqrt(var10 / 10f) / k0)
         g.setGf(G_SD_PAIR, sqrt(varAll / 240f))
-        g.setGf(G_SD_PAIR + 4, sqrt(var15 / 240f))
+        g.setGf(G_SD_PAIR + 4, sqrt(var15 / 15f))
 
         if (n < 0xb) {
             g.setGf(G_AVG10 + n * 4, g.gf(G_CUR))
@@ -689,7 +712,8 @@ object AnytimeNativeAlgorithm {
             g.setI(S_STATUS, 0)
         } else {
             g.setI(S_ERROR, 0)
-            g.setI(S_STATUS, if (g.i(S_TREND) + 1 < 3) 1 else 0)
+            // Unsigned in the vendor code: steady or slowly changing, not falling fast either.
+            g.setI(S_STATUS, if (g.i(S_TREND) in -1..1) 1 else 0)
         }
     }
 
@@ -783,18 +807,21 @@ object AnytimeNativeAlgorithm {
         } else {
             if (g.i(S_GLUCOSE_ID) < 0x5b4) {
                 val ratio = (g.f(S_COMPENSATED) - iir) / iir
+                // An outlier is not counted either.
                 if (ratio > -0.2f && ratio < 0.5f) {
                     iir = g.f(S_COMPENSATED) * 0.00104167f + iir * 0.99895835f
+                    c += 1
                 }
             } else {
                 iir = iir * 0.99895835f + g.f(S_COMPENSATED) * 0.00104167f
+                c += 1
             }
-            c += 1
             g.setF(S_IW48_IIR, iir); g.setI(S_IW48_IIR_COUNT, c)
         }
         if (g.i(S_RAMP) > 0x1df && c > 0x3c0) {
             val gid = g.i(S_GLUCOSE_ID)
-            if (gid - 0x975 < 0x14) {
+            // Compared unsigned (0x180ac: cmp w10, #0x13; b.hi), so only these 20 records.
+            if (gid - 0x975 in 0 until 0x14) {
                 val f = (gid - 0x974) / 20f
                 g.setF(S_BASELINE, if (g.f(S_BASELINE) <= 0f) iir else (1f - f) * g.f(S_BASELINE) + f * iir)
                 if (g.f(S_BASELINE2) > 0f) {
@@ -815,7 +842,7 @@ object AnytimeNativeAlgorithm {
         if (ramp < 1) {
             g.setF(S_SENS_COEF, 0f)
         } else if (ramp == 1) {
-            g.setF(S_ABNORMAL_COUNT, 0f)
+            g.setI(S_SENS_STEPS, 0)
             g.setF(S_SENS_COEF, 0f)
         } else if (ramp < 0x1e0 || g.f(S_BASELINE) <= 0f) {
             g.setF(S_SENS_COEF, 0f)
@@ -823,8 +850,8 @@ object AnytimeNativeAlgorithm {
             val coef = (g.f(S_IW48_BASE) - g.f(S_BASELINE)) / g.f(S_BASELINE)
             g.setF(S_SENS_COEF, coef)
             if (coef != 0f) {
-                val n = if (g.i(S_ABNORMAL_COUNT) > 0) g.i(S_ABNORMAL_COUNT) + 1 else 1
-                g.setI(S_ABNORMAL_COUNT, n)
+                val n = if (g.i(S_SENS_STEPS) > 0) g.i(S_SENS_STEPS) + 1 else 1
+                g.setI(S_SENS_STEPS, n)
                 if (n.toFloat() < abs(coef) * 100f) {
                     val s = sin(((n shl 1).toFloat() / (abs(coef) * 100f + 1f) - 1f) * PI_F * 0.5f)
                     g.setF(S_SENS_COEF, coef * (s + 1f) * 0.5f)
@@ -942,20 +969,18 @@ object AnytimeNativeAlgorithm {
         }
         var count = g.i(S_TREND_COUNT)
         val newVal = g.f(S_GLUCOSE2)
-        var oldVal: Float
         if (count < 10) {
             g.setF(S_TREND_RING + count * 4, newVal)
             count += 1
             g.setI(S_TREND_COUNT, count)
             if (count != 10) return
-            oldVal = g.f(S_TREND_LAST)
         } else {
             for (i in 0 until 9) g.setF(S_TREND_RING + i * 4, g.f(S_TREND_RING + (i + 1) * 4))
-            oldVal = g.f(S_TREND_LAST)
             g.setF(S_TREND_LAST, newVal)
             g.setI(S_TREND_COUNT, 10)
         }
-        val d = ((newVal - oldVal) / 9f) / 3f
+        // Across the whole ring: nine records, three minutes each.
+        val d = ((newVal - g.f(S_TREND_RING)) / 9f) / 3f
         g.setI(S_TREND, when {
             d >= 0.11f -> 2
             d <= -0.11f -> if (newVal > 5f) -2 else -3
@@ -1012,7 +1037,7 @@ object AnytimeNativeAlgorithm {
     private fun waterproof(g: AnytimeNativeState, v: Float) = v > 1.5f && g.gi(G_NOISE_STREAK) > 0
     private fun breakage(v: Float) = v > 1.0f
     private fun takeOff(g: AnytimeNativeState) = g.gi(G_COUNT) > 0x28 && g.gf(G_MEAN40) < 1f && g.gf(G_SD_PAIR + 4) < 1f
-    private fun errorIw(g: AnytimeNativeState, glucoseId: Int) = glucoseId > 4 && g.gi(G_IW3) <= 1
+    private fun errorIw(g: AnytimeNativeState, glucoseId: Int) = glucoseId > 4 && g.gf(G_IW3) <= 1f
 
     private fun waterproofBigIw(g: AnytimeNativeState): Boolean {
         var d = -1
@@ -1039,21 +1064,17 @@ object AnytimeNativeAlgorithm {
     }
 
     // ---- helpers ----
-    private fun clearChain(g: AnytimeNativeState) {
-        clearBody(g)
-        g.setI(S_ERROR, 0)
-        g.setI(S_STATUS, 0)
-    }
-
+    /**
+     * What the vendor clears on a signal error: this record's values and the trend. The level,
+     * the averages and the gain stay, so the next good record carries on from them.
+     */
     private fun clearBody(g: AnytimeNativeState) {
-        for (o in intArrayOf(S_TREND, S_TREND_COUNT, S_STATUS, S_ERROR, 0x114)) g.setI(o, 0)
+        for (o in intArrayOf(S_TEMP_MUL_IW, S_IB_PREV, S_GAIN_PREV, S_TEMP, S_BG_NOISE, S_COMPENSATED, S_SENS)) g.setF(o, 0f)
+        for (o in 0xe8..0x114 step 4) g.setI(o, 0)
+        for (i in 0 until 10) g.setF(S_TREND_RING + i * 4, 0f)
+        g.setI(S_TREND_COUNT, 0)
         g.setI(S_TREND, 10)
-        for (o in intArrayOf(S_TEMP_MUL_IW, S_IB_PREV, S_GAIN_PREV, S_SENS, S_COMPENSATED,
-                S_BG_NOISE, S_IW48, S_BG_DIFF, S_BG, S_IW48_BASE, S_IW48_IIR, S_BASELINE,
-                S_BASELINE2, S_SENS_COEF, S_SENS_COEF2, S_GLUCOSE, S_GLUCOSE2, S_GAIN_RAMPED,
-                S_SD_GLU, S_WU1, S_WU2, S_WU3)) g.setF(o, 0f)
-        g.setI(S_SD_RING_COUNT, 0); g.setI(S_IW48_COUNT, 0)
-        g.setI(S_IW48_BASE_COUNT, 0); g.setI(S_IW48_IIR_COUNT, 0)
+        g.setI(S_STATUS, 0)
     }
 
     private fun writeOutput(g: AnytimeNativeState, out: AnytimeNativeOutput) {

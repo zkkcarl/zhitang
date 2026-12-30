@@ -155,7 +155,7 @@ object MQConstants {
     const val ALGO_MMOL_MAX_TIMES10 = 400.0
 
     /** Unit conversion used when bridging vendor mmol data into the app's mg/dL path. */
-    const val MMOL_TO_MGDL = 18.0
+    const val MMOL_TO_MGDL = 18.0182
 
     /** Warmup guard trigger: packet index >= 19. */
     const val ALGO_WARMUP_PACKET_THRESHOLD = 19.0

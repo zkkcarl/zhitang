@@ -269,16 +269,9 @@ class MQFollowerManager(
             if (token.isNullOrEmpty()) {
                 setStatus(
                     Phase.IDLE,
-                    if (accountState.hasCredentials || accountState.hasToken) {
-                        localizedString(
-                            R.string.mq_follower_login_expired_action,
-                            "Sign in again to resume follower updates",
-                        )
-                    } else {
-                        localizedString(R.string.mq_follower_status_need_login, "Need MQ login for follower")
-                    },
+                    localizedString(R.string.mq_follower_status_need_login, "Need MQ login for follower"),
                 )
-                // Do not keep polling while auth is missing; user must sign in.
+                scheduleRefresh(RETRY_INTERVAL_MS)
                 return
             }
 
@@ -293,12 +286,9 @@ class MQFollowerManager(
                     MQRegistry.clearAuthToken(context)
                     setStatus(
                         Phase.IDLE,
-                        localizedString(
-                            R.string.mq_follower_login_expired_action,
-                            "Sign in again to resume follower updates",
-                        ),
+                        localizedString(R.string.mq_login_expired_status, "MQ login expired"),
                     )
-                    // Stop silent polling until the user signs in again.
+                    scheduleRefresh(RETRY_INTERVAL_MS)
                     return
                 }
 
@@ -363,11 +353,9 @@ class MQFollowerManager(
                 MQRegistry.clearAuthToken(context)
                 setStatus(
                     Phase.IDLE,
-                    localizedString(
-                        R.string.mq_follower_login_expired_action,
-                        "Sign in again to resume follower updates",
-                    ),
+                    localizedString(R.string.mq_login_expired_status, "MQ login expired"),
                 )
+                scheduleRefresh(RETRY_INTERVAL_MS)
                 return
             }
             if (!snapshotState.success) {
@@ -408,11 +396,9 @@ class MQFollowerManager(
                 MQRegistry.clearAuthToken(context)
                 setStatus(
                     Phase.IDLE,
-                    localizedString(
-                        R.string.mq_follower_login_expired_action,
-                        "Sign in again to resume follower updates",
-                    ),
+                    localizedString(R.string.mq_login_expired_status, "MQ login expired"),
                 )
+                scheduleRefresh(RETRY_INTERVAL_MS)
                 return
             }
             val history = if (historyResult.history.isNotEmpty()) {
@@ -496,12 +482,17 @@ class MQFollowerManager(
         latestReadingMgdl = latest.glucoseMgdl
 
         val previousPoint = history.dropLast(1).lastOrNull()
-        // Keep mg/dL/min for arrows even when glucose is shown in mmol/L.
         latestRateDisplay = when {
             previousPoint != null && previousPoint.timestampMs > 0L && latest.timestampMs > previousPoint.timestampMs -> {
                 val deltaMinutes = (latest.timestampMs - previousPoint.timestampMs) / 60000f
                 if (deltaMinutes > 0f) {
-                    (latest.glucoseMgdl - previousPoint.glucoseMgdl) / deltaMinutes
+                    val deltaMgdl = latest.glucoseMgdl - previousPoint.glucoseMgdl
+                    val deltaDisplay = if (Applic.unit == 1) {
+                        (deltaMgdl / MQConstants.MMOL_TO_MGDL).toFloat()
+                    } else {
+                        deltaMgdl
+                    }
+                    deltaDisplay.toFloat() / deltaMinutes
                 } else {
                     0f
                 }

@@ -1273,29 +1273,28 @@ fun DashboardScreen(
             val recentReadingPeers = remember(recentReadings, consumerPeerDisplay) {
                 recentReadings.map { reading -> consumerPeerDisplay.peersAt(reading.timestamp) }
             }
-            // Per-row Δ: the hero's delta computation anchored at each row's
-            // timestamp — over the same unsmoothed history the hero reads, so the
-            // newest row and the hero can never disagree.
-            // The rows' movement is read once and used twice: the Δ text, and the rate the
-            // row's arrow turns by. Only where the number is actually shown, though: with the
-            // column off there is nothing for the arrow to contradict, and rebasing it anyway
-            // would let a display setting quietly decide what an arrow means.
-            //
-            // Over [consumerHistory], which is the reading as the app reasons with it. Read
-            // from the stored series instead, this Δ was the one number on the screen that
-            // ignored the smoothing setting, so the row could state a fall the notification
-            // and the delta alarms — computed from the smoothed reading — did not agree with.
+            // Per-row Δ: the hero's DisplayDeltaSource computation anchored at each
+            // row's timestamp, over the same measured history the hero reads, so the
+            // newest row and the hero can never disagree. Historical rows skip the
+            // live freshness gate that blanks the hero after the reading timeout.
             val recentReadingDeltas = remember(
-                dashboardRowsShowDelta, recentReadings, consumerHistory, unit, deltaIntervalMinutes, viewMode
+                dashboardRowsShowDelta, recentReadings, glucoseHistory, unit, deltaIntervalMinutes, viewMode, sensorName
             ) {
                 if (dashboardRowsShowDelta) {
-                    readingDeltas(
-                        recentReadings.map { it.timestamp },
-                        consumerHistory,
-                        com.zkcarl.zhitang.ui.util.GlucoseFormatter.isMmol(unit),
-                        deltaIntervalMinutes,
-                        useRaw = viewMode == 1 || viewMode == 3
-                    )
+                    val isMmol = com.zkcarl.zhitang.ui.util.GlucoseFormatter.isMmol(unit)
+                    recentReadings.map { reading ->
+                        val sensorId = reading.sensorSerial?.takeIf { it.isNotBlank() }
+                            ?: sensorName.takeIf { it.isNotBlank() }
+                            ?: glucoseHistory.lastOrNull { !it.sensorSerial.isNullOrBlank() }?.sensorSerial
+                        historicalReadingDelta(
+                            history = glucoseHistory,
+                            sensorId = sensorId,
+                            shownAt = reading.timestamp,
+                            viewMode = viewMode,
+                            isMmol = isMmol,
+                            deltaIntervalMinutes = deltaIntervalMinutes,
+                        )
+                    }
                 } else {
                     emptyList()
                 }

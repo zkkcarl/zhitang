@@ -747,6 +747,8 @@ public class Natives {
          */
         public static native int addGlucoseStreamBatchWithRawTemp(long[] times, float[] glucoses, float[] raws, float[] temperatures, String sensorId);
 
+        public static native int addGlucoseStreamBatchWithTrend(long[] times, float[] glucoses, float[] raws, float[] temperatures, int[] trends, String sensorId);
+
         /** Import managed Wear history. Local/unknown populated records retain their
          * origin and occupied samples even while disconnected. Proven peer-only records
          * retain ordinary import behavior. The provenance check and import are atomic
@@ -765,11 +767,15 @@ public class Natives {
         public static native void setSensorWearDays(String sensorId, int days);
         /** ManagedSensorUiFamily.nativeCode; 0 clears. Travels in info.dat, so a Clone receiver sees it. */
         public static native void setSensorManagedFamily(String sensorId, int code);
+        /** Libre 3 only: the activation lifeCount counts from, for LibreView's history record numbers. */
+        public static native void setManagedLibre3Activation(String sensorId, long activationSec);
         public static native int getSensorManagedFamily(long dataptr);
         /** Updates an existing native record without allocating a BLE stream pointer. */
         public static native boolean setSensorViewMode(String sensorId, int mode);
 
         public static native boolean hasSensorStreamCapacity(String sensorId, int minimumRecords);
+
+        public static native int getSensorStreamCapacity(String sensorId);
 
         public static native void rebaseDirectStreamWindow(String sensorId, long startTimeSec);
 
@@ -841,6 +847,8 @@ public class Natives {
         public static native void clearlibreFromMSec(long from);
 
         public static native void wakelibreview(int min);
+        /** A new Libre 3 reading is stored natively; sends it when LibreView is set to send each one. */
+        public static native void wakeLibreviewForLiveReading();
 
         public static native void setlibrebaseurl(boolean l3, String baseurl);
 
@@ -1622,6 +1630,21 @@ public class Natives {
         public static native void airSaveStartSensor(long dataptr, float eapp, float vref, int elapsedSecs);
 
         public static native byte[] airGetPin(long dataptr);
+        public static native byte[] airGetQrSerial(long dataptr);
+
+        public static native long airManagedExistingStart(long dataptr);
+        public static native int airManagedExistingTail(long dataptr);
+        public static native byte[] airManagedLegacyCheckpoint(long dataptr);
+        public static native byte[] airBuildManagedFactory(long start, float eapp, float vref,
+                                                            byte[] wire, int[] sizes);
+
+        public static native void airManagedReportError(long dataptr, long receivedSeconds);
+        public static native boolean airManagedSetStart(long dataptr, long startSeconds);
+
+        public static native long airManagedPublish(long dataptr, int sequence, long timestampSeconds,
+                                                    int glucoseMgdl, float rate, boolean live);
+        public static native void airManagedSaveHistory(long dataptr, int sequence, long timestampSeconds,
+                                                        double glucoseMgdl, int[] ids, double[] values);
 
         /**
          * Pass as {@code trendByte} when the AiDex frame carried no trend field — the direct F003

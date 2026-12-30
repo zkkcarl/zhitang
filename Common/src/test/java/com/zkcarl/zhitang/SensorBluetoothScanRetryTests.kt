@@ -166,6 +166,22 @@ class SensorBluetoothScanRetryTests {
     }
 
     @Test
+    fun stopScanIfIdleCancelsScanOnceEveryTargetIsConnected() {
+        val sensor = roster("SENSOR1", bluetooth = true)
+        val manager = RuntimeEnvironment.getApplication().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+        sensor.mActiveBluetoothDevice = manager.adapter.getRemoteDevice("00:11:22:33:44:55")
+        SensorBluetooth.gattcallbacks.add(sensor)
+        try {
+            blue.mScanning = true
+            SensorBluetooth.stopScanIfIdle()
+            assertEquals(1, scanner.stops)
+            assertFalse(blue.mScanning)
+        } finally {
+            SensorBluetooth.gattcallbacks.remove(sensor)
+        }
+    }
+
+    @Test
     fun staleTimeoutDoesNotStopANewerScan() {
         blue.mScanning = true
         val old = generation()

@@ -49,6 +49,11 @@ object OttaiNfc {
 
     /** When true, MainActivity.startnfc routes the tag here instead of to Libre. */
     @Volatile var dumpMode: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            com.zkcarl.zhitang.MainActivity.refreshNfcReader()
+        }
 
     /** Last dump text + an optional UI callback (set by the wizard). */
     @Volatile var lastDump: String? = null

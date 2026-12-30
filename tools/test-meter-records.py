@@ -14,7 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CPP = ROOT / 'Common/src/main/cpp'
-source = (CPP / 'meter/java.cpp').read_text()
+source = (CPP / 'meter/java.cpp').read_text(encoding='utf-8')
 
 
 def block(signature):

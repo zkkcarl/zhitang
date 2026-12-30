@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -22,15 +24,17 @@ import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.data.sensor.CalibrationHealthKind
 import com.zkcarl.zhitang.data.sensor.SensorLifecycleSnapshot
 import com.zkcarl.zhitang.data.sensor.SignalNoiseKind
-import com.zkcarl.zhitang.ui.components.PaperSurface
-import com.zkcarl.zhitang.ui.components.PaperWeight
 import com.zkcarl.zhitang.ui.theme.AppTokens
+import com.zkcarl.zhitang.ui.theme.ShapesV3
 
 /**
  * Compact sensor-health strip for the sensor card.
  *
  * Does not repeat identity / remaining wear already shown above. Only additive
  * signal + calibration metrics, plus at most one quiet tip.
+ *
+ * Sits inside the sensor card, so it uses a quiet well rather than another lifted
+ * paper card.
  */
 @Composable
 fun SensorLifecycleCard(
@@ -51,63 +55,74 @@ fun SensorLifecycleCard(
     }
     if (signal == null && mae == null && tip == null && alertLine == null) return
 
-    PaperSurface(modifier = modifier, weight = PaperWeight.Metric, shape = shape) {
-        Text(
-            text = stringResource(R.string.sensor_lifecycle_title),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (signal != null) {
-                MetricColumn(
-                    label = stringResource(R.string.sensor_lifecycle_signal_label),
-                    value = "$signal%",
-                    valueColor = signalTone(signal),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    LinearProgressIndicator(
-                        progress = { signal / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = signalTone(signal),
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    val resolvedShape = shape ?: RoundedCornerShape(ShapesV3.control)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = resolvedShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = stringResource(R.string.sensor_lifecycle_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (signal != null) {
+                    MetricColumn(
+                        label = stringResource(R.string.sensor_lifecycle_signal_label),
+                        value = "$signal%",
+                        valueColor = signalTone(signal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (mae != null) {
+                    MetricColumn(
+                        label = stringResource(R.string.sensor_lifecycle_cal_label),
+                        value = stringResource(R.string.sensor_lifecycle_cal_mae_short, mae.toInt()),
+                        valueColor = calibrationTone(mae),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-            if (mae != null) {
-                MetricColumn(
-                    label = stringResource(R.string.sensor_lifecycle_cal_label),
-                    value = stringResource(R.string.sensor_lifecycle_cal_mae_short, mae.toInt()),
-                    valueColor = calibrationTone(mae),
-                    modifier = Modifier.weight(1f),
+            if (signal != null) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { signal / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = signalTone(signal),
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
             }
-        }
-        if (tip != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = tip,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (alertLine != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = alertLine,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (tip != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = tip,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (alertLine != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = alertLine,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -118,7 +133,6 @@ private fun MetricColumn(
     value: String,
     valueColor: Color,
     modifier: Modifier = Modifier,
-    below: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
@@ -135,7 +149,6 @@ private fun MetricColumn(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        below?.invoke()
     }
 }
 

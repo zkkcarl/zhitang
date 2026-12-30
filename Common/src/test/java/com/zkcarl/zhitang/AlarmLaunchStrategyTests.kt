@@ -18,4 +18,12 @@ class AlarmLaunchStrategyTests {
         assertTrue(AlarmLaunchStrategy.shouldAttemptDirectStart())
         assertTrue(AlarmLaunchStrategy.shouldQueueBackup(false))
     }
+
+    @Test
+    fun backgroundAlarmWindowIsNotTreatedAsShown() {
+        assertFalse(AlarmLaunchStrategy.isWindowExpected(true, false, false))
+        assertTrue(AlarmLaunchStrategy.isWindowExpected(true, true, false))
+        assertTrue(AlarmLaunchStrategy.isWindowExpected(true, false, true))
+        assertFalse(AlarmLaunchStrategy.isWindowExpected(false, true, false))
+    }
 }

@@ -68,15 +68,13 @@ object NightscoutFollowerRegistry {
         return SENSOR_PREFIX + digest
     }
 
-    fun loadConfig(context: Context): Config {
-        val p = prefs(context)
-        return Config(
-            enabled = p.getBoolean(PREF_ENABLED, false),
-            url = normalizeUrl(p.getString(PREF_URL, null)),
-            secret = SecurePreferenceStrings.get(p, PREF_SECRET, SECRET_KEYSTORE_ALIAS),
-            useV3 = p.getBoolean(PREF_USE_V3, false),
+    fun loadConfig(context: Context): Config =
+        Config(
+            enabled = prefs(context).getBoolean(PREF_ENABLED, false),
+            url = normalizeUrl(prefs(context).getString(PREF_URL, null)),
+            secret = SecurePreferenceStrings.get(prefs(context), PREF_SECRET, SECRET_KEYSTORE_ALIAS),
+            useV3 = prefs(context).getBoolean(PREF_USE_V3, false),
         )
-    }
 
     fun saveConfig(
         context: Context,
@@ -88,13 +86,12 @@ object NightscoutFollowerRegistry {
         // Migrate the previous configured id before a URL edit can erase the only evidence
         // that an interrupted first import belonged to this phone.
         loadConfig(context).takeIf { it.isUsable }?.let { markLocalFollower(context, it.sensorId) }
-        val p = prefs(context)
-        p.edit()
+        prefs(context).edit()
             .putBoolean(PREF_ENABLED, enabled)
             .putString(PREF_URL, normalizeUrl(url).takeIf { it.isNotEmpty() })
             .putBoolean(PREF_USE_V3, useV3)
             .apply()
-        SecurePreferenceStrings.put(p, PREF_SECRET, SECRET_KEYSTORE_ALIAS, secret)
+        SecurePreferenceStrings.put(prefs(context), PREF_SECRET, SECRET_KEYSTORE_ALIAS, secret)
         ManagedSensorUiSignals.markDeviceListDirty()
         // The sensor id is derived from the URL, so every save is a possible change of which
         // server this phone follows. The settings screen saves without connecting (on every

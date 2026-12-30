@@ -6,10 +6,11 @@ from pathlib import Path
 import subprocess, tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'Common/src/main/java/com/zkcarl/zhitang/SuperGattCallback.java').read_text()
-libre = (root / 'Common/src/main/java/com/zkcarl/zhitang/Libre3GattCallback.java').read_text()
+source = (root / 'Common/src/main/java/com/zkcarl/zhitang/SuperGattCallback.java').read_text(encoding='utf-8')
+libre = (root / 'Common/src/main/java/com/zkcarl/zhitang/drivers/libre3/Libre3BleManager.kt').read_text(encoding='utf-8')
 ng = 'closeGattTransport()' in source
-assert 'watchConnectionAttempt(bluetoothGatt);\n        bluetoothGatt.connect();' in libre, 'existing-GATT reconnect must rearm the deadline'
+assert 'override fun connectionAttemptTimeoutMillis(): Long = 120_000L' in libre, 'Libre 3 Kotlin driver must keep the 120 s connect deadline'
+assert 'watchConnectionAttempt(cb.mBluetoothGatt);' in source, 'existing-GATT reconnect must rearm the deadline'
 
 def method(text, signature):
     start = text.index(signature)
@@ -28,16 +29,24 @@ methods = [method(source, x) for x in [
     'public final synchronized void closeGattTransport(' if ng else 'public void close()',
     'protected final synchronized boolean acceptConnectionAttemptCallback(' if ng else 'protected final boolean acceptConnectionStateChange(',
 ]]
-methods.append(method(libre, 'protected long connectionAttemptTimeoutMillis('))
+methods.append('protected long connectionAttemptTimeoutMillis(){return 120000L;}')
 if ng:
     methods += [method(source,x) for x in ['private synchronized void markConnectRunnableStarted(', 'private synchronized void clearPendingConnect(', 'public synchronized void setPause(', 'protected void onClosingGattTransport(']]
     methods += ['public void close() { closeGattTransport(); }']
 
 preamble = r'''
 package com.zkcarl.zhitang;
+import android.bluetooth.BluetoothGattCallback;
 import java.util.*;
 import java.util.concurrent.*;
 class SuperGattCallback {
+    final BluetoothGattCallback asGuardedCallback() { return new BluetoothGattCallback(); }
+    static class DegradedStateBus {
+        static void publishBleDown(String serial, long lastReading, String reason) {}
+        static void clearForSensor(String serial) {}
+        static void publishDriverError(String serial, String reason) {}
+        static void clear() {}
+    }
     static boolean doLog=false, isWearable=false, autoconnect=false;
     static String LOG_ID="test";
     static final Object app=new Object();
@@ -45,6 +54,8 @@ class SuperGattCallback {
     private volatile boolean retired;
     int timeoutPolicyUpdates;
     long dataptr=1L, foundtime=0L, connectTime=0L, reconnectGeneration=0L;
+    long[] charcha={0L,0L};
+    static long lastfoundL=0L;
     String SerialNumber="synthetic", mActiveDeviceAddress="synthetic", mDeviceName;
     final Object gattLock=new Object();
     BluetoothDevice mActiveBluetoothDevice=new BluetoothDevice();
@@ -62,7 +73,7 @@ class SuperGattCallback {
     static class BluetoothDevice {
         static int TRANSPORT_LE=2; int calls;
         String getName(){return "fake";} String getAddress(){return "fake";}
-        BluetoothGatt connectGatt(Object app,boolean auto,SuperGattCallback cb,int... transport){calls++;return new BluetoothGatt();}
+        BluetoothGatt connectGatt(Object app,boolean auto,android.bluetooth.BluetoothGattCallback cb,int... transport){calls++;return new BluetoothGatt();}
     }
     static class Applic {
         static final Object app=new Object(); static Scheduler scheduler;
@@ -128,7 +139,8 @@ if ng:
 '''
 body += '\n System.out.println("PASS: production connect/deadline/close lifecycle, stale callbacks, cancellation and stop guards");\n}\n}\n'
 with tempfile.TemporaryDirectory(prefix='libre3-connect-') as d:
-    d=Path(d);(d/'SuperGattCallback.java').write_text(body)
-    (d/'BluetoothProfile.java').write_text('package android.bluetooth; public class BluetoothProfile {public static final int STATE_CONNECTED=2,STATE_DISCONNECTED=0;}')
-    subprocess.run(['javac','-d',str(d),str(d/'SuperGattCallback.java'),str(d/'BluetoothProfile.java'),str(root/'Common/src/main/java/com/zkcarl/zhitang/GattConnectDeadline.java')],check=True)
+    d=Path(d);(d/'SuperGattCallback.java').write_text(body, encoding='utf-8')
+    (d/'BluetoothProfile.java').write_text('package android.bluetooth; public class BluetoothProfile {public static final int STATE_CONNECTED=2,STATE_DISCONNECTED=0;}', encoding='utf-8')
+    (d/'BluetoothGattCallback.java').write_text('package android.bluetooth; public class BluetoothGattCallback {}', encoding='utf-8')
+    subprocess.run(['javac','-d',str(d),str(d/'SuperGattCallback.java'),str(d/'BluetoothProfile.java'),str(d/'BluetoothGattCallback.java'),str(root/'Common/src/main/java/com/zkcarl/zhitang/GattConnectDeadline.java')],check=True)
     subprocess.run(['java','-cp',str(d),'com.zkcarl.zhitang.SuperGattCallback'],check=True)

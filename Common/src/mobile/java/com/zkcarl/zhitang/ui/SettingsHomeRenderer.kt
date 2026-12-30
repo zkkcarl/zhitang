@@ -18,6 +18,7 @@ import com.zkcarl.zhitang.ui.components.SettingsItem
 import com.zkcarl.zhitang.ui.components.SettingsNavSwitchItem
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.SpaceV3
+import com.zkcarl.zhitang.ui.theme.v3LightCardLift
 
 /** Runtime wiring for a catalog row: subtitle, switch, and clicks. */
 internal sealed interface SettingsHomeBinding {
@@ -69,10 +70,12 @@ internal fun LazyListScope.settingsHomeSection(
         // MORE has no section label — without top pad it kisses the previous group's
         // bottom radii and leaves grey "ear" crescents at the sides.
         val topPad = if (section == SettingsHomeSection.MORE) SpaceV3.section else 0.dp
+        val groupShape = RoundedCornerShape(ShapesV3.card)
         Column(
             modifier = Modifier
                 .padding(top = topPad)
-                .clip(RoundedCornerShape(ShapesV3.card)),
+                .v3LightCardLift(groupShape)
+                .clip(groupShape),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             specs.forEachIndexed { index, spec ->

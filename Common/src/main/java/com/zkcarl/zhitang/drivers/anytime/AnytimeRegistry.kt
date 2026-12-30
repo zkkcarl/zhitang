@@ -177,6 +177,16 @@ object AnytimeRegistry {
         prefs(c).edit().putLong(AnytimeConstants.PREF_TIMELINE_START_AT_PREFIX + id, ms).apply()
     }
 
+    /**
+     * True once this driver has run for [sensorId], also after the sensor is removed. Its
+     * Auto history is stored with the user's calibration already applied, so whoever reads
+     * it back must not apply that calibration again.
+     */
+    @JvmStatic fun hasStoredHistory(c: Context?, sensorId: String): Boolean =
+        c != null && prefs(c).contains(
+            AnytimeConstants.PREF_TIMELINE_START_AT_PREFIX + AnytimeConstants.canonicalSensorId(sensorId)
+        )
+
     @JvmStatic fun loadWarmupStartedAt(c: Context, id: String): Long =
         prefs(c).getLong(AnytimeConstants.PREF_WARMUP_STARTED_AT_PREFIX + id, 0L)
     @JvmStatic fun saveWarmupStartedAt(c: Context, id: String, ms: Long) {
@@ -197,10 +207,29 @@ object AnytimeRegistry {
         com.zkcarl.zhitang.SensorIdentity.invalidateCaches()
     }
 
+    /** [names] as seen now, unless only the stored name identifies the sensor family. */
+    @JvmStatic fun bestDeviceName(c: Context?, sensorId: String, vararg names: String?): String =
+        AnytimeConstants.resolveHandshakeName(
+            cachedName = c?.let { loadDeviceName(it, AnytimeConstants.canonicalSensorId(sensorId)) },
+            connectedName = names.getOrNull(0),
+            activeName = names.getOrNull(1),
+            serial = null,
+        )
+
     @JvmStatic fun loadTransmitterVersion(c: Context, id: String): String =
         prefs(c).getString(AnytimeConstants.PREF_TRANSMITTER_VERSION_PREFIX + id, null).orEmpty()
     @JvmStatic fun saveTransmitterVersion(c: Context, id: String, v: String) {
         prefs(c).edit().putString(AnytimeConstants.PREF_TRANSMITTER_VERSION_PREFIX + id, v).apply()
+    }
+
+    /** A new code whose K/R a CT5 sensor has not accepted yet. */
+    @JvmStatic fun loadPendingKrPush(c: Context, id: String): Boolean =
+        prefs(c).getBoolean(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + id, false)
+    @JvmStatic fun savePendingKrPush(c: Context, id: String, pending: Boolean) {
+        val editor = prefs(c).edit()
+        if (pending) editor.putBoolean(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + id, true)
+        else editor.remove(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + id)
+        editor.apply()
     }
 
     @JvmStatic fun loadBound(c: Context, id: String): Boolean =
@@ -240,6 +269,43 @@ object AnytimeRegistry {
         else editor.putString(AnytimeConstants.PREF_CT3_NATIVE_STATE_PREFIX + id, encoded)
         editor.apply()
     }
+
+    /** CT3 history still to be redone with the older records (id → stored time); see [AnytimeBleManager]. */
+    @JvmStatic fun loadCt3ProvisionalHistory(c: Context, id: String): Map<Int, Long> =
+        prefs(c).getString(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id, null).orEmpty().split(';')
+            .mapNotNull { entry ->
+                val (glucoseId, storedMs) = entry.split(',').takeIf { it.size == 2 } ?: return@mapNotNull null
+                (glucoseId.toIntOrNull() ?: return@mapNotNull null) to (storedMs.toLongOrNull() ?: return@mapNotNull null)
+            }.toMap()
+    /** In one write with the [stock] values: what is off this list is not computed again to get them back. */
+    @JvmStatic fun saveCt3ProvisionalHistory(c: Context, id: String, history: Map<Int, Long>, stock: Map<Long, Float>) {
+        val editor = prefs(c).edit().putCt3StockReadings(id, stock)
+        if (history.isEmpty()) editor.remove(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id)
+        else editor.putString(
+            AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + id,
+            history.entries.joinToString(";") { "${it.key},${it.value}" },
+        )
+        editor.apply()
+    }
+
+    /** Stock value (mg/dL) behind recent CT3 readings by time, NaN at the floor; see [com.zkcarl.zhitang.IntegratedStockBaseline]. */
+    @JvmStatic fun loadCt3StockReadings(c: Context, id: String): Map<Long, Float> =
+        prefs(c).getString(AnytimeConstants.PREF_CT3_STOCK_PREFIX + id, null).orEmpty().split(';')
+            .mapNotNull { entry ->
+                val (atMs, value) = entry.split(',').takeIf { it.size == 2 } ?: return@mapNotNull null
+                val stock = if (value == "F") Float.NaN else (value.toIntOrNull() ?: return@mapNotNull null) / 100f
+                (atMs.toLongOrNull() ?: return@mapNotNull null) to stock
+            }.toMap()
+    @JvmStatic fun saveCt3StockReadings(c: Context, id: String, readings: Map<Long, Float>) =
+        prefs(c).edit().putCt3StockReadings(id, readings).apply()
+    private fun SharedPreferences.Editor.putCt3StockReadings(id: String, readings: Map<Long, Float>) =
+        if (readings.isEmpty()) remove(AnytimeConstants.PREF_CT3_STOCK_PREFIX + id)
+        else putString(
+            AnytimeConstants.PREF_CT3_STOCK_PREFIX + id,
+            readings.entries.joinToString(";") { (atMs, stock) ->
+                "$atMs,${if (stock.isNaN()) "F" else (stock * 100f).roundToInt()}"
+            },
+        )
 
     /** AnytimeCalibrator continuity state (MODEL fallback), so a restart resumes the same series. */
     @JvmStatic fun loadCalibratorState(c: Context, id: String): AnytimeCalibrator.State? {
@@ -308,13 +374,8 @@ object AnytimeRegistry {
     @JvmStatic
     fun saveReferenceBgHistory(c: Context, id: String, records: Collection<AnytimeReferenceCalibrationRecord>) {
         val ordered = records
-            .asSequence()
             .filter { it.targetGlucoseId > 0 && it.referenceMgdlTimes10 > 0 }
-            .distinctBy { it.targetGlucoseId }
-            .sortedWith(compareByDescending<AnytimeReferenceCalibrationRecord> { it.acceptedAtMs }
-                .thenByDescending { it.targetGlucoseId })
-            .take(12)
-            .toList()
+            .newestReferences()
         val editor = prefs(c).edit()
         if (ordered.isEmpty()) {
             editor.remove(AnytimeConstants.PREF_REF_BG_HISTORY_PREFIX + id).apply()
@@ -559,28 +620,36 @@ object AnytimeRegistry {
             displayName = parsed.deviceName,
         )
         saveDeviceName(c, parsed.sensorId, parsed.deviceName)
-        saveBound(c, parsed.sensorId, true)
-        saveCt5CipherKey(c, parsed.sensorId, parsed.cipherKey)
-        saveCt5RandomB(c, parsed.sensorId, parsed.randomB)
-        saveCt5TempId(c, parsed.sensorId, parsed.temporaryId)
+        val save = {
+            saveBound(c, parsed.sensorId, true)
+            saveCt5CipherKey(c, parsed.sensorId, parsed.cipherKey)
+            saveCt5RandomB(c, parsed.sensorId, parsed.randomB)
+            saveCt5TempId(c, parsed.sensorId, parsed.temporaryId)
+        }
+        runningManager(parsed.sensorId)?.reloadAfter(c, save) ?: save()
         ManagedSensorUiSignals.markDeviceListDirty()
         return findRecord(c, parsed.sensorId)
     }
 
-    /** Reload imported state into the current CT5 callback and open a fresh GATT session. */
+    /**
+     * Reload saved state (CT5 credentials, a scanned code) into the running callback and open a fresh
+     * GATT session. Not on the main thread: it reads files and waits for a calculation that is running.
+     */
     @JvmStatic
-    fun reconnectAfterCt5CredentialImport(c: Context, sensorId: String) {
-        val callback = SensorBluetooth.gattcallbacks.firstOrNull { candidate ->
-            val driver = candidate as? AnytimeDriver ?: return@firstOrNull false
-            SensorIdentity.matches(candidate.SerialNumber, sensorId) ||
-                driver.matchesManagedSensorId(sensorId)
-        }
-        if (callback is AnytimeBleManager) {
+    fun reloadAndReconnect(c: Context, sensorId: String) {
+        val callback = runningManager(sensorId)
+        if (callback != null) {
             callback.restoreFromPersistence(c)
             callback.softReconnect()
         } else {
             connectSensor(c, sensorId)
         }
+    }
+
+    /** After CT5 credentials are imported, reload the running callback and reconnect. */
+    @JvmStatic
+    fun reconnectAfterCt5CredentialImport(c: Context, sensorId: String) {
+        reloadAndReconnect(c, sensorId)
     }
 
     @JvmStatic
@@ -688,6 +757,10 @@ object AnytimeRegistry {
         editor.putString(AnytimeConstants.PREF_TEMPERATURE_HISTORY_PREFIX + id, encoded).apply()
     }
 
+    /**
+     * Two keys survive on purpose: the timeline start ([hasStoredHistory]) and the device
+     * name, because a re-added transmitter may advertise only a generic one.
+     */
     private fun clearPerSensorState(context: Context, sensorId: String) {
         prefs(context).edit().apply {
             remove(AnytimeConstants.PREF_QR_CONTENT_PREFIX + sensorId)
@@ -698,9 +771,9 @@ object AnytimeRegistry {
             remove(AnytimeConstants.PREF_SENSOR_START_AT_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_WARMUP_STARTED_AT_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_VOLTAGE_PREFIX + sensorId)
-            remove(AnytimeConstants.PREF_DEVICE_NAME_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_TRANSMITTER_VERSION_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_BOUND_PREFIX + sensorId)
+            remove(AnytimeConstants.PREF_PENDING_KR_PUSH_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_REF_BG_MGDL_TIMES10_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_REF_BG_GLUCOSE_ID_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_REF_BG_APPLIED_GLUCOSE_ID_PREFIX + sensorId)
@@ -711,6 +784,8 @@ object AnytimeRegistry {
             remove(AnytimeConstants.PREF_CALIBRATOR_FILTERED_PREV_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CALIBRATOR_LAST_ID_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT3_NATIVE_STATE_PREFIX + sensorId)
+            remove(AnytimeConstants.PREF_CT3_PROVISIONAL_PREFIX + sensorId)
+            remove(AnytimeConstants.PREF_CT3_STOCK_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_CIPHER_KEY_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_RANDOM_B_PREFIX + sensorId)
             remove(AnytimeConstants.PREF_CT5_TEMP_ID_PREFIX + sensorId)
@@ -753,6 +828,13 @@ object AnytimeRegistry {
      * persist K/R + chemistry IDs for later use during the BLE handshake.
      *
      * If [connectNow] is true, immediately schedule a BLE connect attempt.
+     *
+     * [joinRunning] is the user's answer to whether they already wear this sensor, or null if
+     * they were not asked. If they do, it is treated like a reconnect, which asks for the bind
+     * state (0x11) instead of sending init: init restarts a running session at record 0, with a
+     * new warm-up. Either answer drops what an earlier session left behind, because
+     * disconnecting keeps it and its ids and start time would misdate this one. The saved code
+     * only stays with a sensor that is still worn: a new one has its own factory K/R.
      */
     @JvmStatic
     @JvmOverloads
@@ -763,10 +845,11 @@ object AnytimeRegistry {
         deviceName: String? = null,
         qrCodeContent: String? = null,
         connectNow: Boolean = true,
+        joinRunning: Boolean? = null,
     ): String? {
         val normalizedAddress = address?.trim().orEmpty()
-        val normalizedQr = qrCodeContent?.trim().orEmpty()
-        if (normalizedAddress.isEmpty() && normalizedQr.isEmpty() && deviceName.isNullOrBlank()) {
+        val scannedQr = qrCodeContent?.trim().orEmpty()
+        if (normalizedAddress.isEmpty() && scannedQr.isEmpty() && deviceName.isNullOrBlank()) {
             Log.w(TAG, "addSensor: no address, QR, or device name provided")
             return null
         }
@@ -782,12 +865,42 @@ object AnytimeRegistry {
             displayName = safeName,
         )
 
-        deviceName?.takeIf { it.isNotBlank() }?.let { saveDeviceName(context, sensorId, it) }
+        deviceName?.takeIf { it.isNotBlank() }?.let {
+            saveDeviceName(context, sensorId, bestDeviceName(context, sensorId, it))
+        }
+
+        val save = { saveSetup(context, sensorId, scannedQr, joinRunning) }
+        val running = runningManager(sensorId)
+        if (running != null && (scannedQr.isNotEmpty() || joinRunning != null)) running.reloadAfter(context, save) else save()
+
+        if (connectNow) connectSensor(context, sensorId)
+        ManagedSensorUiSignals.markDeviceListDirty()
+        return sensorId
+    }
+
+    private fun saveSetup(context: Context, sensorId: String, scannedQr: String, joinRunning: Boolean?) {
+        val normalizedQr = if (joinRunning != null) {
+            val keptQr = scannedQr.ifEmpty { if (joinRunning) loadQrContent(context, sensorId) else "" }
+            clearPerSensorState(context, sensorId)
+            AnytimeAlgorithm.clearCalibratorState(sensorId)
+            AnytimeAlgorithm.clearNativePortState(sensorId)
+            saveBound(context, sensorId, joinRunning)
+            keptQr
+        } else {
+            scannedQr
+        }
 
         if (normalizedQr.isNotEmpty()) {
+            val newCode = loadQrContent(context, sensorId) != normalizedQr
+            if (newCode) {
+                // The CT3 state was built with the previous K; it is rebuilt from the raw records.
+                AnytimeAlgorithm.clearNativePortState(sensorId)
+                saveCt3NativeState(context, sensorId, null)
+            }
             saveQrContent(context, sensorId, normalizedQr)
             val parsed = AnytimeAlgorithm.decodeQr(normalizedQr)
             if (parsed != null) {
+                if (newCode) savePendingKrPush(context, sensorId, parsed.isFactoryCalibration)
                 saveKValue(context, sensorId, parsed.k)
                 saveRValue(context, sensorId, parsed.r)
                 saveLifetimeDays(context, sensorId, parsed.lifeTime)
@@ -805,10 +918,20 @@ object AnytimeRegistry {
                 Log.w(TAG, "Anytime sensor $sensorId QR decode failed: $normalizedQr")
             }
         }
+    }
 
-        if (connectNow) connectSensor(context, sensorId)
-        ManagedSensorUiSignals.markDeviceListDirty()
-        return sensorId
+    private fun runningManager(sensorId: String): AnytimeBleManager? =
+        SensorBluetooth.gattcallbacks.firstOrNull { candidate ->
+            val driver = candidate as? AnytimeDriver ?: return@firstOrNull false
+            SensorIdentity.matches(candidate.SerialNumber, sensorId) ||
+                driver.matchesManagedSensorId(sensorId)
+        } as? AnytimeBleManager
+
+    /** True while this phone runs [sensorId]. A disconnected sensor keeps its saved state, but does not run. */
+    @JvmStatic
+    fun isRunningHere(sensorId: String): Boolean = SensorBluetooth.gattcallbacks.any { cb ->
+        cb is AnytimeDriver &&
+            (SensorIdentity.matches(cb.SerialNumber, sensorId) || cb.matchesManagedSensorId(sensorId))
     }
 
     /** Spin up a BLE callback for the given sensor and request a connect. */

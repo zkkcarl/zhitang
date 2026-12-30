@@ -139,13 +139,6 @@ enum class StatsMetric(@param:StringRes val titleResId: Int) {
         )
 
         /**
-         * Rows shown before the rest fold away behind the disclosure. Three since the
-         * overview became a band-by-band list: with it, a fourth row pushed the fold below
-         * the first screen on an ordinary phone.
-         */
-        const val DEFAULT_VISIBLE_ROWS = 3
-
-        /**
          * Pinned to the dashboard out of the box.
          *
          * Mean, variability and time in range are the trio every consensus report leads
@@ -171,6 +164,35 @@ enum class StatsMetric(@param:StringRes val titleResId: Int) {
     }
 }
 
+/**
+ * Clinic-style goals the metric tiles print as “Goal ≥70%” and judge against.
+ * The glucose target range itself lives in the native settings; these are the
+ * percentage and GMI/CV cut-offs that used to be hardcoded on each tile.
+ */
+data class StatsMetricGoals(
+    val tirMinPercent: Float = 70f,
+    val tbrMaxPercent: Float = 4f,
+    val tarMaxPercent: Float = 25f,
+    val veryLowMaxPercent: Float = 1f,
+    val veryHighMaxPercent: Float = 5f,
+    val gmiMaxPercent: Float = 7.0f,
+    val cvMaxPercent: Float = 36f,
+    val tightMinPercent: Float = 50f,
+    val coverageMinPercent: Float = 70f
+) {
+    fun clamped(): StatsMetricGoals = copy(
+        tirMinPercent = tirMinPercent.coerceIn(40f, 100f),
+        tbrMaxPercent = tbrMaxPercent.coerceIn(1f, 20f),
+        tarMaxPercent = tarMaxPercent.coerceIn(5f, 50f),
+        veryLowMaxPercent = veryLowMaxPercent.coerceIn(0.1f, 5f),
+        veryHighMaxPercent = veryHighMaxPercent.coerceIn(1f, 20f),
+        gmiMaxPercent = gmiMaxPercent.coerceIn(5.5f, 9f),
+        cvMaxPercent = cvMaxPercent.coerceIn(20f, 60f),
+        tightMinPercent = tightMinPercent.coerceIn(20f, 90f),
+        coverageMinPercent = coverageMinPercent.coerceIn(40f, 100f)
+    )
+}
+
 data class StatsLayoutState(
     val cardOrder: List<StatsCard> = StatsCard.DEFAULT_ORDER,
     val hiddenCards: Set<StatsCard> = emptySet(),
@@ -185,7 +207,8 @@ data class StatsLayoutState(
      */
     val dashboardChosen: Boolean = false,
     /** The overview as a ring instead of the bar and ribbons; off unless chosen in Arrange. */
-    val overviewRing: Boolean = false
+    val overviewRing: Boolean = false,
+    val metricGoals: StatsMetricGoals = StatsMetricGoals()
 ) {
     val visibleCards: List<StatsCard> get() = cardOrder.filterNot { it in hiddenCards }
     val visibleMetrics: List<StatsMetric> get() = metricOrder.filterNot { it in hiddenMetrics }
@@ -206,6 +229,15 @@ object StatsLayoutStore {
     private const val KEY_METRIC_WIDE = "stats_layout_metric_wide"
     private const val KEY_VERSION = "stats_layout_version"
     private const val KEY_OVERVIEW_RING = "stats_layout_overview_ring"
+    private const val KEY_GOAL_TIR = "stats_goal_tir_min"
+    private const val KEY_GOAL_TBR = "stats_goal_tbr_max"
+    private const val KEY_GOAL_TAR = "stats_goal_tar_max"
+    private const val KEY_GOAL_VERY_LOW = "stats_goal_very_low_max"
+    private const val KEY_GOAL_VERY_HIGH = "stats_goal_very_high_max"
+    private const val KEY_GOAL_GMI = "stats_goal_gmi_max"
+    private const val KEY_GOAL_CV = "stats_goal_cv_max"
+    private const val KEY_GOAL_TIGHT = "stats_goal_tight_min"
+    private const val KEY_GOAL_COVERAGE = "stats_goal_coverage_min"
 
     /**
      * Bumped whenever the default order changes meaningfully. A layout saved against an
@@ -333,6 +365,10 @@ object StatsLayoutStore {
 
     fun setOverviewRing(ring: Boolean) = update { current -> current.copy(overviewRing = ring) }
 
+    fun setMetricGoals(goals: StatsMetricGoals) = update { current ->
+        current.copy(metricGoals = goals.clamped())
+    }
+
     fun resetLayout() = update { StatsLayoutState() }
 
     private inline fun update(transform: (StatsLayoutState) -> StatsLayoutState) {
@@ -349,7 +385,31 @@ object StatsLayoutStore {
             ?.putInt(KEY_DASHBOARD_VERSION, DASHBOARD_VERSION)
             ?.putBoolean(KEY_DASHBOARD_CHOSEN, next.dashboardChosen)
             ?.putBoolean(KEY_OVERVIEW_RING, next.overviewRing)
+            ?.putFloat(KEY_GOAL_TIR, next.metricGoals.tirMinPercent)
+            ?.putFloat(KEY_GOAL_TBR, next.metricGoals.tbrMaxPercent)
+            ?.putFloat(KEY_GOAL_TAR, next.metricGoals.tarMaxPercent)
+            ?.putFloat(KEY_GOAL_VERY_LOW, next.metricGoals.veryLowMaxPercent)
+            ?.putFloat(KEY_GOAL_VERY_HIGH, next.metricGoals.veryHighMaxPercent)
+            ?.putFloat(KEY_GOAL_GMI, next.metricGoals.gmiMaxPercent)
+            ?.putFloat(KEY_GOAL_CV, next.metricGoals.cvMaxPercent)
+            ?.putFloat(KEY_GOAL_TIGHT, next.metricGoals.tightMinPercent)
+            ?.putFloat(KEY_GOAL_COVERAGE, next.metricGoals.coverageMinPercent)
             ?.apply()
+    }
+
+    private fun readGoals(store: SharedPreferences): StatsMetricGoals {
+        val defaults = StatsMetricGoals()
+        return StatsMetricGoals(
+            tirMinPercent = store.getFloat(KEY_GOAL_TIR, defaults.tirMinPercent),
+            tbrMaxPercent = store.getFloat(KEY_GOAL_TBR, defaults.tbrMaxPercent),
+            tarMaxPercent = store.getFloat(KEY_GOAL_TAR, defaults.tarMaxPercent),
+            veryLowMaxPercent = store.getFloat(KEY_GOAL_VERY_LOW, defaults.veryLowMaxPercent),
+            veryHighMaxPercent = store.getFloat(KEY_GOAL_VERY_HIGH, defaults.veryHighMaxPercent),
+            gmiMaxPercent = store.getFloat(KEY_GOAL_GMI, defaults.gmiMaxPercent),
+            cvMaxPercent = store.getFloat(KEY_GOAL_CV, defaults.cvMaxPercent),
+            tightMinPercent = store.getFloat(KEY_GOAL_TIGHT, defaults.tightMinPercent),
+            coverageMinPercent = store.getFloat(KEY_GOAL_COVERAGE, defaults.coverageMinPercent)
+        ).clamped()
     }
 
     private fun read(store: SharedPreferences): StatsLayoutState {
@@ -363,7 +423,8 @@ object StatsLayoutStore {
             return defaults.copy(
                 dashboardMetrics = stored.takeIf { it.isNotEmpty() } ?: defaults.dashboardMetrics,
                 dashboardChosen = readChosen(store, stored),
-                overviewRing = store.getBoolean(KEY_OVERVIEW_RING, false)
+                overviewRing = store.getBoolean(KEY_OVERVIEW_RING, false),
+                metricGoals = readGoals(store)
             )
         }
         return StatsLayoutState(
@@ -381,7 +442,8 @@ object StatsLayoutStore {
                 readPinned(store)
             },
             dashboardChosen = readChosen(store, readPinned(store)),
-            overviewRing = store.getBoolean(KEY_OVERVIEW_RING, false)
+            overviewRing = store.getBoolean(KEY_OVERVIEW_RING, false),
+            metricGoals = readGoals(store)
         )
     }
 

@@ -1,5 +1,6 @@
 package com.zkcarl.zhitang.drivers.sibionics
 
+import android.content.Context
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -11,6 +12,7 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import java.util.TreeMap
 import java.util.zip.CRC32
 
@@ -34,6 +36,9 @@ internal class SibionicsSampleJournal(
     private val file: File,
 ) {
     private val samples = TreeMap<Int, SibionicsSourceSample>()
+    // Lazily indexed on the first Wear sync; live tail lookup is O(requested rows),
+    // not a scan of the full multi-week journal on every reading.
+    private var indexBySecond: HashMap<Long, Int>? = null
     private var loaded = false
     private var recordCount = 0
 
@@ -59,10 +64,41 @@ internal class SibionicsSampleJournal(
                 stream.fd.sync()
             }
         }
-        changed.forEach { samples[it.index] = it }
+        changed.forEach { sample ->
+            val previous = samples.put(sample.index, sample)
+            if (previous == null) indexBySecond?.let { indexSecond(it, sample) }
+            // Source revisions normally keep their first timestamp. If a batch
+            // contains conflicting copies of a new index, rebuild the lookup.
+            else if (previous.timestampMs != sample.timestampMs) indexBySecond = null
+        }
         recordCount += changed.size
         if (recordCount > samples.size * 2 + COMPACT_SLACK_RECORDS) compact()
         return changed.size
+    }
+
+    @Synchronized
+    fun timestampFor(index: Int): Long? = sampleFor(index)?.timestampMs
+
+    @Synchronized
+    fun sampleFor(index: Int): SibionicsSourceSample? {
+        ensureLoaded()
+        return samples[index]
+    }
+
+    @Synchronized
+    fun samplesAtSeconds(seconds: Set<Long>, variantId: Int): List<SibionicsSourceSample> {
+        ensureLoaded()
+        val index = indexBySecond ?: HashMap<Long, Int>(samples.size).also { lookup ->
+            samples.values.forEach { indexSecond(lookup, it) }
+            indexBySecond = lookup
+        }
+        return seconds.mapNotNull { second -> index[second]?.let(samples::get)?.takeIf { it.variantId == variantId } }
+    }
+
+    private fun indexSecond(lookup: MutableMap<Long, Int>, sample: SibionicsSourceSample) {
+        val second = sample.timestampMs / 1000L
+        // The only safe row-to-index annotation is a unique source observation.
+        if (lookup.putIfAbsent(second, sample.index) != null) lookup[second] = -1
     }
 
     @Synchronized
@@ -105,12 +141,31 @@ internal class SibionicsSampleJournal(
     @Synchronized
     fun clear() {
         samples.clear()
+        indexBySecond = null
         recordCount = 0
         loaded = true
         if (file.exists() && !file.delete()) {
             FileOutputStream(file, false).use { it.fd.sync() }
         }
         File(file.parentFile, "${file.name}.tmp").delete()
+    }
+
+    // Inspect the append log before normal recovery folds revisions by index.
+    // Read only the original file extent, even if a writer appends during export.
+    fun exportSnapshot(): List<SibionicsSourceSample>? {
+        val records = TreeMap<Int, SibionicsSourceSample>()
+        FileInputStream(file).use { stream ->
+            val count = stream.channel.size() / RECORD_SIZE
+            if (count > Int.MAX_VALUE) return null
+            val input = DataInputStream(BufferedInputStream(stream))
+            repeat(count.toInt()) {
+                val record = readRecord(input) ?: return null
+                if (!isValid(record)) return null
+                val previous = records.put(record.index, record)
+                if (previous != null && previous != record) return null
+            }
+        }
+        return records.values.toList()
     }
 
     private fun ensureLoaded() {
@@ -193,11 +248,24 @@ internal class SibionicsSampleJournal(
         sample.index >= 0 && sample.timestampMs > 0L && sample.rawMmol.isFinite() &&
             sample.temperatureC.isFinite() && sample.impedance.isFinite() && sample.variantId >= 0
 
-    private companion object {
+    companion object {
         private const val MAGIC = 0x534A_5231 // SJR1
         private const val VERSION = 1
         private const val PAYLOAD_SIZE = 36
         private const val RECORD_SIZE = PAYLOAD_SIZE + 4
         private const val COMPACT_SLACK_RECORDS = 64
+
+        /**
+         * The one journal locator. The BLE manager writes through it and the
+         * read-only export reads through it, so a layout change cannot leave
+         * the export silently resolving a path nobody writes to.
+         */
+        fun fileFor(context: Context, sensorId: String): File {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(sensorId.toByteArray(Charsets.UTF_8))
+                .take(12)
+                .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+            return File(context.filesDir, "sibionics-managed/$digest/source-samples-v1.bin")
+        }
     }
 }

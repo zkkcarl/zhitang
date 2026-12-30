@@ -652,7 +652,7 @@ public:
       if (!info || info->pollcount || info->scancount || info->endhistory ||
           info->DexDeviceName[0] ||
           info->sharedKey != std::array<uint8_t, 16>{} ||
-          info->siIdlen != 55 ||
+          info->siIdlen != 54 ||
           memcmp(info->siId, manualDexcomPrefix.data(),
                  manualDexcomPrefix.size()))
         continue;
@@ -2051,18 +2051,26 @@ public:
     int did = 2;
     for (int i = last(); i >= firstsensor; i--) {
       auto &sensor = sensorlist()[i];
-      if (sensor.maxtime() < now)
-        break;
-      if (!sensor.finished) {
-        if (SensorGlucoseData *hist = getSensorData(i)) {
-          alignMirrorRemoteBase(hist, i);
-          if (hist->error())
-            continue;
-          int subdid = (hist->*proc)(pass, connect, ind, i, otheralso);
-          if (!subdid)
-            return 0;
-          did |= subdid;
-        }
+      // The roster end is only a default (14.5 days while unset). A direct-stream
+      // sensor whose activated lifetime is longer, such as a 28-day iCan, carries
+      // the real end in wearduration2 via getmaxtime(false). Skip an expired
+      // sensor instead of breaking, so a newer short-lived entry cannot stop live
+      // updates for an older long-lived one. The record end is taken before
+      // getmaxtime()'s rolling custom-calibration extension.
+      SensorGlucoseData *hist = getSensorData(i);
+      const uint32_t effectiveEnd =
+          hist ? std::max(sensor.maxtime(), hist->getmaxtime(false))
+               : sensor.maxtime();
+      if (effectiveEnd < now)
+        continue;
+      if (!sensor.finished && hist) {
+        alignMirrorRemoteBase(hist, i);
+        if (hist->error())
+          continue;
+        int subdid = (hist->*proc)(pass, connect, ind, i, otheralso);
+        if (!subdid)
+          return 0;
+        did |= subdid;
       }
     }
     return did;

@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGattService
 import android.content.Context
 import java.lang.reflect.Proxy
 import java.util.UUID
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -24,6 +25,8 @@ import org.robolectric.shadow.api.Shadow
 import com.zkcarl.zhitang.Applic
 import com.zkcarl.zhitang.HistoryRepositoryAccess
 import com.zkcarl.zhitang.HistoryRepositoryBridge
+import com.zkcarl.zhitang.HistoryWriteListener
+import com.zkcarl.zhitang.HistoryWriteOutcome
 import com.zkcarl.zhitang.SuperGattCallback
 
 /** Replays the time-anchor and empty-store state from the Oct 29 field trace through the manager. */
@@ -36,6 +39,9 @@ class OttaiStreamRecoveryTests {
     private var oldBridge: Any? = null
     private var queries = 0
     private var stored = longArrayOf()
+    private val submitted = mutableListOf<List<Long>>()
+    private var writeListener: HistoryWriteListener? = null
+    private var submission = HistoryWriteOutcome.QUEUED
     private val oldStart = 1_793_223_480_000L
 
     @Before
@@ -51,9 +57,14 @@ class OttaiStreamRecoveryTests {
         oldBridge = bridgeField.get(HistoryRepositoryAccess)
         HistoryRepositoryAccess.register(Proxy.newProxyInstance(
             HistoryRepositoryBridge::class.java.classLoader, arrayOf(HistoryRepositoryBridge::class.java),
-        ) { _, method, _ ->
+        ) { _, method, args ->
             when (method.name) {
                 "getHistoryTimestampsForSensorBlocking" -> { queries++; stored }
+                "storeHistoryBatchAsync" -> {
+                    submitted += (args!![1] as LongArray).toList()
+                    writeListener = args[4] as HistoryWriteListener?
+                    submission
+                }
                 "getHistoryForNotificationForSensor" -> emptyList<com.zkcarl.zhitang.GlucosePoint>()
                 else -> null
             }
@@ -81,6 +92,85 @@ class OttaiStreamRecoveryTests {
         val emitted = invoke("emitReading", r, true, arrival, listOf(r), 0, false)!!
         assertTrue(emitted.javaClass.getDeclaredField("publishCurrent").apply { isAccessible = true }.getBoolean(emitted))
         assertTrue(emitted.javaClass.getDeclaredField("persist").apply { isAccessible = true }.getBoolean(emitted))
+    }
+
+    @Test
+    fun pendingSyaiBindSchedulesAnotherAttemptAndStopsAfterCancellation() {
+        val context = RuntimeEnvironment.getApplication() as Applic
+        OttaiRegistry.saveApiBase(context, OttaiConstants.API_BASE_SYAI)
+        OttaiRegistry.ensureSensorRecord(context, sensor, "", "Syai CGM")
+        val pending = OttaiRegistry.PendingSyaiBind(oldStart, "owner")
+        OttaiRegistry.savePendingSyaiBind(context, sensor, pending)
+        set("confirmedSyaiBind", pending)
+
+        // No signed-in session. The retry is on the manager's timer, independent of BLE.
+        val handler = get("handler") as android.os.Handler
+        val retry = get("syaiBindRetry") as Runnable
+        invoke("finishPendingSyaiBind")
+        assertTrue(handler.hasCallbacks(retry))
+        retry.run()
+        assertTrue(handler.hasCallbacks(retry))
+        assertEquals(pending, OttaiRegistry.pendingSyaiBind(context, sensor))
+
+        OttaiRegistry.savePendingSyaiBind(context, sensor, null)
+        retry.run()
+        assertFalse(handler.hasCallbacks(retry))
+    }
+
+    @Test
+    fun pendingSyaiBindKeepsLongestPreheatOnlyForTheActivatedSensor() {
+        val context = RuntimeEnvironment.getApplication() as Applic
+        val owner = OttaiCloudClient.LoginResult("owner", "owner-token", "root")
+        OttaiRegistry.saveCloudSession(context, OttaiConstants.API_BASE_SYAI, OttaiRegistry.SessionProfile.SYAI_PHONE, owner)
+        val pending = OttaiRegistry.PendingSyaiBind(oldStart, owner.userId)
+        OttaiRegistry.rememberSyaiValidationPreheat(context, sensor, 1_800_000L)
+        OttaiRegistry.rememberSyaiValidationPreheat(context, sensor, 60_000L)
+        assertEquals(1_800_000L, OttaiRegistry.syaiSetupPreheatMs(context, sensor, 0L))
+        OttaiRegistry.saveActiveTimeMs(context, sensor, oldStart)
+        OttaiRegistry.rememberSyaiValidationPreheat(context, sensor, 7_200_000L)
+        assertEquals(60_000L, OttaiRegistry.syaiSetupPreheatMs(context, sensor, 60_000L))
+        fun finish(mac: String, ms: Long): Long {
+            OttaiRegistry.savePendingSyaiBind(context, sensor, pending)
+            val device = JSONObject().put("mac", mac).put("preheatPeriodTime", ms)
+            val response = JSONObject().put("data", JSONObject().put("cgmDeviceRespVO", device))
+            assertTrue(OttaiCloudClient.finishPendingSyaiActivation(context, sensor, "X1", pending) { url, _, _ ->
+                OttaiCloudClient.CloudRequestResult(if (url.endsWith(OttaiConstants.EP_BIND_V3)) response else JSONObject(), null)
+            })
+            assertNull(OttaiRegistry.pendingSyaiBind(context, sensor))
+            return OttaiRegistry.loadMaterials(context, sensor).preheatPeriodMs
+        }
+        assertEquals(1_800_000L, finish(sensor, 0L))
+        assertEquals(1_800_000L, finish("001122334455", 3_600_000L))
+        assertEquals(3_600_000L, finish(OttaiConstants.macWithColons(sensor), 3_600_000L))
+        assertEquals(3_600_000L, finish(sensor, 600_000L))
+    }
+
+    @Test
+    fun pendingSyaiBindUsesTheOriginalAccountEvenIfTheSessionChangesDuringTheRequest() {
+        val context = RuntimeEnvironment.getApplication() as Applic
+        val syai = OttaiConstants.API_BASE_SYAI
+        val watch = OttaiRegistry.SessionProfile.WATCH
+        val otherAccount = OttaiCloudClient.LoginResult("other", "other-token", "root")
+        val owner = OttaiCloudClient.LoginResult("owner", "owner-token", "root")
+        val pending = OttaiRegistry.PendingSyaiBind(oldStart, owner.userId)
+        OttaiRegistry.savePendingSyaiBind(context, sensor, pending)
+        OttaiRegistry.saveCloudSession(context, syai, watch, otherAccount)
+        assertFalse(OttaiCloudClient.finishPendingSyaiActivation(context, sensor, "X1", pending) { _, _, _ ->
+            error("A retry reached the server under another Syai account")
+        })
+        assertEquals(pending, OttaiRegistry.pendingSyaiBind(context, sensor))
+
+        OttaiRegistry.saveCloudSession(context, syai, watch, owner)
+        val calls = mutableListOf<Long>()
+        assertTrue(OttaiCloudClient.finishPendingSyaiActivation(context, sensor, "X1", pending) { url, body, headers ->
+            assertTrue(url.startsWith(syai))
+            assertEquals(owner.accessToken, headers["Authorization"])
+            calls += if (url.endsWith(OttaiConstants.EP_BIND_V3)) body.getLong("activeTime") else body.getLong("state")
+            OttaiRegistry.saveCloudSession(context, OttaiConstants.API_BASE, OttaiRegistry.SessionProfile.CN_PHONE, otherAccount)
+            OttaiCloudClient.CloudRequestResult(JSONObject().put("code", "OK"), null)
+        })
+        assertEquals(listOf(1L, oldStart, 0L), calls)
+        assertNull(OttaiRegistry.pendingSyaiBind(context, sensor))
     }
 
     @Test
@@ -181,6 +271,202 @@ class OttaiStreamRecoveryTests {
         // Same counter read eight seconds later must keep the notify's date, not be rejuvenated.
         assertEquals(arrival, invoke("resolveSampleTimeMs", r, true, arrival + 8_000L))
         assertEquals(arrival, manager.getCurrentSnapshot(Long.MAX_VALUE)?.timeMillis)
+    }
+
+    private fun nineByteReading(n: Int, start: Long = oldStart): OttaiReading {
+        val record = reading(n).record.copy(sensorElapsedSec = n * 60 + 62)
+        return OttaiReading(record, 7.2, if (start > 0L) start + record.elapsedSec * 1000L else 0L, true)
+    }
+
+    private fun restorePublished(n: Int, timeMs: Long) {
+        val context = RuntimeEnvironment.getApplication() as Applic
+        OttaiRegistry.saveActiveTimeMs(context, sensor, oldStart)
+        OttaiRegistry.saveLastDataNo(context, sensor, n)
+        OttaiRegistry.saveLastPublishedGlucoseAtMs(context, sensor, timeMs)
+        OttaiRegistry.saveContinuityBaseline(context, sensor, n, timeMs, 7.2f, 13_411)
+        val journal = OttaiDatingJournal()
+        journal.note(n, timeMs)
+        OttaiRegistry.saveDatingJournal(context, sensor, journal.serialize())
+        manager.restoreFromPersistence(context)
+    }
+
+    @Test
+    fun earlyNotifyAfterRestartDoesNotLoseAMinute() {
+        val previous = nineByteReading(119).monitorTimeMs
+        restorePublished(119, previous)
+        val r = nineByteReading(120)
+        val arrival = r.monitorTimeMs - 1_000L
+        val emitted = invoke("emitReading", r, true, arrival, listOf(r), 0, true)!!
+        assertEquals(previous + 59_000L, emittedLong(emitted, "sampleMs"))
+        assertTrue(emittedBoolean(emitted, "publishCurrent"))
+        assertTrue(emittedBoolean(emitted, "persist"))
+        assertEquals(Triple(arrival, false, false), liveEmission(r, arrival + 5_000L))
+    }
+
+    @Test
+    fun repeatedPollAfterUpgradeKeepsTheSecondsOfTheOldNotify() {
+        val previous = reading(120).monitorTimeMs + 20_000L
+        restorePublished(120, previous)
+        val (sampleMs, published) = liveEmission(nineByteReading(120), previous + 50_000L)
+        assertEquals(previous, sampleMs)
+        assertFalse(published)
+    }
+
+    @Test
+    fun earlyRepeatCannotMoveTheSavedTimeBackToTheStartOfTheMinute() {
+        val previous = reading(120).monitorTimeMs + 20_000L
+        restorePublished(120, previous)
+        val (sampleMs, published) = liveEmission(nineByteReading(120), previous + 10_000L)
+        assertEquals(previous, sampleMs)
+        assertFalse(published)
+    }
+
+    @Test
+    fun aChangedDelayCannotMoveTheNextCounterBehindTheLastOne() {
+        val previous = nineByteReading(119).monitorTimeMs
+        restorePublished(119, previous)
+        val r = nineByteReading(120)
+        val changed = r.copy(
+            record = r.record.copy(sensorElapsedSec = r.record.elapsedSec + 30),
+            monitorTimeMs = r.monitorTimeMs + 30_000L,
+        )
+        val arrival = previous + 59_000L
+        assertEquals(Triple(arrival, true, true), liveEmission(changed, arrival))
+    }
+
+    @Test
+    fun historyReplayKeepsTheSavedMinuteWhenSensorSecondsChange() {
+        val start = oldStart + 57_000L
+        set("materials", (get("materials") as OttaiRegistry.DeviceMaterials).copy(activeTimeMs = start))
+        val batch = listOf(62, 63, 63).mapIndexed { i, offset ->
+            val n = 119 + i
+            val record = reading(n).record.copy(sensorElapsedSec = n * 60 + offset)
+            OttaiReading(record, 7.2, start + record.elapsedSec * 1000L, true)
+        }
+        val arrival = batch.last().monitorTimeMs + 19_000L
+        val history = batch.mapIndexed { i, r -> invoke("emitReading", r, false, arrival, batch, i, false)!! }
+        invoke("storeDecodedReadings", history, false)
+        assertEquals(batch.map { it.monitorTimeMs }, submitted.single())
+
+        val saved = OttaiRegistry.loadDatingJournal(RuntimeEnvironment.getApplication(), sensor)
+        set("datingJournal", OttaiDatingJournal.parse(saved))
+        val middle = batch[1]
+        assertEquals(0L, middle.monitorTimeMs % 60_000L)
+        val replay = invoke("emitReading", middle, false, arrival, listOf(middle), 0, false)!!
+        invoke("storeDecodedReadings", listOf(replay), false)
+        assertEquals(listOf(middle.monitorTimeMs), submitted.last())
+    }
+
+    @Test
+    fun backfillBeforeAnUpgradeKeepsEachReadingInItsOwnMinute() {
+        val previous = reading(120).monitorTimeMs
+        restorePublished(120, previous)
+        val next = nineByteReading(121)
+        val arrival = next.monitorTimeMs + 19_000L
+        assertEquals(Triple(next.monitorTimeMs, true, true), liveEmission(next, arrival))
+        (get("datingJournal") as OttaiDatingJournal).note(121, next.monitorTimeMs)
+        val batch = (118..121).map { nineByteReading(it) }
+        val history = batch.mapIndexed { i, r -> invoke("emitReading", r, false, arrival, batch, i, false)!! }
+        invoke("storeDecodedReadings", history, false)
+        assertEquals(listOf(previous - 120_000L, previous - 60_000L, previous, next.monitorTimeMs), submitted.single())
+    }
+
+    @Test
+    fun historyFirstDoesNotClaimTheLivePublicationAfterUpgrade() {
+        val previous = reading(120).monitorTimeMs
+        restorePublished(120, previous)
+        val next = nineByteReading(121)
+        val arrival = next.monitorTimeMs + 19_000L
+        val history = invoke("emitReading", next, false, arrival, listOf(next), 0, false)!!
+        assertFalse(emittedBoolean(history, "publishCurrent"))
+        assertEquals(Triple(next.monitorTimeMs, true, false), liveEmission(next, arrival))
+        assertEquals(Triple(next.monitorTimeMs, false, false), liveEmission(next, arrival + 2_000L))
+    }
+
+    @Test
+    fun wireClockDatesHistoryAndNotifyWithoutAdoptingTheArrivalPhase() {
+        set("streamStartTimeMs", oldStart)
+        val r = nineByteReading(120)
+        assertEquals(r.monitorTimeMs, invoke("resolveSampleTimeMs", r, false, 0L))
+        val arrival = r.monitorTimeMs + 19_000L
+        val emitted = invoke("emitReading", r, true, arrival, listOf(r), 0, true)!!
+        assertEquals(r.monitorTimeMs, emittedLong(emitted, "sampleMs"))
+        assertTrue(emittedBoolean(emitted, "publishCurrent"))
+        assertEquals(Triple(r.monitorTimeMs, false, false), liveEmission(r, arrival + 7_000L))
+        assertEquals(nineByteReading(80).monitorTimeMs, invoke("resolveSampleTimeMs", nineByteReading(80), false, 0L))
+        val next = nineByteReading(121)
+        val later = next.copy(record = next.record.copy(sensorElapsedSec = next.record.elapsedSec + 1))
+        assertEquals(next.monitorTimeMs + 1_000L, invoke("resolveSampleTimeMs", later, true, arrival + 60_000L))
+        val wrongSlot = next.copy(record = next.record.copy(sensorElapsedSec = next.record.elapsedSec + 30))
+        assertEquals(next.monitorTimeMs, invoke("resolveSampleTimeMs", wrongSlot, false, 0L))
+        assertEquals(oldStart, manager.getStartTimeMs())
+        assertEquals(oldStart + 62_000L, get("streamStartTimeMs"))
+    }
+
+    @Test
+    fun upgradeDoesNotRepublishTheLastCounterAtTheNewDate() {
+        val n = 120
+        val previous = reading(n).monitorTimeMs
+        set("lastDataNo", n)
+        (get("datingJournal") as OttaiDatingJournal).note(n, previous)
+        (get("currentReadingState") as OttaiCurrentReadingState).restorePublishedHighWater(previous)
+        val r = nineByteReading(n)
+        val first = liveEmission(r, previous + 81_000L)
+        assertEquals(previous, first.first)
+        assertFalse(first.second)
+        assertEquals(previous, liveEmission(r, previous + 88_000L).first)
+        val next = nineByteReading(n + 1)
+        assertEquals(Triple(next.monitorTimeMs, true, true), liveEmission(next, previous + 141_000L))
+    }
+
+    @Test
+    fun activationInferredFromLiveElapsedSecondsDoesNotAbsorbTheOffsetTwice() {
+        set("materials", (get("materials") as OttaiRegistry.DeviceMaterials).copy(activeTimeMs = 0L))
+        val arrival = System.currentTimeMillis() - 60_000L
+        val first = nineByteReading(120, 0L).copy(monitorTimeMs = arrival - 12_000L) // provisional only
+        val activation = arrival - first.record.elapsedSec * 1000L
+        assertEquals(arrival, invoke("resolveSampleTimeMs", first, true, arrival))
+        assertEquals(activation, manager.getStartTimeMs())
+        invoke("resolveSampleTimeMs", nineByteReading(121, 0L), true, arrival + 74_000L) // delayed poll
+        assertEquals(activation, (get("materials") as OttaiRegistry.DeviceMaterials).activeTimeMs)
+    }
+
+    @Test
+    fun localActivationIsPreservedAcrossDelayedWireFrames() {
+        val activation = System.currentTimeMillis() - 10_000_000L
+        set("activationCommandSentAtMs", activation)
+        set("materials", (get("materials") as OttaiRegistry.DeviceMaterials).copy(activeTimeMs = 0L))
+        for (n in 120..121) {
+            val r = nineByteReading(n, 0L)
+            val actual = activation + r.record.elapsedSec * 1000L
+            assertEquals(actual, invoke("resolveSampleTimeMs", r, true, actual + 14_000L))
+        }
+        assertEquals(activation, (get("materials") as OttaiRegistry.DeviceMaterials).activeTimeMs)
+    }
+
+    @Test
+    fun previouslyInferredRecordZeroCannotMoveALiveReadingIntoTheFuture() {
+        val r = nineByteReading(120)
+        val legacy = reading(120).monitorTimeMs
+        assertEquals(legacy, invoke("resolveSampleTimeMs", r, true, legacy + 2_000L))
+    }
+
+    @Test
+    fun steadyNotifyLagAloneDoesNotProveTheMeasurementIsNewer() {
+        // These delays come from the Dec 29 log. A steady delay alone
+        // cannot tell us whether the start time is wrong or the packet arrived late.
+        val lagSeconds = listOf(81, 81, 81, 80, 80, 80, 80, 80, 81, 81, 80, 81, 81, 80, 80, 80)
+        lagSeconds.forEachIndexed { index, lag ->
+            val r = reading(120 + index)
+            val arrival = r.monitorTimeMs + lag * 1_000L
+            val emitted = invoke("emitReading", r, true, arrival, listOf(r), 0, true)!!
+            assertEquals(r.monitorTimeMs, emittedLong(emitted, "sampleMs"))
+            assertTrue(emittedBoolean(emitted, "publishCurrent"))
+            if (index in listOf(0, 4, 6, 8, 11, 15)) {
+                assertEquals(Triple(r.monitorTimeMs, false, false), liveEmission(r, arrival + 1_000L))
+            }
+        }
+        assertEquals(oldStart, get("streamStartTimeMs"))
     }
 
     @Test
@@ -285,13 +571,12 @@ class OttaiStreamRecoveryTests {
     @Test
     fun rejectedCappedReadingDoesNotPinItsTimestamp() {
         val arrival = System.currentTimeMillis()
-        val start = arrival - 101 * 60_000L
+        val start = arrival - 5 * 60_000L
         set("streamStartTimeMs", start + 20_000L)
         set("streamStartReliable", true)
-        set("materials", (get("materials") as OttaiRegistry.DeviceMaterials).copy(activeTimeMs = arrival - 60_000L))
-        val r = reading(101)
+        // Capped at its arrival, then refused for warmup.
+        val r = reading(5)
         assertNull(invoke("emitReading", r, true, arrival, listOf(r), 0, false))
-        set("materials", (get("materials") as OttaiRegistry.DeviceMaterials).copy(activeTimeMs = start))
         assertEquals(arrival + 8_000L, invoke("resolveSampleTimeMs", r, true, arrival + 8_000L))
     }
 
@@ -403,12 +688,133 @@ class OttaiStreamRecoveryTests {
     }
 
     @Test
+    fun historyWaitsWithoutSpendingAttemptsWhileAClockStepAnchorIsOnProbation() {
+        streaming()
+        holes() += OttaiBleManager.HistoryHole(100, 130, 0)
+        // A clock step moved the anchor with a seed's lag; no notify has checked it yet.
+        set("laggedStepNotifiesLeft", 2)
+        val window = inFlight(100, 130).apply { mark((100 until 130).toList(), OttaiBleManager.RECORD_DEFERRED) }
+
+        invoke("settleHistoryWindow", window)
+        assertEquals(listOf(OttaiBleManager.HistoryHole(100, 130, 0)), holes())
+        invoke("retryNextHistoryHole")
+        assertTrue(OttaiRecoveryGatt.requests.isEmpty())
+        assertTrue(get("holeRetryAwaitsJudgement") as Boolean)
+
+        set("laggedStepNotifiesLeft", 0)
+        invoke("resumeDeferredHoleRetry")
+        invoke("retryNextHistoryHole")
+        assertEquals(listOf(100 to 30), OttaiRecoveryGatt.requests)
+    }
+
+    @Test
+    fun anEndedSensorDatesTheHistoryAClockStepProbationHeld() {
+        streaming()
+        set("commandStatus", 4)
+        set("lastDataNo", 140)
+        holes() += OttaiBleManager.HistoryHole(100, 130, 0)
+        set("laggedStepNotifiesLeft", 2)
+        set("holeRetryAwaitsJudgement", true)
+        // No live frame will come to end the probation; the final backfill dates as the anchor stands.
+        invoke("runEndedHistoryBackfill")
+        assertFalse(invoke("historyAwaitsArrivalCheck") as Boolean)
+        assertFalse(get("holeRetryAwaitsJudgement") as Boolean)
+    }
+
+    @Test
     fun aDeferralTheDriverCouldHaveJudgedStillSpendsAnAttempt() {
         // Method and activation start are both known, so nothing excuses these records: the
         // attempt cap must still bound how often they are asked for.
         val window = inFlight(100, 130).apply { mark((100 until 130).toList(), OttaiBleManager.RECORD_DEFERRED) }
         invoke("settleHistoryWindow", window)
         assertEquals(listOf(OttaiBleManager.HistoryHole(100, 130, 1)), holes())
+    }
+
+    private fun storeHistory(vararg dataNos: Int): Any? {
+        set("streamStartTimeMs", oldStart)
+        val batch = dataNos.map(::reading)
+        val emitted = batch.mapIndexed { i, r -> invoke("emitReading", r, false, r.monitorTimeMs, batch, i, false)!! }
+        return invoke("storeDecodedReadings", emitted, false)
+    }
+
+    @Test
+    fun historyTheStoreGaveUpOnGoesBackOnTheLedger() {
+        assertEquals(true, storeHistory(100, 101, 102, 110))
+        assertEquals(1, submitted.size)
+        assertTrue("queued is not lost", holes().isEmpty())
+
+        writeListener!!.onHistoryWriteSettled(HistoryWriteOutcome.FAILED)
+        assertEquals(
+            listOf(OttaiBleManager.HistoryHole(100, 103, 1), OttaiBleManager.HistoryHole(110, 111, 1)),
+            holes(),
+        )
+    }
+
+    @Test
+    fun storedOrSkippedHistoryStaysOffTheLedger() {
+        storeHistory(100, 101)
+        writeListener!!.onHistoryWriteSettled(HistoryWriteOutcome.PERSISTED)
+        writeListener!!.onHistoryWriteSettled(HistoryWriteOutcome.SKIPPED)
+        assertTrue(holes().isEmpty())
+    }
+
+    private fun finishFrame(window: OttaiBleManager.HistoryWindowProgress?, vararg dataNos: Int) {
+        set("streamStartTimeMs", oldStart)
+        val batch = dataNos.map(::reading)
+        val emitted = batch.mapIndexed { i, r -> invoke("emitReading", r, false, r.monitorTimeMs, batch, i, false)!! }
+        val states = OttaiBleManager::class.java.declaredClasses.single { it.simpleName == "HistoryFrameStates" }
+            .declaredConstructors.first { it.parameterCount == 3 }.apply { isAccessible = true }
+            .newInstance(window, dataNos.toList(), dataNos.toList())
+        invoke("finishHistoryFrame", emitted, states, System.currentTimeMillis())
+    }
+
+    @Test
+    fun aWindowClosesOverTheRecordsTheStoreTook() {
+        holes() += OttaiBleManager.HistoryHole(100, 102, 0)
+        finishFrame(inFlight(100, 102), 100, 101)
+        assertNull(get("historyWindow"))
+        assertTrue(holes().isEmpty())
+    }
+
+    @Test
+    fun aWindowDoesNotCloseOverRecordsTheStoreRefused() {
+        submission = HistoryWriteOutcome.FAILED
+        holes() += OttaiBleManager.HistoryHole(100, 102, 0)
+        finishFrame(inFlight(100, 102), 100, 101)
+        assertNull(get("historyWindow"))
+        assertEquals(listOf(OttaiBleManager.HistoryHole(100, 102, 1)), holes())
+    }
+
+    @Test
+    fun aFrameOfAReplacedRequestIsStoredButLeavesTheNewRequestAlone() {
+        val old = inFlight(100, 102)
+        // The live path restarts the chain over an overlapping range before the frame is settled.
+        val current = inFlight(95, 102)
+        holes() += OttaiBleManager.HistoryHole(95, 102, 0)
+
+        finishFrame(old, 100, 101)
+
+        assertEquals(listOf(2), submitted.map { it.size })
+        assertSame(current, get("historyWindow"))
+        assertEquals(-1, current.bestDataNo)
+        assertTrue(current.states.all { it == 0.toByte() })
+        assertEquals(listOf(OttaiBleManager.HistoryHole(95, 102, 0)), holes())
+    }
+
+    @Test
+    fun aFrameThatAnsweredNoRequestLeavesALaterOneAlone() {
+        val current = inFlight(95, 102)
+        finishFrame(null, 100, 101)
+        assertSame(current, get("historyWindow"))
+        assertEquals(-1, current.bestDataNo)
+    }
+
+    @Test
+    fun aFrameStillQueuedWhenTheSensorIsStoppedStoresNothing() {
+        val window = inFlight(100, 102)
+        SuperGattCallback::class.java.getDeclaredField("stop").apply { isAccessible = true }.setBoolean(manager, true)
+        finishFrame(window, 100, 101)
+        assertTrue(submitted.isEmpty())
     }
 
     private fun liveEmission(r: OttaiReading, arrival: Long): Triple<Long, Boolean, Boolean> {

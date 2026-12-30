@@ -34,6 +34,13 @@
     <string name="anytime_selectable_unrecognized">%1$s · 因已开启“查看所有设备”而显示</string>
 
     <string name="anytime_connecting_to">正在配对 %1$s…</string>
+    <string name="anytime_setup_running_title">这枚传感器已经在戴吗？</string>
+    <string name="anytime_setup_running_message">发射器无法区分已经戴了几天的传感器和新装上的传感器。连接可能重启正在运行的会话，请确认你是否已经戴着它。</string>
+    <string name="anytime_setup_running_keep">已经在戴</string>
+    <string name="anytime_setup_running_new">新传感器</string>
+    <string name="anytime_setup_qr_missing_title">缺少出厂校准码</string>
+    <string name="anytime_setup_qr_missing_message">没有传感器二维码时，血糖会使用猜测的斜率。</string>
+    <string name="anytime_setup_qr_missing_continue">仍然继续</string>
 
     <string name="ottai_setup_title">Ottai 设置</string>
 
@@ -72,6 +79,13 @@
     <string name="anytime_status_warming_up">预热中</string>
 
     <string name="anytime_status_warming_up_remaining">预热中 • 剩余 %1$d 分钟</string>
+
+    <string name="anytime_status_missing_records">正在等待更早的记录</string>
+    <string name="anytime_status_fetching_history">正在获取历史记录 %1$d/%2$d</string>
+    <string name="anytime_status_ending_cycle">正在结束周期</string>
+    <string name="anytime_status_end_cycle_failed">结束周期失败</string>
+    <string name="calibration_signal_too_low">未校准：传感器信号过低，无法用于校准。</string>
+    <string name="ottai_status_needs_cloud_bind">需要云端绑定</string>
 
     <string name="ottai_status_loading_history">正在加载历史记录 • %1$d%%</string>
 

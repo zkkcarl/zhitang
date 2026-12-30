@@ -3,4 +3,10 @@
     <string name="ican_cloud_unavailable_title">无法连接 iCan 校准服务器</string>
     <string name="ican_cloud_unavailable_channel">iCan 校准云状态</string>
     <string name="ican_calibration_pending">无法获取该传感器的专属校准参数（无网络或厂商云服务不可达）。传感器将继续使用当前校准参数；在成功联网并重新连接传感器前，读数可能不够准确。</string>
+    <string name="ican_scan_nearby">扫描附近的传感器</string>
+    <string name="ican_searching_nearby">正在搜索附近的三诺 iCan…</string>
+    <string name="ican_nearby_hint">请将传感器靠近手机。有的探头会显示一串较长名称。列表为空时可点“查看所有设备”。全新未启用的传感器仍需包装二维码或序列号，才能获取校准参数。</string>
+    <string name="ican_nearby_detected">%1$s · 三诺 iCan</string>
+    <string name="ican_nearby_unrecognized">%1$s · 因已打开“查看所有设备”而显示</string>
+    <string name="ican_nearby_add_failed">无法添加这台附近的传感器。</string>
 </resources>

@@ -7,8 +7,8 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-base = (root / 'Common/src/main/java/com/zkcarl/zhitang/SuperGattCallback.java').read_text()
-libre = (root / 'Common/src/main/java/com/zkcarl/zhitang/Libre2GattCallback.java').read_text()
+base = (root / 'Common/src/main/java/com/zkcarl/zhitang/SuperGattCallback.java').read_text(encoding='utf-8')
+libre = (root / 'Common/src/main/java/com/zkcarl/zhitang/Libre2GattCallback.java').read_text(encoding='utf-8')
 
 
 def method(source, signature):
@@ -67,10 +67,18 @@ java = r'''
 package com.zkcarl.zhitang;
 import java.util.*;
 import java.util.concurrent.*;
+import android.bluetooth.BluetoothGattCallback;
 import android.bluetooth.BluetoothProfile;
 import static java.util.Objects.nonNull;
 
-class SuperGattCallback {
+class SuperGattCallback extends BluetoothGattCallback {
+    final BluetoothGattCallback asGuardedCallback() { return this; }
+    static class DegradedStateBus {
+        static void publishBleDown(String serial, long lastReading, String reason) {}
+        static void clearForSensor(String serial) {}
+        static void publishDriverError(String serial, String reason) {}
+        static void clear() {}
+    }
     static boolean doLog=false, isWearable=false, autoconnect=true;
     static final int GATT_SUCCESS=0;
     static final String LOG_ID="test";
@@ -128,7 +136,7 @@ class SuperGattCallback {
         static int TRANSPORT_LE=2; int calls; List<Boolean> modes=new ArrayList<>();
         List<BluetoothGatt> gatts=new ArrayList<>();
         String getName(){return "fake";} String getAddress(){return "fake";}
-        BluetoothGatt connectGatt(Object app,boolean auto,SuperGattCallback cb,int... transport){
+        BluetoothGatt connectGatt(Object app,boolean auto,BluetoothGattCallback cb,int... transport){
             check(gatts.stream().allMatch(g->g.closed==1),"connectGatt before old transport closed");
             calls++;modes.add(auto);BluetoothGatt g=new BluetoothGatt();gatts.add(g);return g;
         }
@@ -528,12 +536,15 @@ java += r'''
 '''
 with tempfile.TemporaryDirectory(prefix='libre2-connect-') as directory:
     directory = Path(directory)
-    (directory / 'Libre2GattCallback.java').write_text(java)
+    (directory / 'Libre2GattCallback.java').write_text(java, encoding='utf-8')
     (directory / 'BluetoothProfile.java').write_text(
         'package android.bluetooth; public class BluetoothProfile {'
-        'public static final int STATE_CONNECTED=2,STATE_DISCONNECTED=0;}')
+        'public static final int STATE_CONNECTED=2,STATE_DISCONNECTED=0;}', encoding='utf-8')
+    (directory / 'BluetoothGattCallback.java').write_text(
+        'package android.bluetooth; public class BluetoothGattCallback {}', encoding='utf-8')
     subprocess.run(['javac', '-d', str(directory), str(directory / 'Libre2GattCallback.java'),
                     str(directory / 'BluetoothProfile.java'),
+                    str(directory / 'BluetoothGattCallback.java'),
                     str(root / 'Common/src/main/java/com/zkcarl/zhitang/GattConnectDeadline.java'),
                     str(root / 'Common/src/main/java/com/zkcarl/zhitang/RssiReadQueue.java')], check=True)
     subprocess.run(['java', '-cp', str(directory), 'com.zkcarl.zhitang.Libre2GattCallback'], check=True)

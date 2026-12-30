@@ -41,6 +41,8 @@ internal class ChartResolutionInputs(
     val hideInitialWhenCalibrated: Boolean,
     val primarySerial: String?,
     val primaryColorArgb: Int,
+    val graphUseCausal: Boolean = false,
+    val graphMgdlPerUnit: Float = 1f,
 ) {
     /** Old primary + new peers (or the reverse) can briefly name the same sensor twice. */
     fun isCoherent(): Boolean = primarySerial == null || multiSensorDisplay.series.none {
@@ -58,7 +60,9 @@ internal class ChartResolutionInputs(
             hasCalibration == other.hasCalibration &&
             hideInitialWhenCalibrated == other.hideInitialWhenCalibrated &&
             primarySerial == other.primarySerial &&
-            primaryColorArgb == other.primaryColorArgb
+            primaryColorArgb == other.primaryColorArgb &&
+            graphUseCausal == other.graphUseCausal &&
+            graphMgdlPerUnit == other.graphMgdlPerUnit
 }
 
 /** Two recent charts survive tab navigation; only exactly matching inputs are reusable. */

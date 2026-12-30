@@ -4,6 +4,7 @@ import com.zkcarl.zhitang.SensorBluetooth
 import com.zkcarl.zhitang.SensorIdentity
 import com.zkcarl.zhitang.Applic
 import com.zkcarl.zhitang.drivers.aidex.AiDexRetainedCalibration
+import com.zkcarl.zhitang.drivers.anytime.AnytimeRegistry
 
 object ManagedSensorRuntime {
     // resolveDriver builds a full UI snapshot per driver just to match a sensor, so the calibration
@@ -24,16 +25,18 @@ object ManagedSensorRuntime {
         if (resolvedSensorId.isNullOrBlank()) {
             return null
         }
-        return SensorBluetooth.mygatts()
-            .asSequence()
-            .mapNotNull { it as? ManagedBluetoothSensorDriver }
-            .firstOrNull { driver ->
-                val snapshot = runCatching { driver.getManagedUiSnapshot(resolvedSensorId) }.getOrNull()
-                when {
-                    snapshot != null -> SensorIdentity.matches(snapshot.serial, resolvedSensorId)
-                    else -> runCatching { driver.matchesManagedSensorId(resolvedSensorId) }.getOrDefault(false)
-                }
+        val drivers = SensorBluetooth.mygatts().mapNotNull { it as? ManagedBluetoothSensorDriver }
+        if (drivers.isEmpty()) return null
+        // Fast path: match by id before building full UI snapshots on unrelated drivers.
+        for (driver in drivers) {
+            if (runCatching { driver.matchesManagedSensorId(resolvedSensorId) }.getOrDefault(false)) {
+                return driver
             }
+        }
+        return drivers.firstOrNull { driver ->
+            val snapshot = runCatching { driver.getManagedUiSnapshot(resolvedSensorId) }.getOrNull()
+            snapshot != null && SensorIdentity.matches(snapshot.serial, resolvedSensorId)
+        }
     }
 
     @JvmStatic
@@ -42,11 +45,23 @@ object ManagedSensorRuntime {
         if (resolvedSensorId.isNullOrBlank()) {
             return null
         }
-        return SensorBluetooth.mygatts()
+        val drivers = SensorBluetooth.mygatts().mapNotNull { it as? ManagedBluetoothSensorDriver }
+        if (drivers.isEmpty()) return null
+        val queryId = activeSensorId ?: resolvedSensorId
+        // Fast path: query only drivers that claim this sensor id first.
+        for (driver in drivers) {
+            if (runCatching { driver.matchesManagedSensorId(resolvedSensorId) }.getOrDefault(false)) {
+                val snapshot = runCatching { driver.getManagedUiSnapshot(queryId) }.getOrNull()
+                if (snapshot != null && SensorIdentity.matches(snapshot.serial, resolvedSensorId)) {
+                    return snapshot
+                }
+            }
+        }
+        return drivers
             .asSequence()
-            .mapNotNull { it as? ManagedBluetoothSensorDriver }
+            .filter { driver -> !runCatching { driver.matchesManagedSensorId(resolvedSensorId) }.getOrDefault(false) }
             .mapNotNull { driver ->
-                runCatching { driver.getManagedUiSnapshot(activeSensorId ?: resolvedSensorId) }.getOrNull()
+                runCatching { driver.getManagedUiSnapshot(queryId) }.getOrNull()
             }
             .firstOrNull { snapshot -> SensorIdentity.matches(snapshot.serial, resolvedSensorId) }
     }
@@ -68,7 +83,8 @@ object ManagedSensorRuntime {
         integratesUserCalibrationCache[key]?.let { return it }
         // No driver yet: don't cache — the answer can change once the sensor connects.
         val driver = resolveDriver(resolved)
-            ?: return AiDexRetainedCalibration.integrates(Applic.app, resolved, isRawMode)
+            ?: return AiDexRetainedCalibration.integrates(Applic.app, resolved, isRawMode) ||
+                (!isRawMode && AnytimeRegistry.hasStoredHistory(Applic.app, resolved))
         val result = runCatching { driver.integratesUserCalibration(isRawMode) }.getOrDefault(false)
         integratesUserCalibrationCache[key] = result
         return result

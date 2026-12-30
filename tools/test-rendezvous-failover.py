@@ -11,10 +11,10 @@ def main():
     root = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="juggluco-rendezvous-") as temporary:
         directory = Path(temporary)
-        ice = (root / "Common/src/main/cpp/net/ICE/ICE.cpp").read_text()
+        ice = (root / "Common/src/main/cpp/net/ICE/ICE.cpp").read_text(encoding='utf-8')
         start = ice.index("static RendezvousAttemptResult putDescription(")
         end = ice.index("// Exchanges descriptions", start)
-        fixture = (root / "tools/fixtures/rendezvous-description.cpp").read_text()
+        fixture = (root / "tools/fixtures/rendezvous-description.cpp").read_text(encoding='utf-8')
         description_tests = directory / "rendezvous-description.cpp"
         description_tests.write_text(fixture.replace("/* PUT_DESCRIPTION */", ice[start:end]))
         result = 0

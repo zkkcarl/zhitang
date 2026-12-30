@@ -13,7 +13,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlin.math.ceil
 import com.zkcarl.zhitang.MainActivity
-import com.zkcarl.zhitang.PhoneNotificationStay
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.SensorBluetooth
 import com.zkcarl.zhitang.UiRefreshBus
@@ -74,7 +73,6 @@ internal object SibionicsResetReminder {
             .setOnlyAlertOnce(true)
             .addAction(0, context.getString(R.string.reset_sensor), resetIntent)
             .addAction(0, context.getString(R.string.sibionics_reset_postpone), postponeIntent)
-            .setLocalOnly(PhoneNotificationStay.staysOnPhone(context))
             .build()
         manager.notify(notificationId(sensorId), notification)
     }

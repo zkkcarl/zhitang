@@ -93,7 +93,7 @@ internal fun statsModuleContainerColor(v2: Color): Color = Color.Transparent
 @Composable
 internal fun Modifier.statsModuleGlass(shape: Shape): Modifier = then(v3GlassChrome(shape))
 
-/** Pinned chips and quiet metric tiles — glass chrome. [v2Color] kept for call-site compat. */
+/** Page-level metric tiles and pinned chips — same glass card as modules. [v2Color] kept for call-site compat. */
 @Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun Modifier.statsQuietTile(shape: Shape, v2Color: Color): Modifier = v3GlassChrome(shape)

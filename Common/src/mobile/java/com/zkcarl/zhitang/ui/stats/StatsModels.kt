@@ -151,10 +151,14 @@ enum class GmiBand {
         /** Half a point over target is a miss worth flagging, not yet the worst band. */
         const val WELL_ABOVE_TARGET_PERCENT = 7.5f
 
-        fun of(gmiPercent: Float): GmiBand = when {
-            gmiPercent <= TARGET_PERCENT -> AT_TARGET
-            gmiPercent < WELL_ABOVE_TARGET_PERCENT -> ABOVE_TARGET
-            else -> WELL_ABOVE_TARGET
+        fun of(gmiPercent: Float, targetPercent: Float = TARGET_PERCENT): GmiBand {
+            val target = targetPercent.coerceIn(5.5f, 9f)
+            val wellAbove = target + (WELL_ABOVE_TARGET_PERCENT - TARGET_PERCENT)
+            return when {
+                gmiPercent <= target -> AT_TARGET
+                gmiPercent < wellAbove -> ABOVE_TARGET
+                else -> WELL_ABOVE_TARGET
+            }
         }
     }
 }

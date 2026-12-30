@@ -46,6 +46,41 @@ object MultiSensorSelection {
         _revision.value = _revision.value + 1L
     }
 
+    /**
+     * Repair the display order after a driver has persisted its verified identity.
+     * The caller must establish that oldId was its provisional ID and newId
+     * belongs to that same sensor; this method does not interpret vendor IDs.
+     */
+    internal fun repairPromotedDisplaySelection(context: Context, oldId: String, newId: String) {
+        synchronized(this) {
+            val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val stored = preferences.getString(KEY_SELECTED_ORDER, "").orEmpty()
+            val repaired = repairPromotedDisplayOrder(stored, oldId, newId) {
+                com.zkcarl.zhitang.drivers.ManagedSensorIdentityRegistry.resolvePromotedDisplaySelection(context, it)
+            }
+            if (repaired == stored) return
+            preferences.edit().putString(KEY_SELECTED_ORDER, repaired).apply()
+            _revision.value = _revision.value + 1L
+            if (!Applic.isWearable) runCatching { WearPrefsSync.push() }
+        }
+    }
+
+    internal fun repairPromotedDisplayOrder(
+        order: String,
+        oldId: String,
+        newId: String,
+        resolve: (String) -> String?,
+    ): String {
+        val entries = order.split(SEPARATOR)
+        val mapped = entries.map { id ->
+            if (oldId.isNotBlank() && newId.isNotBlank() && oldId != newId &&
+                id.equals(oldId, ignoreCase = true)
+            ) newId else resolve(id) ?: id
+        }
+        if (mapped == entries) return order
+        return mapped.distinctBy { it.uppercase(java.util.Locale.ROOT) }.joinToString(SEPARATOR)
+    }
+
     fun selectedOrder(): List<String> = readStored()
 
     fun setSelectedOrder(sensorIds: List<String>) {

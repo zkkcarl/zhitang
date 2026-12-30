@@ -710,6 +710,8 @@
     <string name="scan_sensor_instruction">扫描 Sibionics 传感器包装盒上的二维码。</string>
 
     <string name="scan_sensor_instruction_sibionics2">扫描 Sibionics 2 发射器上的连接码，或在下方通过蓝牙选择发射器。</string>
+    <string name="scan_sensor_instruction_gs1procn">扫描 GS1 Pro 包装上的二维码以激活新传感器\n蓝牙和手动输入仅适用于已激活的传感器</string>
+    <string name="scan_sensor_instruction_gs3cn">Sibionics GS3（中国版）通过蓝牙配对——请让传感器靠近手机，并在下方列表中选择它</string>
 
     <string name="scan_qr_button">扫描二维码</string>
 
@@ -1026,6 +1028,20 @@
     <string name="sensor_ended">传感器已结束</string>
 
     <string name="sensor_warming_up">预热中</string>
+
+    <string name="sensor_status_idle">空闲</string>
+    <string name="sensor_status_searching">正在搜索</string>
+    <string name="sensor_status_connecting">连接中</string>
+    <string name="sensor_status_paused">已暂停</string>
+    <string name="sensor_status_streaming_awaiting_data">正在传输（等待数据）</string>
+    <string name="sensor_status_discovering">发现中</string>
+    <string name="sensor_status_discovering_services">正在发现服务</string>
+    <string name="sensor_status_subscribing">订阅中</string>
+    <string name="sensor_status_authenticating">认证中</string>
+    <string name="sensor_status_syncing_time">同步时间</string>
+    <string name="sensor_status_handshaking">握手中</string>
+    <string name="sensor_status_waiting_for_data">正在等待数据</string>
+    <string name="sensor_status_error">错误</string>
 
     <string name="sensor_error_code">传感器错误代码</string>
 
@@ -1458,6 +1474,17 @@
     <string name="libre3_nfc_command_switch_receiver_desc">在扫描期间强制发送 A8 切换接收器命令</string>
 
     <string name="libre3_activation_legacy_fallback">无法验证开源 Libre 3 激活方式；正在使用经过验证的方法。</string>
+
+    <string name="libre3_managed_identity_missing">尚未安装 Libre 3 应用身份。请连接网络后再扫描。</string>
+    <string name="libre3_lingo_identity_missing">缺少 Libre 3 Lingo 身份。身份安装完成后请再扫描。</string>
+    <string name="libre3_lingo_version_unsupported">不支持此 Libre 3 Lingo 传感器版本。</string>
+    <string name="libre3_status_identity_missing">正在等待 Libre 3 应用身份</string>
+    <string name="libre3_status_lingo_identity_missing">正在等待 Libre 3 Lingo 身份</string>
+    <string name="libre3_status_identity_rejected">Libre 3 身份被拒绝</string>
+    <string name="libre3_status_certificate_rejected">Libre 3 证书被拒绝</string>
+    <string name="libre3_status_services_missing">缺少 Libre 3 蓝牙服务</string>
+    <string name="libre3_status_data_quality">Libre 3 数据质量异常</string>
+    <string name="libre3_status_rescan_nfc">请再次用 NFC 扫描 Libre 3 传感器</string>
 
     <string name="libreview_account_ready">账户 ID 已就绪</string>
 

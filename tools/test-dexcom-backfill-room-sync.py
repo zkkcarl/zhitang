@@ -8,7 +8,7 @@ from pathlib import Path
 import re, subprocess, tempfile
 
 root = Path(__file__).resolve().parents[1]
-dex = (root / 'Common/src/main/java/com/zkcarl/zhitang/DexGattCallback.java').read_text()
+dex = (root / 'Common/src/main/java/com/zkcarl/zhitang/DexGattCallback.java').read_text(encoding='utf-8')
 
 def method(text, signature):
     start = text.index(signature)

@@ -44,6 +44,7 @@ enum class EDevice(
     DEVICE_SN91("SN91", 20, 6740, EGattMessage.CT3_ULTRASONIC, 10),
     DEVICE_SN96("SN96", 20, 6740, EGattMessage.CT3_ULTRASONIC, 12),
     DEVICE_SN98("SN98", 20, 6740, EGattMessage.CT3_ULTRASONIC, 12),
+    DEVICE_SN99("SN99", 20, 6740, EGattMessage.CT3_ULTRASONIC, 12),
     DEVICE_SN72("SN72", 20, 7220, EGattMessage.CT4, 10),
     DEVICE_SN76("SN76", 20, 7220, EGattMessage.CT4, 10),
     DEVICE_SN78("SN78", 20, 7220, EGattMessage.CT4, 10),

@@ -295,7 +295,7 @@ fun StatsRangeSelectorControl(
                             )
                         },
                         itemHeight = 36.dp,
-                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         selectedContentColor = MaterialTheme.colorScheme.primary,
                         unselectedContainerColor = Color.Transparent,
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -316,23 +316,39 @@ object HistorySyncAccess {
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
-    ): Boolean {
-        if (sensorSerial.isNullOrBlank()) return false
-        if (timestamps.isEmpty()) return true
-        HistoryRepositoryAccess.storeHistoryBatchAsync(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl)
-        return true
+    ): Boolean = submitSensorHistoryBatch(
+        sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, null,
+    ) != HistoryWriteOutcome.FAILED
+
+    @JvmStatic
+    fun submitSensorHistoryBatch(
+        sensorSerial: String?,
+        timestamps: LongArray,
+        valuesMgdl: FloatArray,
+        rawValuesMgdl: FloatArray,
+        listener: HistoryWriteListener?,
+    ): HistoryWriteOutcome {
+        if (sensorSerial.isNullOrBlank()) return HistoryWriteOutcome.FAILED
+        if (timestamps.isEmpty()) return HistoryWriteOutcome.SKIPPED
+        return HistoryRepositoryAccess.storeHistoryBatchAsync(
+            sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, listener,
+        )
     }
 
     @JvmStatic
+    @JvmOverloads
     fun storeSensorHistoryBatchBlocking(
         sensorSerial: String?,
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
+        liveRate: HistoryLiveRate? = null,
     ): Boolean {
         if (sensorSerial.isNullOrBlank()) return false
         if (timestamps.isEmpty()) return true
-        return HistoryRepositoryAccess.storeHistoryBatchBlocking(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl)
+        return HistoryRepositoryAccess.storeHistoryBatchBlocking(
+            sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, liveRate,
+        )
     }
 
     @JvmStatic

@@ -27,6 +27,25 @@ object ICanHealthRegistry {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    internal fun importHandoffCoveredEdge(context: Context, sensorId: String, sequence: Int, timestampMs: Long): Boolean {
+        val callback = SensorBluetooth.mygatts().filterIsInstance<ICanHealthBleManager>()
+            .firstOrNull { it.SerialNumber.equals(sensorId, ignoreCase = true) }
+        return callback?.acceptHandoffCoveredEdge(context, sensorId, sequence, timestampMs)
+            ?: mergeHandoffCoveredEdgePreferences(context, sensorId, sequence, timestampMs)
+    }
+
+    internal fun mergeHandoffCoveredEdgePreferences(context: Context, sensorId: String, sequence: Int, timestampMs: Long): Boolean {
+        val prefs = prefs(context)
+        val seqKey = ICanHealthConstants.PREF_HISTORY_EDGE_SEQUENCE_PREFIX + sensorId
+        val timeKey = ICanHealthConstants.PREF_HISTORY_EDGE_TIMESTAMP_PREFIX + sensorId
+        return synchronized(prefs) {
+            // Same sequence is the same measurement. Keep the receiver's date,
+            // even if the incoming peer uses a different timestamp phase.
+            if (prefs.getInt(seqKey, -1) >= sequence && prefs.getLong(timeKey, 0L) > 0L) true
+            else prefs.edit().putInt(seqKey, sequence).putLong(timeKey, timestampMs).commit()
+        }
+    }
+
     private fun parseRecord(entry: String?): SensorRecord? {
         if (entry.isNullOrBlank()) return null
         val parts = entry.split('|')
@@ -94,6 +113,35 @@ object ICanHealthRegistry {
     @JvmStatic
     fun resolveCanonicalSensorId(context: Context?, sensorId: String?): String? {
         return findRecord(context, sensorId)?.sensorId
+    }
+
+    /**
+     * Display preferences can outlive the onboarding placeholder. Recover only
+     * an exact provisional ID derived from a uniquely registered box serial.
+     * This is not a storage alias and must not affect history or calibration.
+     */
+    internal fun resolveProvisionalDisplaySelection(context: Context?, sensorId: String?): String? {
+        if (context == null || sensorId == null || !ICanHealthConstants.isProvisionalSensorId(sensorId)) return null
+        val preferences = prefs(context)
+        val records = readRecords(context)
+        if (records.any { it.sensorId.equals(sensorId, ignoreCase = true) }) return null
+        return resolveProvisionalDisplaySelection(sensorId, records.map {
+            it.sensorId to preferences.getString("${ICanHealthConstants.PREF_DEVICE_SN_PREFIX}${it.sensorId}", null)
+        })
+    }
+
+    internal fun resolveProvisionalDisplaySelection(
+        sensorId: String,
+        registered: List<Pair<String, String?>>,
+    ): String? {
+        if (!ICanHealthConstants.isProvisionalSensorId(sensorId)) return null
+        if (registered.any { it.first.equals(sensorId, ignoreCase = true) }) return null
+        val matches = registered.filter { (_, boxSerial) ->
+            val sn = ICanHealthConstants.normalizeOnboardingDeviceSn(boxSerial)
+            sn.isNotEmpty() &&
+                ICanHealthConstants.deriveInitialSensorId(null, null, sn).equals(sensorId, ignoreCase = true)
+        }
+        return matches.singleOrNull()?.first?.takeUnless(ICanHealthConstants::isProvisionalSensorId)
     }
 
     @JvmStatic
@@ -266,6 +314,7 @@ object ICanHealthRegistry {
             .remove("${ICanHealthConstants.PREF_AUTH_BYPASS_UNTIL_PREFIX}$canonicalId")
             .remove("${ICanHealthConstants.PREF_HISTORY_EDGE_SEQUENCE_PREFIX}$canonicalId")
             .remove("${ICanHealthConstants.PREF_HISTORY_EDGE_TIMESTAMP_PREFIX}$canonicalId")
+            .remove("${ICanHealthConstants.PREF_HISTORY_TZ_REPAIR_ATTEMPT_PREFIX}$canonicalId")
             .remove("${ICanHealthConstants.PREF_CAL_FACTOR_PREFIX}$canonicalId")
         // The vendor code cache is keyed by the short box serial, not the sensor id.
         val storedDeviceSn = prefs.getString("${ICanHealthConstants.PREF_DEVICE_SN_PREFIX}$canonicalId", null)
@@ -340,6 +389,10 @@ object ICanHealthRegistry {
                 editor.remove(oldKey)
             }
         }
-        editor.commit()
+        if (editor.commit() && ICanHealthConstants.isProvisionalSensorId(normalizedOldId) &&
+            !ICanHealthConstants.isProvisionalSensorId(normalizedNewId)
+        ) {
+            com.zkcarl.zhitang.MultiSensorSelection.repairPromotedDisplaySelection(context, normalizedOldId, normalizedNewId)
+        }
     }
 }

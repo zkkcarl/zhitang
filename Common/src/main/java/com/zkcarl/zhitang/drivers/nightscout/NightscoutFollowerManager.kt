@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -19,7 +20,6 @@ import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 import com.zkcarl.zhitang.Applic
-import com.zkcarl.zhitang.ExactAlarms
 import com.zkcarl.zhitang.GlucoseReadingSource
 import com.zkcarl.zhitang.HistorySyncAccess
 import com.zkcarl.zhitang.Log
@@ -52,7 +52,7 @@ class NightscoutFollowerManager(
         private const val PROBE_INTERVAL_MS = 59_000L
         private const val DEVICE_STATUS_COUNT = 5
         private const val REFRESH_ERROR_LOG_INTERVAL_MS = 5L * 60_000L
-        private val MMOL_TO_MGDL = com.zkcarl.zhitang.ui.util.GlucoseFormatter.MGDL_PER_MMOL
+        private const val MMOL_TO_MGDL = 18.0182f
     }
 
     private enum class Phase {
@@ -156,12 +156,12 @@ class NightscoutFollowerManager(
         if (timestampMs <= 0L || !glucoseMgdl.isFinite() || glucoseMgdl <= 0f) return null
         if (kotlin.math.abs(System.currentTimeMillis() - timestampMs) > maxAgeMillis) return null
         val glucoseDisplay = if (Applic.unit == 1) glucoseMgdl / MMOL_TO_MGDL else glucoseMgdl
+        val rateDisplay = if (Applic.unit == 1) latestRateMgdlPerMin / MMOL_TO_MGDL else latestRateMgdlPerMin
         return ManagedSensorCurrentSnapshot(
             timeMillis = timestampMs,
             glucoseValue = glucoseDisplay,
             rawGlucoseValue = Float.NaN,
-            // Arrow math is always mg/dL/min; do not scale with the display unit.
-            rate = latestRateMgdlPerMin,
+            rate = rateDisplay,
             sensorGen = SENSOR_GEN,
         )
     }
@@ -379,8 +379,15 @@ class NightscoutFollowerManager(
             handler.postDelayed(pollRunnable, delayMillis)
             return
         }
+        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
         runCatching {
-            ExactAlarms.scheduleElapsedWakeup(alarms, at, pending)
+            if (exact) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+            } else {
+                // Without the exact-alarm permission this is the strongest thing left, and it
+                // still wakes the device; only its timing is the system's to choose.
+                alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+            }
         }.onFailure {
             Log.w(TAG, "Poll alarm refused, falling back to an in-process timer: ${it.message}")
             handler.postDelayed(pollRunnable, delayMillis)
@@ -535,15 +542,6 @@ class NightscoutFollowerManager(
                     noteProgress()
                     importRemoteTreatments()
                     refreshRemoteDeviceStatus()
-                    // Basal auto-follow rides the follower poll so a separate schedule is not needed.
-                    Applic.app?.let { ctx ->
-                        runCatching {
-                            com.zkcarl.zhitang.data.prediction.BasalProfileNightscoutAutoFollow
-                                .maybeSync(ctx)
-                        }.onFailure { error ->
-                            Log.w(TAG, "Basal auto-follow ignored: ${error.message}")
-                        }
-                    }
                 },
                 isCurrent = { isCurrent(generation) },
                 onEnrichFailure = { error -> Log.w(TAG, "Nightscout enrichment ignored: ${error.message}") },
@@ -770,7 +768,7 @@ class NightscoutFollowerManager(
             readTimeout = 30_000
             requestMethod = "GET"
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Zhitang Nightscout follower")
+            setRequestProperty("User-Agent", "知糖 Nightscout follower")
             bearer = applyFollowerAuth(this)
         }
         try {

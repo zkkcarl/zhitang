@@ -1992,11 +1992,7 @@ public class NotificationChartDrawer {
 
         int smoothingMinutes = DataSmoothing.graphSmoothingMinutes(context);
         int collapseMinutes = DataSmoothing.graphCollapseMinutes(context);
-        List<GlucosePoint> renderSource = DataSmoothing.smoothNativePoints(
-                data,
-                smoothingMinutes,
-                collapseMinutes
-        );
+        List<GlucosePoint> renderSource = smoothChartPoints(context, data, smoothingMinutes, collapseMinutes, isMmol);
 
         // Filter data to visible range
         List<GlucosePoint> visiblePoints = new ArrayList<>();
@@ -2021,10 +2017,8 @@ public class NotificationChartDrawer {
                 if (series == null || series.points == null || series.points.size() < 2) {
                     continue;
                 }
-                List<GlucosePoint> renderPeer = DataSmoothing.smoothNativePoints(
-                        series.points,
-                        smoothingMinutes,
-                        collapseMinutes);
+                List<GlucosePoint> renderPeer = smoothChartPoints(
+                        context, series.points, smoothingMinutes, collapseMinutes, isMmol);
                 ArrayList<GlucosePoint> visiblePeerPoints = new ArrayList<>();
                 if (renderPeer != null) {
                     for (GlucosePoint p : renderPeer) {
@@ -2887,5 +2881,22 @@ public class NotificationChartDrawer {
         }
 
         return bitmap;
+    }
+
+    private static List<GlucosePoint> smoothChartPoints(
+            Context context,
+            List<GlucosePoint> points,
+            int smoothingMinutes,
+            int collapseMinutes,
+            boolean isMmol) {
+        if (points == null || points.isEmpty()) {
+            return points;
+        }
+        float mgdlPerUnit = isMmol ? com.zkcarl.zhitang.ui.util.GlucoseFormatter.MGDL_PER_MMOL : 1f;
+        if (DataSmoothing.useCausalFilter(context) && smoothingMinutes > 0) {
+            return DataSmoothing.smoothNativePointsCausal(
+                    points, smoothingMinutes, collapseMinutes, mgdlPerUnit);
+        }
+        return DataSmoothing.smoothNativePoints(points, smoothingMinutes, collapseMinutes);
     }
 }

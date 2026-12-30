@@ -50,7 +50,8 @@ enum class ManagedSensorUiFamily(
     OTTAI(5),
     SIBIONICS(6),
     NIGHTSCOUT(7),
-    MEDTRUM(8);
+    MEDTRUM(8),
+    LIBRE3(9);
 
     companion object {
         fun fromNativeCode(code: Int): ManagedSensorUiFamily =
@@ -65,7 +66,9 @@ data class ManagedSensorUiSnapshot(
     val uiFamily: ManagedSensorUiFamily = ManagedSensorUiFamily.GENERIC,
     val connectionStatus: String = "",
     val detailedStatus: String = "",
+    val recoveryHint: String = "",
     val subtitleStatus: String = "",
+    val keepSubtitleWhenQuiet: Boolean = false,
     val showConnectionStatusInDetails: Boolean = true,
     val startTimeMs: Long = 0L,
     val officialEndMs: Long = 0L,
@@ -88,6 +91,8 @@ data class ManagedSensorUiSnapshot(
     /** Vendor has an on-demand self-test that measures the raw electrode current. */
     val supportsSelfTest: Boolean = false,
     val sensorDetailTelemetry: String = "",
+    /** Factory calibration installed on the sensor; null when not yet reported. */
+    val factoryCalibrationInstalled: Boolean? = null,
     val isVendorPaired: Boolean = false,
     val vendorCalibrations: List<ManagedSensorCalibrationRecord> = emptyList(),
     val isVendorConnected: Boolean = false,

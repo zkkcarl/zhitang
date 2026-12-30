@@ -7,6 +7,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONObject
 import com.zkcarl.zhitang.Applic
 import com.zkcarl.zhitang.Log
 import com.zkcarl.zhitang.Natives
@@ -33,6 +35,8 @@ object SibionicsRegistry {
     private const val PREF_LAST_RAW_MGDL_PREFIX = "sibionics_managed_last_raw_mgdl_"
     private const val PREF_LAST_READING_TIME_PREFIX = "sibionics_managed_last_reading_time_"
     private const val PREF_ALGORITHM_STATE_PREFIX = "sibionics_managed_algorithm_state_"
+    // Receiver-local staging. Deliberately outside ManagedSensorHandoff's export namespaces.
+    private const val PREF_PENDING_HANDOFF_PREFIX = "local_pending_sibionics_handoff_v1_"
     private const val PREF_AUTO_RESET_DAYS_PREFIX = "sibionics_managed_auto_reset_days_"
     private const val PREF_RESET_POSTPONED_UNTIL_PREFIX = "sibionics_managed_reset_postponed_until_"
     private const val PREF_RESET_REMINDER_AT_PREFIX = "sibionics_managed_reset_reminder_at_"
@@ -43,9 +47,27 @@ object SibionicsRegistry {
     private const val PREF_ALGORITHM_SENSITIVITY_PREFIX = "sibionics_managed_algorithm_sensitivity_"
     private const val PREF_LOCAL_REBUILD_FINGERPRINT_PREFIX = "sibionics_managed_rebuild_fingerprint_"
     private const val PREF_INTEGRATED_CALIBRATION_BASELINE_PREFIX = "sibionics_managed_calibration_baseline_"
+    private const val PREF_GS1PRO_USER_ID_PREFIX = "sibionics_managed_gs1pro_user_id_"
+    private const val PREF_GS1PRO_SENS_PREFIX = "sibionics_managed_gs1pro_sens_"
+    private const val PREF_GS1PRO_SERIAL_PREFIX = "sibionics_managed_gs1pro_serial_"
+    private const val PREF_GS1PRO_ANCHOR_SEC_PREFIX = "sibionics_managed_gs1pro_anchor_sec_"
+    private const val PREF_GS1PRO_WATERMARK_PREFIX = "sibionics_managed_gs1pro_watermark_"
+    private const val PREF_GS1PRO_DELTA10_PREFIX = "sibionics_managed_gs1pro_delta10_"
+    private const val PREF_GS1PRO_ANCHOR_INDEX_PREFIX = "sibionics_managed_gs1pro_anchor_idx_"
+    private const val PREF_GS1PRO_PENDING_PREFIX = "sibionics_managed_gs1pro_pending_"
+    private const val PREF_GS1PRO_LATEST_TIME_PREFIX = "sibionics_managed_gs1pro_latest_time_"
+    private const val PREF_GS1PRO_LATEST_AUTO_PREFIX = "sibionics_managed_gs1pro_latest_auto_"
+    private const val PREF_GS1PRO_LATEST_RAW_PREFIX = "sibionics_managed_gs1pro_latest_raw_"
+    private const val PREF_GS1PRO_LATEST_AUTO_INDEX_PREFIX = "sibionics_managed_gs1pro_latest_auto_idx_"
+    private const val PREF_GS1PRO_LATEST_RAW_INDEX_PREFIX = "sibionics_managed_gs1pro_latest_raw_idx_"
+    private const val PREF_GS3_IDENTITY_MAC_PREFIX = "sibionics_managed_gs3_identity_mac_"
+    private const val PREF_GS3_LAST_LIVE_INDEX_PREFIX = "sibionics_managed_gs3_last_live_index_"
+    private const val PREF_GS3_ANCHOR_MIN_INDEX_PREFIX = "sibionics_managed_gs3_anchor_min_index_"
+    private const val PREF_GS3_BOUNDARIES_PREFIX = "sibionics_managed_gs3_boundaries_"
+    private const val PREF_GS3_PREV_START_TIME_PREFIX = "sibionics_managed_gs3_prev_start_time_"
     private const val SIBIONICS_GTIN_PREFIX = "0697283164"
     private val SENSOR_QR_PATTERN = Regex(
-        "^\u001D?01(\\d{14})11\\d{6}17\\d{6}10[A-Z0-9]{8,20}\u001D?21([A-Z0-9]{10,20})\u001D?$",
+        "^\u001D?01(\\d{14})11\\d{6}17\\d{6}10[A-Z0-9]{8,20}\u001D?21([A-Z0-9]{10,20})(?:\u001D?240([A-Z0-9]{8,20}))?\u001D?$",
     )
 
     data class IntegratedCalibrationBaseline(
@@ -123,6 +145,8 @@ object SibionicsRegistry {
         when (variant) {
             SibionicsConstants.Variant.SIBIONICS2 -> isV120Identity
             SibionicsConstants.Variant.GS3 -> false
+            // No label format is known for GS3 CN: setup binds it from the Bluetooth list.
+            SibionicsConstants.Variant.GS3_CN -> false
             else -> !isV120Identity
         }
 
@@ -139,9 +163,44 @@ object SibionicsRegistry {
             if ((body.length - index) % 2 == 1) digit * 3 else digit
         }.sum()
         if ((10 - checksum % 10) % 10 != gtin.last().digitToInt()) return null
-        if (deriveNativeQrName(source) == null) return null
+        if (deriveNativeQrName(source) == null && parseGs1ProUdi(source) == null) return null
         return match
     }
+
+    /**
+     * GS1 Pro UDI fields (01) GTIN, (10) batch, (21) serial, (240) additional
+     * identifier. The (240) value ends with the printed 8-char connection code;
+     * the BLE identity observed in the field is batch[2..8] + connection-code
+     * head (e.g. batch LTD2260517B + GJ8TV9X458C -> D22605TV9X...TV9X...), which
+     * the legacy positional windows in [deriveNativeQrName] cannot reproduce
+     * once (240) is appended, so GS1 Pro gets structured extraction instead.
+     */
+    internal data class Gs1ProUdi(
+        val batch: String,
+        val serial: String,
+        val additional: String,
+    ) {
+        val connectionCode: String get() = additional.takeLast(8)
+        val sensToken: String get() = connectionCode.takeLast(4)
+
+        /** Candidate advertised identity: batch fragment + connection-code head. */
+        val bleIdentity: String get() = batch.drop(2).take(6) + connectionCode.take(4)
+    }
+
+    internal fun parseGs1ProUdi(source: String?): Gs1ProUdi? {
+        val cleaned = cleanQrPayload(source)
+        val match = GS1PRO_UDI_PATTERN.matchEntire(cleaned) ?: return null
+        val batch = match.groupValues[1]
+        val serial = match.groupValues[2]
+        val additional = match.groupValues[3]
+        if (batch.length < 8 || serial.length < 8 || additional.length < 8) return null
+        return Gs1ProUdi(batch, serial, additional)
+    }
+
+    private val GS1PRO_UDI_PATTERN = Regex(
+        "^\u001D?01\\d{14}\u001D?11\\d{6}\u001D?17\\d{6}\u001D?10([A-Z0-9]+?)" +
+            "\u001D?21([A-Z0-9]+?)\u001D?240([A-Z0-9]+)\u001D?$",
+    )
 
     @JvmStatic
     fun buildIdentity(
@@ -149,6 +208,38 @@ object SibionicsRegistry {
         bleName: String?,
         variant: SibionicsConstants.Variant,
     ): SetupIdentity {
+        if (variant == SibionicsConstants.Variant.GS1PRO_CN && bleName.isNullOrBlank()) {
+            // Manual serial entry: the printed (21) serial is NOT the advertised
+            // BLE name, and legacy identity windows fabricate a wrong one
+            // (observed: B0-prefixed IDs that never match on air). Keep the
+            // typed serial as the identity, leave the BLE name unknown for
+            // manager-side candidate matching, and persist it as the expected
+            // device serial for verification.
+            val manualSerial = SibionicsConstants.normalizeBleName(rawInput)
+            if (isGs1ProManualSerial(manualSerial)) {
+                return SetupIdentity(
+                    sensorId = SibionicsConstants.canonicalSensorId(manualSerial),
+                    displayName = manualSerial,
+                    shortCode = manualSerial.takeLast(8),
+                    bleName = "",
+                    qrDerived = false,
+                )
+            }
+        }
+        if (variant == SibionicsConstants.Variant.GS1PRO_CN) {
+            parseGs1ProUdi(rawInput)?.let { udi ->
+                val advertised = deriveBleName(bleName)
+                    ?: SibionicsConstants.normalizeBleName(bleName).takeIf { it.isNotBlank() }
+                    ?: udi.bleIdentity
+                return SetupIdentity(
+                    sensorId = SibionicsConstants.canonicalSensorId(udi.bleIdentity),
+                    displayName = udi.bleIdentity,
+                    shortCode = udi.connectionCode,
+                    bleName = advertised,
+                    qrDerived = true,
+                )
+            }
+        }
         val normalizedBle = SibionicsConstants.normalizeBleName(bleName)
         val normalizedRaw = SibionicsConstants.normalizeBleName(rawInput)
         // The native V120 identity window is defined against the framed QR payload. Keep GS
@@ -253,6 +344,23 @@ object SibionicsRegistry {
         writeRecords(context, records)
         saveVariant(context, sensorId, lockedVariant)
         saveShortCode(context, sensorId, shortCode)
+        if (lockedVariant == SibionicsConstants.Variant.GS1PRO_CN) {
+            // Sensitivity provenance: only the (240) additional identifier of a
+            // scanned UDI label yields a sens token (its last 4 chars, the tail
+            // of the printed connection code). Bluetooth-list and manual setups
+            // carry no token, and activation stays disabled for them.
+            val sensToken = parseGs1ProUdi(rawInput)?.sensToken
+            if (sensToken != null) {
+                saveGs1ProSensCode(context, sensorId, sensToken)
+            }
+            parseGs1ProUdi(rawInput)?.let { saveGs1ProSerial(context, sensorId, it.serial) }
+                ?: run {
+                    val manualSerial = SibionicsConstants.normalizeBleName(rawInput)
+                    if (isGs1ProManualSerial(manualSerial)) {
+                        saveGs1ProSerial(context, sensorId, manualSerial)
+                    }
+                }
+        }
         if (identity.probeCode.isNotEmpty()) {
             prefs(context).edit().putString(PREF_PROBE_CODE_PREFIX + sensorId, identity.probeCode).apply()
         } else if (lockedVariant != SibionicsConstants.Variant.SIBIONICS2) {
@@ -288,9 +396,37 @@ object SibionicsRegistry {
             bleNameOverride = bleName,
             variantIsUserChoice = true,
         )
+        // A setup retype can move a sensor across protocol families (e.g. GS1 CN
+        // -> GS1 Pro). updateDevices would keep the existing callback by sensor
+        // id, so replace it here when its driver class no longer matches the
+        // recorded variant; updateDevices below recreates the right one.
+        val expectedManager = when {
+            record.variant.usesGs1ProProtocol -> SibionicsGs1ProBleManager::class
+            record.variant.usesGs3Protocol -> SibionicsGs3BleManager::class
+            else -> SibionicsBleManager::class
+        }
+        SensorBluetooth.mygatts()?.filter { record.matchesId(it.SerialNumber) }
+            ?.filter { !expectedManager.java.isInstance(it) }
+            ?.forEach { stale ->
+                Log.w(
+                    SibionicsConstants.TAG,
+                    "replacing ${stale.javaClass.simpleName} with ${expectedManager.simpleName} " +
+                        "for retyped ${record.sensorId} (${record.variant.id})",
+                )
+                runCatching {
+                    (stale as? com.zkcarl.zhitang.drivers.ManagedBluetoothSensorDriver)?.softDisconnect()
+                }
+                synchronized(SensorBluetooth.gattcallbacks) {
+                    SensorBluetooth.gattcallbacks.remove(stale)
+                }
+                runCatching { stale.close() }
+            }
         SensorBluetooth.mygatts()?.filterIsInstance<SibionicsBleManager>()
             ?.filter { record.matchesId(it.SerialNumber) }
             ?.forEach { it.refreshProbeCalibration(context) }
+        SensorBluetooth.mygatts()?.filterIsInstance<SibionicsGs1ProBleManager>()
+            ?.filter { record.matchesId(it.SerialNumber) }
+            ?.forEach { it.refreshSetupRecord(context) }
         runCatching {
             if (com.zkcarl.zhitang.Natives.getusebluetooth()) {
                 SensorBluetooth.updateDevices()
@@ -373,7 +509,21 @@ object SibionicsRegistry {
             // missing index instead of downloading and replacing its whole history.
             // An explicit wipe still removes every piece of resumable state.
             putStringSet(PREF_SENSORS, remainingSet)
+            remove(PREF_PENDING_HANDOFF_PREFIX + id)
             if (!preserveResumeState) {
+                remove(PREF_GS1PRO_USER_ID_PREFIX + id)
+                remove(PREF_GS1PRO_SENS_PREFIX + id)
+                remove(PREF_GS1PRO_SERIAL_PREFIX + id)
+                remove(PREF_GS1PRO_ANCHOR_SEC_PREFIX + id)
+                remove(PREF_GS1PRO_WATERMARK_PREFIX + id)
+                remove(PREF_GS1PRO_DELTA10_PREFIX + id)
+                remove(PREF_GS1PRO_ANCHOR_INDEX_PREFIX + id)
+                remove(PREF_GS1PRO_PENDING_PREFIX + id)
+                remove(PREF_GS1PRO_LATEST_TIME_PREFIX + id)
+                remove(PREF_GS1PRO_LATEST_AUTO_PREFIX + id)
+                remove(PREF_GS1PRO_LATEST_RAW_PREFIX + id)
+                remove(PREF_GS1PRO_LATEST_AUTO_INDEX_PREFIX + id)
+                remove(PREF_GS1PRO_LATEST_RAW_INDEX_PREFIX + id)
                 remove(PREF_LAST_INDEX_PREFIX + id)
                 remove(PREF_START_TIME_PREFIX + id)
                 remove(PREF_PROTOCOL_PREFIX + id)
@@ -390,6 +540,11 @@ object SibionicsRegistry {
                 remove(PREF_ALGORITHM_SENSITIVITY_PREFIX + id)
                 remove(PREF_LOCAL_REBUILD_FINGERPRINT_PREFIX + id)
                 remove(PREF_INTEGRATED_CALIBRATION_BASELINE_PREFIX + id)
+                remove(PREF_GS3_IDENTITY_MAC_PREFIX + id)
+                remove(PREF_GS3_LAST_LIVE_INDEX_PREFIX + id)
+                remove(PREF_GS3_ANCHOR_MIN_INDEX_PREFIX + id)
+                remove(PREF_GS3_BOUNDARIES_PREFIX + id)
+                remove(PREF_GS3_PREV_START_TIME_PREFIX + id)
                 // Goes with the start date it guards: a re-added sensor that keeps the old
                 // session's start must also keep the backoff after the reset it was sent.
                 remove(PREF_AUTO_RESET_NOT_BEFORE_PREFIX + id)
@@ -425,6 +580,9 @@ object SibionicsRegistry {
         }
         addAlias(record.sensorId)
         addAlias(SibionicsConstants.stripManagedPrefix(record.sensorId))
+        val nativeMirror = SibionicsConstants.nativeMirrorId(record.sensorId)
+        addAlias(nativeMirror)
+        addAlias(SibionicsConstants.stripManagedPrefix(nativeMirror))
         addAlias(record.legacyNativeName)
         addAlias(record.displayName)
         addAlias(record.bleName)
@@ -464,8 +622,15 @@ object SibionicsRegistry {
         val b = right?.trim().orEmpty()
         if (a.isBlank() || b.isBlank()) return false
         if (a.equals(b, ignoreCase = true)) return true
-        return SibionicsConstants.stripManagedPrefix(a)
-            .equals(SibionicsConstants.stripManagedPrefix(b), ignoreCase = true)
+        val aShort = SibionicsConstants.stripManagedPrefix(a)
+        val bShort = SibionicsConstants.stripManagedPrefix(b)
+        if (aShort.equals(bShort, ignoreCase = true)) return true
+        val aMirror = SibionicsConstants.nativeMirrorId(a)
+        val bMirror = SibionicsConstants.nativeMirrorId(b)
+        return a.equals(bMirror, ignoreCase = true) ||
+            b.equals(aMirror, ignoreCase = true) ||
+            aShort.equals(SibionicsConstants.stripManagedPrefix(bMirror), ignoreCase = true) ||
+            bShort.equals(SibionicsConstants.stripManagedPrefix(aMirror), ignoreCase = true)
     }
 
     internal fun reconcileOrphanedNativeMirrors(context: Context) {
@@ -535,6 +700,247 @@ object SibionicsRegistry {
         SensorIdentity.invalidateCaches()
     }
 
+    internal data class HandoffSetup(
+        val variant: SibionicsConstants.Variant,
+        val shortCode: String,
+        val probeCode: String?,
+        val sensitivity: Float?,
+        val selection: SibionicsAlgorithmSelection,
+    ) {
+        fun sameIdentity(other: HandoffSetup) = variant == other.variant && shortCode == other.shortCode
+        fun encode() = JSONObject().put("variant", variant.id).put("shortCode", shortCode)
+            .put("probeCode", probeCode ?: JSONObject.NULL)
+            .put("sensitivity", sensitivity?.toDouble() ?: JSONObject.NULL)
+            .put("selection", selection.storageId)
+    }
+
+    private fun decodeSetup(data: JSONObject): HandoffSetup = HandoffSetup(
+        requireNotNull(variantById(data.getString("variant"))), data.getString("shortCode"),
+        if (data.isNull("probeCode")) null else data.getString("probeCode"),
+        if (data.isNull("sensitivity")) null else data.getDouble("sensitivity").toFloat(),
+        SibionicsAlgorithmSelection.entries.single { it.storageId == data.getInt("selection") },
+    )
+
+    internal data class HandoffCheckpoint(
+        val startMs: Long,
+        val nextIndex: Int,
+        val state: ByteArray?,
+        val setup: HandoffSetup,
+        // Receiver-local precondition, not a sender-controlled setting.
+        val replacing: HandoffSetup? = null,
+        // Receiver-local provenance; older stages without this field stay protected.
+        val autoSetupEdit: Boolean = false,
+    ) {
+        fun compatibleSession(localStartMs: Long, localNextIndex: Int, persistedStartMs: Long = localStartMs): Boolean =
+            (startMs > 0L && startMs == localStartMs && startMs == persistedStartMs) ||
+                (localStartMs <= 0L && persistedStartMs <= 0L && localNextIndex <= 1 &&
+                    (startMs > 0L || (nextIndex <= 1 && startMs == 0L)))
+
+        fun advances(localStartMs: Long, localNextIndex: Int, persistedStartMs: Long): Boolean =
+            compatibleSession(localStartMs, localNextIndex, persistedStartMs) && nextIndex > maxOf(1, localNextIndex)
+    }
+
+    // A setup import may materialize a callback before it is eligible to
+    // acquire. Keep only the identity of that incoming checkpoint in memory;
+    // an ordinary process restart of a locally persisted cursor is not a handoff.
+    private val provisionedPeerCheckpoints = ConcurrentHashMap<String, Pair<Long, Int>>()
+
+    internal fun noteProvisionedPeerCheckpoint(sensorId: String, checkpoint: HandoffCheckpoint) {
+        if (checkpoint.state != null && !checkpoint.setup.variant.usesGs1ProProtocol &&
+            !checkpoint.setup.variant.usesGs3Protocol
+        ) provisionedPeerCheckpoints[sensorId] = checkpoint.startMs to checkpoint.nextIndex
+    }
+
+    internal fun consumeProvisionedPeerCheckpoint(sensorId: String, startMs: Long, nextIndex: Int): Boolean =
+        provisionedPeerCheckpoints.remove(sensorId) == (startMs to nextIndex)
+
+    /** Keep identity, algorithm options and continuation out of the generic prefs
+     * import. A validated edit is staged for the same sensor's idle boundary. */
+    internal fun handoffCheckpointKeys(sensorId: String): Set<String> = setOf(
+        PREF_START_TIME_PREFIX, PREF_LAST_INDEX_PREFIX, PREF_ALGORITHM_STATE_PREFIX,
+        PREF_VARIANT_PREFIX, PREF_SHORT_CODE_PREFIX, PREF_PROBE_CODE_PREFIX,
+        PREF_ALGORITHM_SENSITIVITY_PREFIX, PREF_ALGORITHM_SELECTION_PREFIX,
+        PREF_CUSTOM_ALGORITHM_PREFIX, PREF_PROTOCOL_PREFIX,
+        PREF_LOCAL_REBUILD_FINGERPRINT_PREFIX,
+    ).mapTo(mutableSetOf()) { it + sensorId }
+
+    internal const val HANDOFF_RECORDS_KEY = PREF_SENSORS
+
+    internal fun isHandoffRecordFor(sensorId: String, raw: String): Boolean =
+        parseRecord(raw)?.sensorId == sensorId
+
+    internal fun localHandoffSetup(context: Context, sensorId: String): HandoffSetup = HandoffSetup(
+        loadVariant(context, sensorId), loadShortCode(context, sensorId), loadProbeCode(context, sensorId),
+        loadAlgorithmSensitivityOverride(context, sensorId), loadAlgorithmSelection(context, sensorId),
+    )
+
+    internal fun incomingCheckpoint(sensorId: String, entries: Map<String, Any>): HandoffCheckpoint? {
+        val start = entries[PREF_START_TIME_PREFIX + sensorId] as? Long ?: return null
+        val index = entries[PREF_LAST_INDEX_PREFIX + sensorId] as? Int ?: return null
+        if (start <= 0L || index <= 1) return null
+        val setup = incomingHandoffSetup(sensorId, entries) ?: return null
+        val encoded = entries[PREF_ALGORITHM_STATE_PREFIX + sensorId] as? String
+        val state = encoded?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+        return HandoffCheckpoint(start, index, state, setup)
+    }
+
+    /** A warm-up frame may carry configuration without any algorithm continuation. */
+    internal fun requestedCheckpoint(sensorId: String, entries: Map<String, Any>): HandoffCheckpoint? {
+        incomingCheckpoint(sensorId, entries)?.let { return it }
+        val hasRecord = (entries[HANDOFF_RECORDS_KEY] as? Set<*>)?.filterIsInstance<String>()
+            ?.any { isHandoffRecordFor(sensorId, it) } == true
+        if (!hasRecord && (entries[PREF_VARIANT_PREFIX + sensorId] !is String || entries[PREF_SHORT_CODE_PREFIX + sensorId] !is String)) return null
+        val index = entries[PREF_LAST_INDEX_PREFIX + sensorId] as? Int
+        if ((index ?: 0) !in 0..1 || index == null && (entries.containsKey(PREF_LAST_INDEX_PREFIX + sensorId) ||
+            entries.containsKey(PREF_ALGORITHM_STATE_PREFIX + sensorId))) return null
+        val start = entries[PREF_START_TIME_PREFIX + sensorId] as? Long ?: 0L
+        if (start < 0L) return null
+        return HandoffCheckpoint(start, index ?: 0, null, incomingHandoffSetup(sensorId, entries) ?: return null)
+    }
+
+    /** Re-check the active or staged setup on repeated acknowledgments, including
+     * the precondition of any pending settings update. */
+    internal fun handoffPreparationReady(context: Context, sensorId: String, entries: Map<String, Any>): Boolean {
+        val checkpoint = requestedCheckpoint(sensorId, entries) ?: return false
+        val localStart = loadStartTimeMs(context, sensorId)
+        val localIndex = loadLastIndex(context, sensorId)
+        val local = localHandoffSetup(context, sensorId)
+        val pending = loadPendingHandoffCheckpoint(context, sensorId)
+        if (pending?.replacing != null && pending.setup != checkpoint.setup) return false
+        if (checkpoint.setup == local && checkpoint.nextIndex <= 1)
+            return checkpoint.startMs <= 0L || localStart <= 0L || checkpoint.startMs == localStart
+        if (!checkpoint.compatibleSession(localStart, localIndex)) return false
+        if (checkpoint.setup == local && localStart == checkpoint.startMs && localIndex >= checkpoint.nextIndex) return true
+        return pending?.let { it.startMs == checkpoint.startMs && it.setup == checkpoint.setup &&
+            (it.replacing ?: it.setup) == local && it.nextIndex >= checkpoint.nextIndex } == true
+    }
+
+    /** Protocol is observed, not a user preference. Fill an unknown local record only;
+     * never replace a locally established mode or infer it from variant/first packets. */
+    @Synchronized
+    internal fun learnHandoffProtocol(context: Context, sensorId: String, entries: Map<String, Any>): Boolean {
+        if (loadProtocolMode(context, sensorId) != SibionicsConstants.ProtocolMode.UNKNOWN) return true
+        val mode = SibionicsConstants.ProtocolMode.entries.firstOrNull {
+            it.name == entries[PREF_PROTOCOL_PREFIX + sensorId] && it != SibionicsConstants.ProtocolMode.UNKNOWN
+        } ?: return true
+        if (SibionicsConstants.initialProtocolMode(loadVariant(context, sensorId), mode) != mode) return true
+        return prefs(context).edit().putString(PREF_PROTOCOL_PREFIX + sensorId, mode.name).commit()
+    }
+
+    private fun incomingHandoffSetup(sensorId: String, entries: Map<String, Any>): HandoffSetup? {
+        val records = (entries[HANDOFF_RECORDS_KEY] as? Set<*>)?.filterIsInstance<String>()
+            ?.mapNotNull(::parseRecord)?.filter { it.sensorId == sensorId }.orEmpty()
+        if (records.map { it.variant to it.shortCode }.distinct().size > 1) return null
+        val record = records.firstOrNull()
+        val cachedVariant = (entries[PREF_VARIANT_PREFIX + sensorId] as? String)?.let { variantById(it) ?: return null }
+        val variant = SibionicsVariantLock.lockedVariant(record?.variant, cachedVariant)
+        val shortCode = (entries[PREF_SHORT_CODE_PREFIX + sensorId] as? String)
+            ?.takeIf { it.isNotBlank() } ?: record?.shortCode ?: SibionicsConstants.Variant.EU.fallbackShortCode
+        if (record != null && record.shortCode != shortCode) return null
+        val probe = entries[PREF_PROBE_CODE_PREFIX + sensorId] as? String
+        val sensitivity = (entries[PREF_ALGORITHM_SENSITIVITY_PREFIX + sensorId] as? Float)?.also {
+            if (!SibionicsSensitivity.isSupported(it)) return null
+        }
+        val selection = (entries[PREF_ALGORITHM_SELECTION_PREFIX + sensorId] as? Int)
+            ?.let { id -> SibionicsAlgorithmSelection.entries.firstOrNull { it.storageId == id } ?: return null }
+            ?: when (entries[PREF_CUSTOM_ALGORITHM_PREFIX + sensorId] as? Boolean) {
+                true -> SibionicsAlgorithmSelection.STATE_MODEL_CALIBRATED
+                false -> SibionicsAlgorithmSelection.STOCK_CALIBRATED
+                null -> SibionicsAlgorithmSelection.DEFAULT
+            }
+        return HandoffSetup(variant, shortCode, probe, sensitivity, selection)
+    }
+
+    /** Stage against the durable record even when Bluetooth has not created its callback. */
+    @Synchronized
+    internal fun stageHandoffCheckpoint(
+        context: Context, sensorId: String, checkpoint: HandoffCheckpoint,
+        callbackStartMs: Long? = null, callbackNextIndex: Int = 0, explicit: Boolean = false, autoRefresh: Boolean = false,
+    ): Boolean {
+        val persistedStart = loadStartTimeMs(context, sensorId)
+        val persistedIndex = loadLastIndex(context, sensorId)
+        val startTimeMs = callbackStartMs ?: persistedStart
+        val local = localHandoffSetup(context, sensorId)
+        val previous = loadPendingHandoffCheckpoint(context, sensorId)
+        if (!checkpoint.setup.sameIdentity(local)) return false
+        if (startTimeMs <= 0L && previous != null && previous.startMs > 0L && previous.startMs != checkpoint.startMs) return false
+        val advancingAuto = autoRefresh && checkpoint.nextIndex > maxOf(1, callbackNextIndex, persistedIndex, previous?.nextIndex ?: 0)
+        val explicitEditPending = previous?.let { it.replacing != null && !it.autoSetupEdit } == true
+        if (checkpoint.setup != local) {
+            val compatibleAuto = advancingAuto && (!explicitEditPending || previous?.setup == checkpoint.setup)
+            if ((!explicit && !compatibleAuto) ||
+                !checkpoint.compatibleSession(startTimeMs, maxOf(callbackNextIndex, persistedIndex), persistedStart)) return false
+            // Do not transplant either algorithm across configuration changes. Retain the
+            // furthest staged cursor for this session; the callback rebuilds from source.
+            val next = maxOf(checkpoint.nextIndex, previous?.takeIf { it.startMs == checkpoint.startMs }?.nextIndex ?: 0)
+            return savePendingHandoffCheckpoint(context, sensorId, checkpoint.copy(nextIndex = next, state = null,
+                replacing = local, autoSetupEdit = !explicit && !explicitEditPending))
+        }
+        // Auto can cancel its own unconsumed edit with strictly newer evidence,
+        // but cannot undo settings staged by an acknowledged explicit request.
+        if (previous?.replacing != null && !explicit && (explicitEditPending || !advancingAuto)) return false
+        if (checkpoint.nextIndex <= 1) {
+            if (checkpoint.startMs > 0L && persistedStart > 0L && checkpoint.startMs != persistedStart) return false
+        } else if (!checkpoint.compatibleSession(startTimeMs, maxOf(callbackNextIndex, persistedIndex), persistedStart)) return false
+        if (checkpoint.nextIndex <= maxOf(1, persistedIndex)) {
+            return prefs(context).edit().apply { if (previous?.replacing != null) remove(PREF_PENDING_HANDOFF_PREFIX + sensorId) }.commit()
+        }
+        val pending = previous?.takeIf { it.startMs == checkpoint.startMs && it.setup == checkpoint.setup &&
+            it.nextIndex >= checkpoint.nextIndex } ?: checkpoint
+        // Still commit a repeat: SharedPreferences can expose an earlier
+        // failed commit in memory, but it is not sufficient for an ACK.
+        return savePendingHandoffCheckpoint(context, sensorId, pending)
+    }
+
+    /** Setup is acknowledged before the actual route can arrive. Keep this
+     * continuation durable but separate from the active cursor and settings. */
+    internal fun savePendingHandoffCheckpoint(context: Context, sensorId: String, checkpoint: HandoffCheckpoint): Boolean {
+        val encoded = checkpoint.setup.encode().put("start", checkpoint.startMs).put("index", checkpoint.nextIndex)
+            .put("state", checkpoint.state?.let { Base64.getEncoder().encodeToString(it) } ?: JSONObject.NULL)
+            .put("replacing", checkpoint.replacing?.encode())
+            .put("autoSetupEdit", checkpoint.autoSetupEdit)
+        val prefs = prefs(context)
+        val key = PREF_PENDING_HANDOFF_PREFIX + sensorId
+        val previous = prefs.getString(key, null)
+        if (prefs.edit().putString(key, encoded.toString()).commit()) return true
+        // A failed commit updates SharedPreferences' in-memory map. Restore
+        // the prior value there as well, so no unacknowledged stage is consumed.
+        prefs.edit().putString(key, previous).apply()
+        return false
+    }
+
+    internal fun loadPendingHandoffCheckpoint(context: Context, sensorId: String): HandoffCheckpoint? = runCatching {
+        val raw = prefs(context).getString(PREF_PENDING_HANDOFF_PREFIX + sensorId, null) ?: return null
+        val data = JSONObject(raw)
+        HandoffCheckpoint(data.getLong("start"), data.getInt("index"),
+            if (data.isNull("state")) null else Base64.getDecoder().decode(data.getString("state")), decodeSetup(data),
+            data.optJSONObject("replacing")?.let(::decodeSetup), data.optBoolean("autoSetupEdit", false))
+    }.getOrNull()
+
+    internal fun clearPendingHandoffCheckpoint(context: Context, sensorId: String) {
+        prefs(context).edit().remove(PREF_PENDING_HANDOFF_PREFIX + sensorId).commit()
+    }
+
+    /** One edit publishes the adopted anchor/cursor/state and retires its staged copy.
+     * If persistence fails, the previously committed staged copy is still
+     * recoverable on disk; the caller retains it for an immediate retry too. */
+    internal fun saveHandoffCheckpoint(context: Context, sensorId: String, checkpoint: HandoffCheckpoint): Boolean =
+        prefs(context).edit().apply {
+            if (checkpoint.replacing != null) {
+                val setup = checkpoint.setup
+                putInt(PREF_ALGORITHM_SELECTION_PREFIX + sensorId, setup.selection.storageId)
+                putString(PREF_PROBE_CODE_PREFIX + sensorId, setup.probeCode)
+                if (setup.sensitivity == null) remove(PREF_ALGORITHM_SENSITIVITY_PREFIX + sensorId)
+                else putFloat(PREF_ALGORITHM_SENSITIVITY_PREFIX + sensorId, setup.sensitivity)
+                remove(PREF_LOCAL_REBUILD_FINGERPRINT_PREFIX + sensorId)
+            }
+            putLong(PREF_START_TIME_PREFIX + sensorId, checkpoint.startMs)
+            putInt(PREF_LAST_INDEX_PREFIX + sensorId, checkpoint.nextIndex)
+            if (checkpoint.state == null) remove(PREF_ALGORITHM_STATE_PREFIX + sensorId)
+            else putString(PREF_ALGORITHM_STATE_PREFIX + sensorId, Base64.getEncoder().encodeToString(checkpoint.state))
+            remove(PREF_PENDING_HANDOFF_PREFIX + sensorId)
+        }.commit()
+
     fun loadLastIndex(context: Context, sensorId: String): Int =
         prefs(context).getInt(PREF_LAST_INDEX_PREFIX + sensorId, 0)
 
@@ -572,6 +978,7 @@ object SibionicsRegistry {
                 putString(PREF_ALGORITHM_STATE_PREFIX + sensorId, Base64.getEncoder().encodeToString(state))
             }
             remove(PREF_START_TIME_PREFIX + sensorId)
+            remove(PREF_PENDING_HANDOFF_PREFIX + sensorId)
             remove(PREF_LAST_READING_TIME_PREFIX + sensorId)
             remove(PREF_LAST_GLUCOSE_MGDL_PREFIX + sensorId)
             remove(PREF_LAST_RAW_MGDL_PREFIX + sensorId)
@@ -781,6 +1188,7 @@ object SibionicsRegistry {
             )
         }.getOrDefault(SibionicsConstants.ProtocolMode.UNKNOWN)
 
+    @Synchronized
     fun saveProtocolMode(context: Context, sensorId: String, mode: SibionicsConstants.ProtocolMode) {
         prefs(context).edit().putString(PREF_PROTOCOL_PREFIX + sensorId, mode.name).apply()
     }
@@ -793,7 +1201,7 @@ object SibionicsRegistry {
      */
     fun loadVariant(context: Context, sensorId: String): SibionicsConstants.Variant {
         val record = findRecord(context, sensorId)
-        val cached = variantById(prefs(context).getString(PREF_VARIANT_PREFIX + sensorId, null))
+        val cached = retainedVariant(context, sensorId)
         val locked = SibionicsVariantLock.lockedVariant(record?.variant, cached)
         if (record != null && cached != null && cached != locked) {
             Log.w(
@@ -807,6 +1215,10 @@ object SibionicsRegistry {
         }
         return locked
     }
+
+    /** A disconnected sensor may retain its variant. Never default an unknown archive to EU. */
+    internal fun retainedVariant(context: Context, sensorId: String): SibionicsConstants.Variant? =
+        variantById(prefs(context).getString(PREF_VARIANT_PREFIX + sensorId, null))
 
     fun saveVariant(context: Context, sensorId: String, variant: SibionicsConstants.Variant) {
         prefs(context).edit().putString(PREF_VARIANT_PREFIX + sensorId, variant.id).apply()
@@ -832,10 +1244,12 @@ object SibionicsRegistry {
     }
 
     fun loadShortCode(context: Context, sensorId: String): String =
+        retainedShortCode(context, sensorId) ?: SibionicsConstants.Variant.EU.fallbackShortCode
+
+    internal fun retainedShortCode(context: Context, sensorId: String): String? =
         prefs(context).getString(PREF_SHORT_CODE_PREFIX + sensorId, null)
             ?.takeIf { it.isNotBlank() }
             ?: findRecord(context, sensorId)?.shortCode
-            ?: SibionicsConstants.Variant.EU.fallbackShortCode
 
     internal fun loadProbeCode(context: Context, sensorId: String): String? {
         // A live callback can retain its BLE/manual alias after setup replaces
@@ -872,8 +1286,232 @@ object SibionicsRegistry {
 
     fun createRestoredCallback(context: Context, sensorId: String, dataptr: Long): SuperGattCallback? {
         val record = findRecord(context, sensorId) ?: return null
+        if (record.variant.usesGs1ProProtocol) {
+            return SibionicsGs1ProBleManager(record.sensorId, dataptr)
+                .also { it.restoreFromPersistence(context) }
+        }
+        if (record.variant.usesGs3Protocol) {
+            return SibionicsGs3BleManager(record.sensorId, dataptr).also { it.restoreFromPersistence(context) }
+        }
         return SibionicsBleManager(record.sensorId, dataptr).also { it.restoreFromPersistence(context) }
     }
+
+    /** Persistent binding identity for GS1 Pro (generated once per sensor, then reused). */
+    fun loadGs1ProUserId(context: Context, sensorId: String): String? =
+        prefs(context).getString(PREF_GS1PRO_USER_ID_PREFIX + sensorId, null)
+            ?.takeIf { it.isNotBlank() }
+
+    fun saveGs1ProUserId(context: Context, sensorId: String, userId: String) {
+        if (userId.isBlank()) return
+        prefs(context).edit().putString(PREF_GS1PRO_USER_ID_PREFIX + sensorId, userId).apply()
+    }
+
+    /** Sensitivity token from the GS1 Pro UDI (240) field, persisted at setup. */
+    fun loadGs1ProSensCode(context: Context, sensorId: String): String? =
+        prefs(context).getString(PREF_GS1PRO_SENS_PREFIX + sensorId, null)
+            ?.takeIf { it.isNotBlank() }
+
+    fun saveGs1ProSensCode(context: Context, sensorId: String, sensCode: String) {
+        if (sensCode.isBlank()) return
+        prefs(context).edit().putString(PREF_GS1PRO_SENS_PREFIX + sensorId, sensCode).apply()
+    }
+
+    /** (21) serial from the scanned GS1 Pro label, for connected-device verification. */
+    fun loadGs1ProSerial(context: Context, sensorId: String): String? =
+        prefs(context).getString(PREF_GS1PRO_SERIAL_PREFIX + sensorId, null)
+            ?.takeIf { it.isNotBlank() }
+
+    fun saveGs1ProSerial(context: Context, sensorId: String, serial: String) {
+        if (serial.isBlank()) return
+        prefs(context).edit().putString(PREF_GS1PRO_SERIAL_PREFIX + sensorId, serial).apply()
+    }
+
+    /**
+     * Authoritative activation anchor (unix seconds) from the sensor clock
+     * or activation ACK only. Estimated anchors are never persisted here:
+     * an estimate written at first connection would permanently override
+     * the sensor's own timestamp once it becomes available.
+     */
+    fun loadGs1ProAnchorSec(context: Context, sensorId: String): Long =
+        prefs(context).getLong(PREF_GS1PRO_ANCHOR_SEC_PREFIX + sensorId, 0L)
+
+    fun saveGs1ProAnchorSec(context: Context, sensorId: String, anchorSec: Long) {
+        if (anchorSec <= 0L) return
+        prefs(context).edit().putLong(PREF_GS1PRO_ANCHOR_SEC_PREFIX + sensorId, anchorSec).apply()
+    }
+
+
+    /**
+     * Contiguous stored watermark: every index <= watermark is stored.
+     * (The shared last-index pref is a max-stored index and must not be
+     * used as a backfill cursor — a live jump would strand older gaps.)
+     */
+    /**
+     * Durable reconstruction progress, written in ONE prefs transaction so
+     * watermark, floor anchor and pending revisions can never diverge
+     * across process death: [watermark] decided indexes, [anchor] the
+     * floor anchor at that watermark, [pendingRevisions] corrections
+     * emitted but not yet confirmed stored (index -> (auto, raw) mg/dL).
+     */
+    data class Gs1ProProgress(
+        val watermark: Int,
+        val anchor: Pair<Int, Int>?,
+        val pendingRevisions: Map<Int, Pair<Float?, Float?>>,
+    )
+
+    fun loadGs1ProProgress(context: Context, sensorId: String): Gs1ProProgress {
+        val prefs = prefs(context)
+        val watermark = prefs.getInt(PREF_GS1PRO_WATERMARK_PREFIX + sensorId, 0).coerceAtLeast(0)
+        val anchorIndex = prefs.getInt(PREF_GS1PRO_ANCHOR_INDEX_PREFIX + sensorId, -1)
+        val anchorDelta = prefs.getInt(PREF_GS1PRO_DELTA10_PREFIX + sensorId, Int.MIN_VALUE)
+        val anchor = if (anchorIndex >= 0 && anchorDelta != Int.MIN_VALUE) {
+            anchorIndex to anchorDelta
+        } else {
+            null
+        }
+        val pending = mutableMapOf<Int, Pair<Float?, Float?>>()
+        prefs.getString(PREF_GS1PRO_PENDING_PREFIX + sensorId, null)?.let { encoded ->
+            for (entry in encoded.split(';')) {
+                if (entry.isEmpty()) continue
+                val parts = entry.split(',')
+                if (parts.size != 3) continue
+                val index = parts[0].toIntOrNull() ?: continue
+                fun lane(token: String): Float? =
+                    if (token == "n") null else token.toFloatOrNull()?.let { it / 1000f }
+                pending[index] = lane(parts[1]) to lane(parts[2])
+            }
+        }
+        return Gs1ProProgress(watermark, anchor, pending)
+    }
+
+    fun saveGs1ProProgress(context: Context, sensorId: String, progress: Gs1ProProgress) {
+        fun enc(v: Float?): String =
+            if (v == null || !v.isFinite()) "n" else kotlin.math.round(v * 1000f).toString()
+        val pending = progress.pendingRevisions.entries
+            .sortedBy { it.key }
+            .joinToString(";") { (index, pair) -> "$index,${enc(pair.first)},${enc(pair.second)}" }
+        prefs(context).edit().apply {
+            putInt(PREF_GS1PRO_WATERMARK_PREFIX + sensorId, progress.watermark.coerceAtLeast(0))
+            putInt(
+                PREF_GS1PRO_ANCHOR_INDEX_PREFIX + sensorId,
+                progress.anchor?.first ?: -1,
+            )
+            putInt(
+                PREF_GS1PRO_DELTA10_PREFIX + sensorId,
+                progress.anchor?.second ?: Int.MIN_VALUE,
+            )
+            putString(PREF_GS1PRO_PENDING_PREFIX + sensorId, pending)
+        }.apply()
+    }
+
+    data class Gs1ProLatestReading(
+        val timeMs: Long,
+        val autoMgdl: Float,
+        val rawMgdl: Float,
+        val autoIndex: Int,
+        val rawIndex: Int,
+    )
+
+    fun saveGs1ProLatestReading(context: Context, sensorId: String, reading: Gs1ProLatestReading) {
+        prefs(context).edit().apply {
+            putLong(PREF_GS1PRO_LATEST_TIME_PREFIX + sensorId, reading.timeMs)
+            putFloat(PREF_GS1PRO_LATEST_AUTO_PREFIX + sensorId, reading.autoMgdl)
+            putFloat(PREF_GS1PRO_LATEST_RAW_PREFIX + sensorId, reading.rawMgdl)
+            putInt(PREF_GS1PRO_LATEST_AUTO_INDEX_PREFIX + sensorId, reading.autoIndex)
+            putInt(PREF_GS1PRO_LATEST_RAW_INDEX_PREFIX + sensorId, reading.rawIndex)
+        }.apply()
+    }
+
+    fun loadGs1ProLatestReading(context: Context, sensorId: String): Gs1ProLatestReading =
+        Gs1ProLatestReading(
+            timeMs = prefs(context).getLong(PREF_GS1PRO_LATEST_TIME_PREFIX + sensorId, 0L),
+            autoMgdl = prefs(context).getFloat(PREF_GS1PRO_LATEST_AUTO_PREFIX + sensorId, Float.NaN),
+            rawMgdl = prefs(context).getFloat(PREF_GS1PRO_LATEST_RAW_PREFIX + sensorId, Float.NaN),
+            autoIndex = prefs(context).getInt(PREF_GS1PRO_LATEST_AUTO_INDEX_PREFIX + sensorId, -1),
+            rawIndex = prefs(context).getInt(PREF_GS1PRO_LATEST_RAW_INDEX_PREFIX + sensorId, -1),
+        )
+
+    /**
+     * Whether a 0x2A25 serial read may be the scanned sensor. Absence on either
+     * side is not a mismatch (Bluetooth-bound records have no label serial);
+     * present-but-different on both sides is.
+     */
+    /** A hand-typed (21) serial: 10-20 alphanumerics with both letters and digits. */
+    internal fun isGs1ProManualSerial(normalized: String): Boolean =
+        normalized.length in 10..20 &&
+            normalized.any { it.isDigit() } && normalized.any { it.isLetter() }
+
+    internal fun gs1ProSerialMatches(expected: String?, read: String?): Boolean {
+        val e = expected?.let { SibionicsConstants.normalizeBleName(it) }.orEmpty()
+        val r = read?.let { SibionicsConstants.normalizeBleName(it) }.orEmpty()
+        return e.isEmpty() || r.isEmpty() || e.equals(r, ignoreCase = true)
+    }
+
+    /** The GS3 protocol identity (from 0x2A25 or the advertisement), as AA:BB:CC:DD:EE:FF. */
+    internal fun loadGs3IdentityMac(context: Context, sensorId: String): String? =
+        prefs(context).getString(PREF_GS3_IDENTITY_MAC_PREFIX + sensorId, null)
+
+    internal fun saveGs3IdentityMac(context: Context, sensorId: String, mac: String) {
+        prefs(context).edit().putString(PREF_GS3_IDENTITY_MAC_PREFIX + sensorId, mac).apply()
+    }
+
+    internal fun loadGs3LastLiveIndex(context: Context, sensorId: String): Int =
+        prefs(context).getInt(PREF_GS3_LAST_LIVE_INDEX_PREFIX + sensorId, -1)
+
+    internal fun loadGs3AnchorMinIndex(context: Context, sensorId: String): Int =
+        prefs(context).getInt(PREF_GS3_ANCHOR_MIN_INDEX_PREFIX + sensorId, 0).coerceAtLeast(0)
+
+    internal fun loadGs3PreviousStartTimeMs(context: Context, sensorId: String): Long =
+        prefs(context).getLong(PREF_GS3_PREV_START_TIME_PREFIX + sensorId, 0L).coerceAtLeast(0L)
+
+    internal fun loadGs3Boundaries(context: Context, sensorId: String): List<Gs3ClockBoundary> =
+        prefs(context).getString(PREF_GS3_BOUNDARIES_PREFIX + sensorId, null)
+            ?.split(',')?.mapNotNull { entry ->
+                val index = entry.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+                val anchor = entry.substringAfter(':').toLongOrNull() ?: return@mapNotNull null
+                Gs3ClockBoundary(index, anchor)
+            }.orEmpty()
+
+    internal fun saveGs3Anchor(
+        context: Context,
+        sensorId: String,
+        startTimeMs: Long,
+        anchorMinIndex: Int,
+        previousStartTimeMs: Long = 0L,
+        boundaries: List<Gs3ClockBoundary> = emptyList(),
+    ): Boolean = prefs(context).edit().apply {
+        if (boundaries.isNotEmpty()) {
+            putString(PREF_GS3_BOUNDARIES_PREFIX + sensorId, boundaries.joinToString(",") { "${it.minIndex}:${it.anchorMs}" })
+        }
+        if (startTimeMs > 0L) putLong(PREF_START_TIME_PREFIX + sensorId, startTimeMs)
+        if (anchorMinIndex > 0) putInt(PREF_GS3_ANCHOR_MIN_INDEX_PREFIX + sensorId, anchorMinIndex)
+        if (previousStartTimeMs > 0L) putLong(PREF_GS3_PREV_START_TIME_PREFIX + sensorId, previousStartTimeMs)
+    }.commit()
+
+    internal fun saveGs3Page(
+        context: Context,
+        sensorId: String,
+        cursor: Int,
+        startTimeMs: Long,
+        live: SibionicsGs3Reading?,
+        anchorMinIndex: Int = 0,
+        previousStartTimeMs: Long = 0L,
+        boundaries: List<Gs3ClockBoundary> = emptyList(),
+    ): Boolean = prefs(context).edit().apply {
+        if (boundaries.isNotEmpty()) {
+            putString(PREF_GS3_BOUNDARIES_PREFIX + sensorId, boundaries.joinToString(",") { "${it.minIndex}:${it.anchorMs}" })
+        }
+        putInt(PREF_LAST_INDEX_PREFIX + sensorId, cursor)
+        if (startTimeMs > 0L) putLong(PREF_START_TIME_PREFIX + sensorId, startTimeMs)
+        if (anchorMinIndex > 0) putInt(PREF_GS3_ANCHOR_MIN_INDEX_PREFIX + sensorId, anchorMinIndex)
+        if (previousStartTimeMs > 0L) putLong(PREF_GS3_PREV_START_TIME_PREFIX + sensorId, previousStartTimeMs)
+        if (live != null) {
+            putInt(PREF_GS3_LAST_LIVE_INDEX_PREFIX + sensorId, live.index)
+            putLong(PREF_LAST_READING_TIME_PREFIX + sensorId, live.sampleMs)
+            putFloat(PREF_LAST_GLUCOSE_MGDL_PREFIX + sensorId, live.storedAutoMgdl)
+            putFloat(PREF_LAST_RAW_MGDL_PREFIX + sensorId, live.storedRawMgdl)
+        }
+    }.commit()
 
     private fun writeRecords(context: Context, records: List<SensorRecord>) {
         val set = records.map { encodeRecord(it) }.toSet()
@@ -1086,12 +1724,20 @@ object SibionicsManagedSensorIdentityAdapter : com.zkcarl.zhitang.drivers.Manage
         SibionicsRegistry.removeSensor(context, sensorId)
     }
 
-    override fun resolveNativeHistorySensorNames(sensorId: String?): List<String> =
-        SibionicsRegistry.findRecord(Applic.app, sensorId)
-            ?.legacyNativeName
-            ?.takeIf { it.isNotBlank() }
-            ?.let(::listOf)
-            .orEmpty()
+    override fun resolveNativeHistorySensorNames(sensorId: String?): List<String> {
+        val record = SibionicsRegistry.findRecord(Applic.app, sensorId)
+        val out = LinkedHashSet<String>()
+        record?.legacyNativeName?.takeIf { it.isNotBlank() }?.let(out::add)
+        val canonical = record?.sensorId
+            ?: sensorId?.takeIf { hasExplicitPrefix(it) }?.let(SibionicsConstants::canonicalSensorId)
+        if (!canonical.isNullOrBlank()) {
+            val mirror = SibionicsConstants.nativeMirrorId(canonical)
+            if (mirror.isNotBlank() && !mirror.equals(canonical, ignoreCase = true)) {
+                out.add(mirror)
+            }
+        }
+        return out.toList()
+    }
 
     override fun isExternallyManagedBleSensor(sensorId: String?): Boolean =
         SibionicsRegistry.findRecord(Applic.app, sensorId) != null
