@@ -75,6 +75,7 @@ internal fun DashboardChartPane(
     onRememberJournalType: (JournalEntryType) -> Unit,
     onTriggerCalibration: (CalibrationSheetState) -> Unit,
     onViewportSnapshotChanged: (ChartViewportSnapshot) -> Unit,
+    healthConnectActivity: Boolean? = null,
 ) {
     Box(modifier = modifier.v3ChartFrostOverlay()) {
         key(Unit) {
@@ -153,6 +154,7 @@ internal fun DashboardChartPane(
                         }
                     },
                     onViewportSnapshotChanged = onViewportSnapshotChanged,
+                    healthConnectActivity = healthConnectActivity,
                 )
             }
         }

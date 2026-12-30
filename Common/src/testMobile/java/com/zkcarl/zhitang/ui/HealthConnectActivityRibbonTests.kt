@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.zkcarl.zhitang.R
 import com.zkcarl.zhitang.healthConnectExerciseLabel
+import com.zkcarl.zhitang.data.journal.JournalChartMarker
 import com.zkcarl.zhitang.data.journal.JournalEntry
 import com.zkcarl.zhitang.data.journal.JournalEntrySource
 import com.zkcarl.zhitang.data.journal.JournalEntryType
@@ -125,6 +126,26 @@ class HealthConnectActivityRibbonTests {
         assertEquals(60L, wide.first().bucketMinutes)
         assertTrue(wide.minOf { it.start } <= center - 3 * day / 2)
         assertTrue(wide.maxOf { it.end } >= center + 3 * day / 2)
+    }
+
+    @Test fun turningActivityOffClearsTheRibbonAndIgnoresOtherTimedMarkers() {
+        val activity = JournalChartMarker(
+            entryId = 1L, timestamp = 0L, type = JournalEntryType.ACTIVITY,
+            title = "Steps", accentColor = 0, badgeText = "A", detailText = "120",
+            durationMinutes = 15, activeEndMillis = 15 * 60_000L,
+        )
+        val carbs = JournalChartMarker(
+            entryId = 2L, timestamp = 0L, type = JournalEntryType.CARBS,
+            title = "Meal", accentColor = 0, badgeText = "C", detailText = "40 g",
+            durationMinutes = 180, activeEndMillis = 180 * 60_000L,
+        )
+        val workout = RibbonExercise(0L, 30 * 60_000L, "health_connect:exercise:walk", "Walking", "Walk", "30 min")
+
+        assertEquals(
+            listOf(ActivityRibbonInterval(0L, 15 * 60_000L), ActivityRibbonInterval(0L, 30 * 60_000L)),
+            activityRibbonIntervals(listOf(activity, carbs), listOf(workout), showActivity = true),
+        )
+        assertTrue(activityRibbonIntervals(listOf(activity, carbs), listOf(workout), showActivity = false).isEmpty())
     }
 
     @Test fun recognizedExercisesHaveTypeSpecificTitles() {

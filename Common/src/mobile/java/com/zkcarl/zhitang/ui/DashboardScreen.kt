@@ -1770,6 +1770,7 @@ fun DashboardScreen(
                                         onViewportSnapshotChanged = { dashboardChartViewport = it },
                                         isExpanded = true,
                                         expandedProgress = 1f,
+                                        healthConnectActivity = healthConnectActivityEnabled,
                                     )
                         }
 
@@ -2041,6 +2042,7 @@ fun DashboardScreen(
                                         onToggleExpanded = chartScrollExpansion.toggleBoostExpand,
                                         backdropBleed = viewportHeight,
                                         backdropContentInset = contentHorizontalPadding,
+                                        healthConnectActivity = healthConnectActivityEnabled,
                                     )
                         }
                     }

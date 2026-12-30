@@ -58,6 +58,7 @@ fun ZhitangTheme(
         ThemeMode.DARK -> true
     }
 
+    com.zkcarl.zhitang.ui.theme.AppLookRuntime.style = appStyle
     val colorScheme = DesignV2.colorScheme(darkTheme, appStyle)
     val shapes = DesignV2.shapes(appStyle)
     val typography = DesignV2.typography(appStyle)

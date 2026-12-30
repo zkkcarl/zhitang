@@ -322,6 +322,8 @@ internal object SettingsSearchIndex {
             terms = listOf("mg/dL", "mmol/L")),
         SettingsSearchEntry(R.string.theme_title, GENERAL, Symbols.DarkMode, P, action(SettingsSearchAction.THEME),
             keywords = listOf(R.string.theme_light, R.string.theme_dark)),
+        SettingsSearchEntry(R.string.app_style_title, GENERAL, Symbols.Palette, P, action(SettingsSearchAction.APP_STYLE),
+            keywords = listOf(R.string.app_style_v3, R.string.app_style_md, R.string.app_style_desc)),
         SettingsSearchEntry(R.string.languagename, GENERAL, Symbols.Language, P, action(SettingsSearchAction.LANGUAGE)),
         SettingsSearchEntry(R.string.settings_data_management_title, DATA_MGMT, Symbols.FolderOpen, N,
             route(SettingsRoutes.DATA_MANAGEMENT), keywords = listOf(R.string.settings_data_management_desc)),

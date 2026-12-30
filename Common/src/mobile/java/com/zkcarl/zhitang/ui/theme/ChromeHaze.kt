@@ -56,7 +56,7 @@ fun ProvideChromeHaze(
     if (!enabled) {
         CompositionLocalProvider(
             LocalChromeHaze provides null,
-            LocalMainChromeBottomInset provides 0.dp,
+            LocalMainChromeBottomInset provides bottomInset,
             content = content,
         )
         return
@@ -81,7 +81,7 @@ fun rememberV3ChromeBlurStyle(
     elevated: Boolean = LocalV3GlassElevated.current,
 ): HazeBlurStyle {
     val dark = isAppInDarkTheme()
-    val container = if (dark) AppTokensV3.bgDark else AppTokensV3.bgLight
+    val container = lookCanvas()
     val base = if (elevated) {
         HazeMaterials.regular(containerColor = container)
     } else {
@@ -126,6 +126,8 @@ fun Modifier.v3ChromeBlur(
     // Under-blur wash so regular tint (~0.73/0.80) still hides busy scroll-under noise.
     // Alpha ≈ 0.22 dark / 0.28 light; home chrome keeps a clear stack.
     val wash = when {
+        isAppStyleMd() && dark -> AppTokensMd.canvasDark
+        isAppStyleMd() -> AppTokensMd.canvasLight
         elevated && dark -> AppTokensV3.surface1Dark.copy(alpha = 0.22f)
         elevated -> AppTokensV3.surface1Light.copy(alpha = 0.72f)
         dark -> null
@@ -137,7 +139,7 @@ fun Modifier.v3ChromeBlur(
         dark -> Color(0x48FFFFFF)
         else -> Color(0x22FFFFFF)
     }
-    val rim = if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight
+    val rim = lookHairline()
     this
         .then(if (wash != null) Modifier.background(wash, shape) else Modifier)
         .hazeBlur(

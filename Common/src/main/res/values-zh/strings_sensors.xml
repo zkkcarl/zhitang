@@ -111,7 +111,11 @@
 
     <string name="app_style_v3">玻璃（V3）</string>
 
-    <string name="app_style_desc">仅保留玻璃风格（V3）。</string>
+    <string name="app_style_md">暖纸（MD）</string>
+
+    <string name="app_style_desc">在玻璃外观与暖纸外观之间切换。</string>
+
+    <string name="choose_app_style">选择外观</string>
 
     <string name="threshold">阈值</string>
 

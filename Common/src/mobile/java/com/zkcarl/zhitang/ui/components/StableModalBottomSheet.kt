@@ -34,9 +34,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.zkcarl.zhitang.ui.theme.AppTokensV3
 import com.zkcarl.zhitang.ui.theme.ShapesV3
-import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.ui.theme.rememberV3WindowBackdropBlur
 import com.zkcarl.zhitang.ui.theme.v3SheetContainerColor
 import com.zkcarl.zhitang.ui.theme.v3SheetScrimColor
@@ -82,7 +80,12 @@ fun StableModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val heightPolicy = remember(sheetState, contentKey) { StableSheetHeightPolicy() }
-    val resolvedShape = shape ?: RoundedCornerShape(topStart = ShapesV3.sheet, topEnd = ShapesV3.sheet)
+    val sheetRadius = if (com.zkcarl.zhitang.ui.theme.isAppStyleMd()) {
+        com.zkcarl.zhitang.ui.theme.ShapesMd.sheet
+    } else {
+        ShapesV3.sheet
+    }
+    val resolvedShape = shape ?: RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius)
     val resolvedContainer = containerColor ?: v3SheetContainerColor()
     val resolvedScrim = scrimColor ?: v3SheetScrimColor()
     // AnchoredDraggable velocity curve stays framework-owned; refine present + handle instead.
@@ -113,10 +116,8 @@ fun StableModalBottomSheet(
 
 @Composable
 private fun V3SheetDragHandle() {
-    val dark = isAppInDarkTheme()
     // Slightly wider + softer than M3 default so the grab cue reads against glass.
-    val color = (if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight)
-        .copy(alpha = 0.65f)
+    val color = com.zkcarl.zhitang.ui.theme.lookHairline().copy(alpha = 0.65f)
     Box(
         modifier = Modifier
             .padding(vertical = 12.dp)

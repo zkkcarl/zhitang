@@ -2,6 +2,7 @@
 
 package com.zkcarl.zhitang.ui.theme
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -57,21 +58,21 @@ val AppButtonPressedShape = ShapesV2.controlShape
 
 @Composable
 fun paperButtonShapes(
-    shape: Shape = AppButtonShape,
-    pressedShape: Shape = AppButtonPressedShape,
+    shape: Shape = if (isAppStyleMd()) CircleShape else AppButtonShape,
+    pressedShape: Shape = if (isAppStyleMd()) CircleShape else AppButtonPressedShape,
 ) = ButtonDefaults.shapes(shape = shape, pressedShape = pressedShape)
 
 @Composable
 fun paperIconButtonShapes(
-    shape: Shape = AppButtonShape,
-    pressedShape: Shape = AppButtonPressedShape,
+    shape: Shape = if (isAppStyleMd()) CircleShape else AppButtonShape,
+    pressedShape: Shape = if (isAppStyleMd()) CircleShape else AppButtonPressedShape,
 ) = IconButtonDefaults.shapes(shape = shape, pressedShape = pressedShape)
 
 @Composable
 fun paperFilterChipShapes() = FilterChipDefaults.shapes(
-    shape = AppButtonShape,
-    pressedShape = AppButtonPressedShape,
-    selectedShape = AppButtonShape,
+    shape = if (isAppStyleMd()) CircleShape else AppButtonShape,
+    pressedShape = if (isAppStyleMd()) CircleShape else AppButtonPressedShape,
+    selectedShape = if (isAppStyleMd()) CircleShape else AppButtonShape,
 )
 
 /** Shared FilterChip colours — selected is accent pill, unselected a surface well. */

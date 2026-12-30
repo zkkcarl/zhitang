@@ -304,14 +304,14 @@ fun DashboardChartSection(
      * Told to be compact when the IOB pill shares the line.
      */
     headerAccessory: (@Composable (compact: Boolean) -> Unit)? = null,
-    healthConnectActivity: Boolean = false,
+    healthConnectActivity: Boolean? = null,
     heartRateView: HeartRateChartView = HeartRateChartView.OFF,
     restingHeartRateEnabled: Boolean = false,
     healthConnectExerciseEntries: List<com.zkcarl.zhitang.data.journal.JournalEntry> = emptyList()
 ) {
     val hcContext = LocalContext.current
-    val resolvedHealthConnectActivity = healthConnectActivity ||
-        com.zkcarl.zhitang.HealthConnectActivitySync.isEnabled(hcContext)
+    val resolvedHealthConnectActivity = healthConnectActivity
+        ?: com.zkcarl.zhitang.HealthConnectActivitySync.isEnabled(hcContext)
     val resolvedHeartRateView = if (heartRateView != HeartRateChartView.OFF) {
         heartRateView
     } else {
@@ -984,10 +984,8 @@ fun InteractiveGlucoseChart(
             emptyList()
         }
     }
-    val activityIntervals = remember(journalMarkers, ribbonExercises) {
-        journalMarkers.mapNotNull { marker ->
-            marker.activeEndMillis?.let { ActivityRibbonInterval(marker.timestamp, it, marker.loggedActivityIntensity) }
-        } + ribbonExercises.filter { it.entryId == null }.map { ActivityRibbonInterval(it.start, it.end) }
+    val activityIntervals = remember(journalMarkers, ribbonExercises, showActivity) {
+        activityRibbonIntervals(journalMarkers, ribbonExercises, showActivity)
     }
     val activityStepRuns = remember(stepBuckets, showActivity) {
         if (showActivity) stepRibbonRuns(stepBuckets) else emptyList()
@@ -2058,10 +2056,12 @@ fun InteractiveGlucoseChart(
                     drawLine(color, Offset(x, 0f), Offset(x, chartHeight), strokeWidth, pathEffect = pathEffect)
                 }
 
-                drawActivityRibbon(
-                    activityStepRuns, activityIntervals, viewportStart, viewportEnd,
-                    dataWidth, chartHeight, activityTraceColor, ::timeToDataX,
-                )
+                if (showActivity) {
+                    drawActivityRibbon(
+                        activityStepRuns, activityIntervals, viewportStart, viewportEnd,
+                        dataWidth, chartHeight, activityTraceColor, ::timeToDataX,
+                    )
+                }
                 when (effectiveHeartRateView) {
                     HeartRateChartView.LINE -> drawHeartRate(
                         heartRateLineRuns, 0f, chartHeight, viewportStart, viewportEnd,

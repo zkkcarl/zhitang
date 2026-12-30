@@ -31,11 +31,13 @@ internal fun RestrictedAllowedSettings(
     config: RestrictedModeConfig,
     themeIcon: ImageVector,
     themeLabel: String,
+    appStyleLabel: String,
     languageLabel: String,
     alertsEnabled: Boolean,
     floatingAllowed: Boolean,
     lockScreenEnabled: Boolean,
     onTheme: () -> Unit,
+    onAppStyle: () -> Unit,
     onLanguage: () -> Unit,
     onOpen: (route: String) -> Unit,
 ) {
@@ -46,6 +48,7 @@ internal fun RestrictedAllowedSettings(
             subtitle = restrictedSubtitle(
                 spec = spec,
                 themeLabel = themeLabel,
+                appStyleLabel = appStyleLabel,
                 languageLabel = languageLabel,
                 alertsEnabled = alertsEnabled,
                 floatingAllowed = floatingAllowed,
@@ -56,6 +59,7 @@ internal fun RestrictedAllowedSettings(
             onClick = {
                 when (spec.id) {
                     "theme" -> onTheme()
+                    "app_style" -> onAppStyle()
                     "language" -> onLanguage()
                     else -> spec.route?.let(onOpen)
                 }
@@ -63,7 +67,13 @@ internal fun RestrictedAllowedSettings(
         )
     }
 
-    val groupShape = RoundedCornerShape(ShapesV3.card)
+    val groupShape = RoundedCornerShape(
+        if (com.zkcarl.zhitang.ui.theme.isAppStyleMd()) {
+            com.zkcarl.zhitang.ui.theme.ShapesMd.card
+        } else {
+            ShapesV3.card
+        }
+    )
     Column(
         modifier = Modifier
             .v3LightCardLift(groupShape)
@@ -100,12 +110,14 @@ private data class RestrictedRow(
 private fun restrictedSubtitle(
     spec: SettingsHomeRowSpec,
     themeLabel: String,
+    appStyleLabel: String,
     languageLabel: String,
     alertsEnabled: Boolean,
     floatingAllowed: Boolean,
     lockScreenEnabled: Boolean,
 ): String = when (spec.id) {
     "theme" -> themeLabel
+    "app_style" -> appStyleLabel
     "language" -> languageLabel
     "alerts" -> stringResource(
         if (alertsEnabled) R.string.settings_alerts_desc else R.string.settings_alerts_off_desc

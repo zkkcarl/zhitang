@@ -54,8 +54,18 @@ fun PaperSurface(
     contentPadding: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val resolvedShape = shape ?: RoundedCornerShape(ShapesV3.card)
-    val resolvedElevation = elevation ?: if (isAppInDarkTheme()) 0.dp else 6.dp
+    val resolvedShape = shape ?: RoundedCornerShape(
+        if (com.zkcarl.zhitang.ui.theme.isAppStyleMd()) {
+            com.zkcarl.zhitang.ui.theme.ShapesMd.card
+        } else {
+            ShapesV3.card
+        }
+    )
+    val resolvedElevation = elevation ?: when {
+        isAppInDarkTheme() -> 0.dp
+        com.zkcarl.zhitang.ui.theme.isAppStyleMd() -> 3.dp
+        else -> 6.dp
+    }
     val resolvedPad = contentPadding ?: SpaceV3.cardPad
     Card(
         modifier = modifier.fillMaxWidth(),

@@ -8,6 +8,10 @@ import com.zkcarl.zhitang.data.journal.JournalEntryType
 import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.ui.theme.AppTokens
 import com.zkcarl.zhitang.ui.theme.AppTokensV3
+import com.zkcarl.zhitang.ui.theme.lookInk
+import com.zkcarl.zhitang.ui.theme.lookStone
+import com.zkcarl.zhitang.ui.theme.lookSurface
+import com.zkcarl.zhitang.ui.theme.lookWell
 
 /**
  * Saturated type hues for icons / FAB / markers — must stay distinct from each other
@@ -33,7 +37,7 @@ fun journalTypeColor(type: JournalEntryType, dark: Boolean = false): Color = whe
 fun journalTypeWash(type: JournalEntryType, dark: Boolean): Color = when (type) {
     JournalEntryType.FINGERSTICK ->
         if (dark) AppTokens.alertWashDark else AppTokens.alertWash
-    else -> if (dark) AppTokensV3.surface1Dark else AppTokensV3.surface1Light
+    else -> lookSurface(dark)
 }
 
 fun journalTypeSelectedContainerColor(
@@ -71,16 +75,16 @@ fun journalTypeWash(type: JournalEntryType): Color = journalTypeWash(type, isApp
 fun journalTypeColorThemed(type: JournalEntryType): Color = journalTypeColor(type, isAppInDarkTheme())
 
 fun journalMetricAccent(dark: Boolean): Color =
-    if (dark) AppTokensV3.textPrimaryDark else AppTokens.metricAccent
+    if (dark) lookInk(dark) else AppTokens.metricAccent
 
 fun journalMetricCard(dark: Boolean): Color =
-    if (dark) AppTokensV3.surface1Dark else AppTokens.metricCard
+    if (dark) lookSurface(dark) else AppTokens.metricCard
 
 fun journalMetricWell(dark: Boolean): Color =
-    if (dark) AppTokensV3.surface2Dark else AppTokens.metricWell
+    if (dark) lookWell(dark) else AppTokens.metricWell
 
 fun journalMetricIcon(dark: Boolean): Color =
-    if (dark) AppTokensV3.textSecondaryDark else AppTokens.metricIcon
+    if (dark) lookStone(dark) else AppTokens.metricIcon
 
 @Composable
 fun journalMetricAccent(): Color = journalMetricAccent(isAppInDarkTheme())

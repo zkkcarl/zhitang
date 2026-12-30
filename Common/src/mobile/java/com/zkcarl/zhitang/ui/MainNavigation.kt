@@ -1240,7 +1240,7 @@ private fun MainAppContent(
     // Tab overlays content so Haze can blur scroll-under pixels; lists read this inset.
     val chromeBottomInset = if (!isLandscape) tabBarHeight + navBarBottom else 0.dp
 
-    ProvideChromeHaze(enabled = true, bottomInset = chromeBottomInset) {
+    ProvideChromeHaze(enabled = appStyle != AppStyle.MD, bottomInset = chromeBottomInset) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0), // Child screens apply their own insets.
         snackbarHost = {

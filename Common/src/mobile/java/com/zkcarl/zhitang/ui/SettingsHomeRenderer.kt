@@ -70,7 +70,13 @@ internal fun LazyListScope.settingsHomeSection(
         // MORE has no section label — without top pad it kisses the previous group's
         // bottom radii and leaves grey "ear" crescents at the sides.
         val topPad = if (section == SettingsHomeSection.MORE) SpaceV3.section else 0.dp
-        val groupShape = RoundedCornerShape(ShapesV3.card)
+        val groupShape = RoundedCornerShape(
+            if (com.zkcarl.zhitang.ui.theme.isAppStyleMd()) {
+                com.zkcarl.zhitang.ui.theme.ShapesMd.card
+            } else {
+                ShapesV3.card
+            }
+        )
         Column(
             modifier = Modifier
                 .padding(top = topPad)

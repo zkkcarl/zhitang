@@ -29,11 +29,18 @@ object MobileComposeHost : ComposeHost {
             val prefs = activity.getSharedPreferences(activity.packageName + "_preferences", Context.MODE_PRIVATE)
             val savedTheme = prefs.getString("theme_mode", "DARK") ?: "DARK"
             var themeMode by remember { mutableStateOf(ThemeMode.valueOf(savedTheme)) }
-            // V2 Look retired: migrate any stored V1/V2 preference to V3 once.
-            val appStyle = AppStyle.V3
+            val savedStyle = prefs.getString("app_style", AppStyle.V3.name)
+            var appStyle by remember {
+                mutableStateOf(
+                    when (savedStyle) {
+                        AppStyle.MD.name -> AppStyle.MD
+                        else -> AppStyle.V3
+                    }
+                )
+            }
             LaunchedEffect(prefs) {
-                if (prefs.getString("app_style", null) != AppStyle.V3.name) {
-                    prefs.edit().putString("app_style", AppStyle.V3.name).apply()
+                if (prefs.getString("app_style", null) != appStyle.name) {
+                    prefs.edit().putString("app_style", appStyle.name).apply()
                 }
             }
 
@@ -45,7 +52,11 @@ object MobileComposeHost : ComposeHost {
                         prefs.edit().putString("theme_mode", newMode.name).apply()
                     },
                     appStyle = appStyle,
-                    onAppStyleChanged = { /* Look is V3-only; ignore */ },
+                    onAppStyleChanged = { newStyle ->
+                        val resolved = if (newStyle == AppStyle.MD) AppStyle.MD else AppStyle.V3
+                        appStyle = resolved
+                        prefs.edit().putString("app_style", resolved.name).apply()
+                    },
                 )
             }
         }

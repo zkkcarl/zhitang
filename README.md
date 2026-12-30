@@ -78,9 +78,11 @@ gh release create 1.2.99 ^
 
 见 `desktop-float/README.md`。
 
-## 说明
+## 设计指导思想
 
-详见 `docs/zhitang-1.0.md`、`docs/zhitang-1.1.md`。
+合集在 [`docs/design/awesome-design-md/`](docs/design/awesome-design-md/)，改编说明在根目录 [`DESIGN.md`](DESIGN.md)。设置 → 通用 → 外观风格 可在现有玻璃外观（V3）与暖纸外观（MD）之间切换。
+
+## 说明
 
 `.gitattributes` 已声明 `tools/alert-sounds/**/*.wav` 走 LFS；WAV 已迁入 Git LFS（含 acoustic-study 子目录）。新克隆需安装 git-lfs 并 `git lfs pull`。
 

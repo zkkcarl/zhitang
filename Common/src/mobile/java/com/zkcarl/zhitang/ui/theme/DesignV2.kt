@@ -40,7 +40,7 @@ import com.zkcarl.zhitang.R
  * App look. Only [V3] is active; [V1]/[V2] remain for prefs migration / compile compatibility
  * and resolve to V3 tokens via [DesignV2].
  */
-enum class AppStyle { V1, V2, V3 }
+enum class AppStyle { V1, V2, V3, MD }
 
 val LocalAppStyle = staticCompositionLocalOf { AppStyle.V3 }
 
@@ -369,18 +369,16 @@ class ChartV2 private constructor() {
 }
 
 /**
- * Active theme resolver. Always V3 glass — [style] is ignored (kept for call-site stability).
+ * Active theme resolver. [AppStyle.MD] is the parallel Oura-paper look;
+ * every other value still resolves to V3 glass.
  */
 object DesignV2 {
-    @Suppress("UNUSED_PARAMETER")
     fun colorScheme(darkTheme: Boolean, style: AppStyle = AppStyle.V3): ColorScheme =
-        ColorSchemeV3.scheme(darkTheme)
+        if (style == AppStyle.MD) ColorSchemeMd.scheme(darkTheme) else ColorSchemeV3.scheme(darkTheme)
 
-    @Suppress("UNUSED_PARAMETER")
     fun typography(style: AppStyle = AppStyle.V3): Typography =
-        TypographyV3.material
+        if (style == AppStyle.MD) TypographyMd.material else TypographyV3.material
 
-    @Suppress("UNUSED_PARAMETER")
     fun shapes(style: AppStyle = AppStyle.V3): Shapes =
-        ShapesV3.material
+        if (style == AppStyle.MD) ShapesMd.material else ShapesV3.material
 }

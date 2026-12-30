@@ -13,7 +13,11 @@
 
     <string name="app_style_v3">Glass (V3)</string>
 
-    <string name="app_style_desc">Glass look (V3) is the only style.</string>
+    <string name="app_style_md">Warm paper (MD)</string>
+
+    <string name="app_style_desc">Switch between the glass look and the warm-paper look.</string>
+
+    <string name="choose_app_style">Choose look</string>
 
     <string name="advanced_title">Advanced</string>
 

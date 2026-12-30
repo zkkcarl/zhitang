@@ -40,7 +40,16 @@ object GlassTokens {
     @Composable
     @ReadOnlyComposable
     fun recipe(dark: Boolean = isAppInDarkTheme()): Recipe =
-        if (dark) {
+        if (isAppStyleMd()) {
+            Recipe(
+                fill = if (dark) AppTokensMd.surfaceDark else AppTokensMd.surfaceLight,
+                sheenTop = Color.Transparent,
+                sheenBottom = Color.Transparent,
+                rim = if (dark) AppTokensMd.hairlineDark else AppTokensMd.hairlineLight,
+                blurRadiusPx = 0,
+                dimAmount = 0.40f,
+            )
+        } else if (dark) {
             Recipe(
                 fill = AppTokensV3.surface2Dark.copy(alpha = 0.80f),
                 sheenTop = Color(0x66FFFFFF),
@@ -153,7 +162,7 @@ fun rememberDialogGlassBlur(enabled: Boolean = true) {
 fun rememberV3WindowBackdropBlur(enabled: Boolean = true) {
     val dark = isAppInDarkTheme()
     rememberWindowBackdropBlur(
-        enabled = enabled,
+        enabled = enabled && !isAppStyleMd(),
         blurRadiusPx = if (dark) 36 else 40,
         dimAmount = if (dark) 0.28f else 0.18f,
     )

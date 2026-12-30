@@ -124,6 +124,24 @@ internal data class ActivityRibbonInterval(
     val intensity: JournalIntensity? = null,
 )
 
+/**
+ * The home-chart activity ribbon follows the Health Connect activity switch. Insulin, carbs
+ * and temp basal also carry an end time, but those belong to their own chart layers.
+ */
+internal fun activityRibbonIntervals(
+    markers: List<JournalChartMarker>,
+    exercises: List<RibbonExercise>,
+    showActivity: Boolean,
+): List<ActivityRibbonInterval> {
+    if (!showActivity) return emptyList()
+    return markers.mapNotNull { marker ->
+        if (marker.type != JournalEntryType.ACTIVITY) return@mapNotNull null
+        marker.activeEndMillis?.let { end ->
+            ActivityRibbonInterval(marker.timestamp, end, marker.loggedActivityIntensity)
+        }
+    } + exercises.filter { it.entryId == null }.map { ActivityRibbonInterval(it.start, it.end) }
+}
+
 internal data class StepRibbonBucket(val start: Long, val end: Long, val count: Long) {
     val stepsPerMinute: Double get() = count.toDouble() * MINUTE_MS / (end - start)
 }
