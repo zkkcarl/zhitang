@@ -1021,8 +1021,7 @@ fun DashboardScreen(
 
     // Undo snackbars are shown from the app root (UndoSnackbar), above the navigation bar.
     Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
-        containerColor = com.zkcarl.zhitang.ui.theme.lookPageFill(MaterialTheme.colorScheme.background),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
         // FAB removed - empty state now has inline cards
     ) { padding ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1179,8 +1178,7 @@ fun DashboardScreen(
             val dashboardItemSpacing = AppSpace.section
             val voiceReadingsStatus = rememberVoiceReadingsStatus()
             val readingsTopSpacing = 0.dp
-            val collapsedChartHorizontalPadding =
-                if (com.zkcarl.zhitang.ui.theme.isAppStyleApple()) 0.dp else AppSpace.sm
+            val collapsedChartHorizontalPadding = AppSpace.sm
             val defaultVisibleReadingRows = when (adaptiveMetrics.layoutDensity) {
                 AdaptiveLayoutDensity.Compact -> 4.0f
                 AdaptiveLayoutDensity.Regular -> 4.5f
@@ -1445,13 +1443,7 @@ fun DashboardScreen(
 
         // Empty state check
             if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        com.zkcarl.zhitang.ui.theme.lookPageFill(MaterialTheme.colorScheme.background),
-                    ),
-            )
+            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
             } else if (glucoseHistory.isEmpty() && !hasSensorContext && !sensorSetupSkipped) {
             com.zkcarl.zhitang.ui.components.DashboardEmptyState(
                 allowedTypes = addableSensorTypes,
@@ -1796,22 +1788,8 @@ fun DashboardScreen(
                         .zIndex(2f)
                         .fillMaxWidth()
                         // Opaque page fill so expanded chart does not show through sticky gaps.
-                        .background(
-                            when {
-                                com.zkcarl.zhitang.ui.theme.isAppStyleApple() ->
-                                    com.zkcarl.zhitang.ui.theme.lookSurface()
-                                com.zkcarl.zhitang.ui.theme.isAppStyleLiquid() ->
-                                    com.zkcarl.zhitang.ui.theme.lookSurface()
-                                else -> MaterialTheme.colorScheme.background
-                            }
-                        )
-                        .padding(
-                            horizontal = if (com.zkcarl.zhitang.ui.theme.isAppStyleApple()) {
-                                0.dp
-                            } else {
-                                contentHorizontalPadding
-                            }
-                        )
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(horizontal = contentHorizontalPadding)
                         .padding(top = dashboardListTopPadding, bottom = AppSpace.xs)
                         .onSizeChanged { measuredHeaderHeightPx = it.height }
                 ) {

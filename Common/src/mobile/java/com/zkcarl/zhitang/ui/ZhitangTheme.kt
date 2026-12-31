@@ -22,9 +22,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.zkcarl.zhitang.DashboardChartColors
-import com.zkcarl.zhitang.ui.theme.AppStyle
 import com.zkcarl.zhitang.ui.theme.DesignV2
-import com.zkcarl.zhitang.ui.theme.LocalAppStyle
 
 /**
  * Whether the app is drawing dark, after the in-app Theme setting is applied. Null outside
@@ -49,7 +47,6 @@ enum class ThemeMode {
 @Composable
 fun ZhitangTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    appStyle: AppStyle = AppStyle.V3,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -58,10 +55,9 @@ fun ZhitangTheme(
         ThemeMode.DARK -> true
     }
 
-    com.zkcarl.zhitang.ui.theme.AppLookRuntime.style = appStyle
-    val colorScheme = DesignV2.colorScheme(darkTheme, appStyle)
-    val shapes = DesignV2.shapes(appStyle)
-    val typography = DesignV2.typography(appStyle)
+    val colorScheme = DesignV2.colorScheme(darkTheme)
+    val shapes = DesignV2.shapes()
+    val typography = DesignV2.typography()
 
     val view = LocalView.current
     SideEffect {
@@ -83,31 +79,29 @@ fun ZhitangTheme(
 
     // Expressive motion scheme: stock chips/buttons morph with overshoot;
     // custom paths use ExpressiveMotion (spatial may bounce, effects do not).
-    CompositionLocalProvider(LocalAppStyle provides appStyle) {
-        MaterialExpressiveTheme(
-            colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
-            shapes = shapes,
-            typography = typography,
+    MaterialExpressiveTheme(
+        colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
+        shapes = shapes,
+        typography = typography,
+    ) {
+        // Display size (density) may grow at most 10% past the device's native density, so an
+        // extreme Display Size setting cannot break M3 layouts. Font size is not capped here:
+        // text follows the system setting, and the few surfaces too dense to reflow — the
+        // dashboard header and chart, sensor cards, Statistics, tab titles, navigation labels — cap
+        // themselves with [FontScaleCap].
+        val currentDensity = LocalDensity.current
+        val nativeDensity = android.util.DisplayMetrics.DENSITY_DEVICE_STABLE / 160f
+        val maxDensity = nativeDensity * 1.1f
+        val clampedDensity = Density(
+            density = currentDensity.density.coerceAtMost(maxDensity),
+            fontScale = currentDensity.fontScale
+        )
+        CompositionLocalProvider(
+            LocalDensity provides clampedDensity,
+            LocalAppDarkTheme provides darkTheme,
         ) {
-            // Display size (density) may grow at most 10% past the device's native density, so an
-            // extreme Display Size setting cannot break M3 layouts. Font size is not capped here:
-            // text follows the system setting, and the few surfaces too dense to reflow — the
-            // dashboard header and chart, sensor cards, Statistics, tab titles, navigation labels — cap
-            // themselves with [FontScaleCap].
-            val currentDensity = LocalDensity.current
-            val nativeDensity = android.util.DisplayMetrics.DENSITY_DEVICE_STABLE / 160f
-            val maxDensity = nativeDensity * 1.1f
-            val clampedDensity = Density(
-                density = currentDensity.density.coerceAtMost(maxDensity),
-                fontScale = currentDensity.fontScale
-            )
-            CompositionLocalProvider(
-                LocalDensity provides clampedDensity,
-                LocalAppDarkTheme provides darkTheme,
-            ) {
-                content()
-            }
+            content()
         }
     }
 }

@@ -82,11 +82,10 @@ fun TabScreenHeader(
         FontScaleCap {
             Text(
                 text = title,
-                style = when {
-                    com.zkcarl.zhitang.ui.theme.isAppStyleApple() ->
-                        MaterialTheme.typography.displaySmall
-                    compact -> MaterialTheme.typography.headlineSmall
-                    else -> MaterialTheme.typography.headlineLarge
+                style = if (compact) {
+                    MaterialTheme.typography.headlineSmall
+                } else {
+                    MaterialTheme.typography.headlineLarge
                 },
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = titleModifier.semantics { heading() },

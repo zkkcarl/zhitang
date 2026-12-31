@@ -70,9 +70,7 @@ internal fun LazyListScope.settingsHomeSection(
         // MORE has no section label — without top pad it kisses the previous group's
         // bottom radii and leaves grey "ear" crescents at the sides.
         val topPad = if (section == SettingsHomeSection.MORE) SpaceV3.section else 0.dp
-        val groupShape = RoundedCornerShape(
-            com.zkcarl.zhitang.ui.theme.lookGroupedRadius()
-        )
+        val groupShape = RoundedCornerShape(ShapesV3.card)
         Column(
             modifier = Modifier
                 .padding(top = topPad)
@@ -114,18 +112,13 @@ internal fun SettingsHomeCatalog.sectionLabel(section: SettingsHomeSection): Int
     sectionPath(section).first()
 
 @Composable
-private fun sectionTone(section: SettingsHomeSection): Color {
-    if (com.zkcarl.zhitang.ui.theme.isAppStyleApple()) {
-        return MaterialTheme.colorScheme.primary
-    }
-    return when (section) {
-        SettingsHomeSection.GENERAL,
-        SettingsHomeSection.CORE,
-        SettingsHomeSection.DEVICES -> MaterialTheme.colorScheme.primary
-        SettingsHomeSection.DISPLAY -> MaterialTheme.colorScheme.secondary
-        SettingsHomeSection.SHARING -> MaterialTheme.colorScheme.tertiary
-        SettingsHomeSection.MORE -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+private fun sectionTone(section: SettingsHomeSection): Color = when (section) {
+    SettingsHomeSection.GENERAL,
+    SettingsHomeSection.CORE,
+    SettingsHomeSection.DEVICES -> MaterialTheme.colorScheme.primary
+    SettingsHomeSection.DISPLAY -> MaterialTheme.colorScheme.secondary
+    SettingsHomeSection.SHARING -> MaterialTheme.colorScheme.tertiary
+    SettingsHomeSection.MORE -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private fun cardPosition(index: Int, size: Int): CardPosition = when {

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zkcarl.zhitang.ui.symbols.Symbols
+import com.zkcarl.zhitang.ui.theme.AppTokensV3
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.v3GroupedCellColor
 import com.zkcarl.zhitang.ui.isAppInDarkTheme
@@ -53,7 +54,7 @@ fun WizardChoiceCard(
     val borderColor by animateColorAsState(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            else -> com.zkcarl.zhitang.ui.theme.lookHairline()
+            else -> if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight
         },
         animationSpec = tween(250),
         label = "wizardChoiceBorder",
@@ -63,9 +64,7 @@ fun WizardChoiceCard(
         animationSpec = tween(180),
         label = "wizardChoiceCheck",
     )
-    val shape = RoundedCornerShape(
-        com.zkcarl.zhitang.ui.theme.lookCardRadius()
-    )
+    val shape = RoundedCornerShape(ShapesV3.card)
 
     Surface(
         modifier = modifier.fillMaxWidth(),

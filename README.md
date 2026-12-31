@@ -78,9 +78,9 @@ gh release create 1.2.99 ^
 
 见 `desktop-float/README.md`。
 
-## 设计指导思想
+## 设计说明
 
-合集在 [`docs/design/awesome-design-md/`](docs/design/awesome-design-md/)，改编说明在根目录 [`DESIGN.md`](DESIGN.md)。设置 → 通用 → 外观风格 可在玻璃（V3）、液态玻璃、暖纸（MD）与 Apple 羊皮纸之间切换。
+当前界面是玻璃外观（V3）。说明在根目录 [`DESIGN.md`](DESIGN.md)。
 
 ## 说明
 

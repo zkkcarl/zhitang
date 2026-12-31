@@ -44,7 +44,6 @@ import androidx.compose.material3.Text
 import com.zkcarl.zhitang.ui.theme.AppElevation
 import com.zkcarl.zhitang.ui.theme.AppSpace
 import com.zkcarl.zhitang.ui.theme.ShapesV3
-import com.zkcarl.zhitang.ui.theme.appleReadingTile
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
 import com.zkcarl.zhitang.ui.util.softPress
 import com.zkcarl.zhitang.ui.util.toSharedGlucosePoint
@@ -321,13 +320,7 @@ fun DashboardCombinedHeader(
     val isLandscape = adaptiveMetrics.isLandscape
     // Spotlight uses the same paper radius as other cards — oversized hero radius felt promotional.
     // Glass chrome is applied on the hero/sensor modifiers.
-    val paperShape = RoundedCornerShape(
-        if (spotlight && com.zkcarl.zhitang.ui.theme.isAppStyleApple()) {
-            com.zkcarl.zhitang.ui.theme.ShapesApple.tile
-        } else {
-            com.zkcarl.zhitang.ui.theme.lookCardRadius()
-        }
-    )
+    val paperShape = RoundedCornerShape(ShapesV3.card)
 
     // 1. Resolve Values from the coherent glucose UI snapshot (unit / thresholds /
     // reading bump the same revision). Fallback only when the caller omitted it.
@@ -558,13 +551,7 @@ fun DashboardCombinedHeader(
                 onClick = onHeroClick,
                 onLongClick = { showLastFramesSheet = true },
                 onAddSensorClick = onAddSensorClick,
-                modifier = cardModifier.then(
-                    if (com.zkcarl.zhitang.ui.theme.isAppStyleApple()) {
-                        Modifier.appleReadingTile(heroShape)
-                    } else {
-                        Modifier.v3GlassChrome(heroShape)
-                    }
-                ),
+                modifier = cardModifier.then(Modifier.v3GlassChrome(heroShape)),
                 elevation = 0.dp,
             )
         }
@@ -594,13 +581,7 @@ fun DashboardCombinedHeader(
                 shape = sensorShape,
                 onClick = onSensorCardClick,
                 onQuietWindowClick = onQuietWindowClick,
-                modifier = panelModifier.then(
-                    if (com.zkcarl.zhitang.ui.theme.isAppStyleApple()) {
-                        Modifier.appleReadingTile(sensorShape)
-                    } else {
-                        Modifier.v3GlassChrome(sensorShape)
-                    }
-                ),
+                modifier = panelModifier.then(Modifier.v3GlassChrome(sensorShape)),
             )
         }
 
@@ -1209,25 +1190,14 @@ private fun SpotlightHeroReadingContent(
 ) {
     val caption = trendCaptionZh(reading.trend.state)
     val delta = reading.deltaText?.takeIf { it.isNotEmpty() }
-    val apple = com.zkcarl.zhitang.ui.theme.isAppStyleApple()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(layout.contentPadding)
-            .padding(vertical = if (apple) 20.dp else 0.dp),
-        verticalArrangement = Arrangement.spacedBy(if (apple) 8.dp else 2.dp),
-        horizontalAlignment = if (apple) Alignment.CenterHorizontally else Alignment.Start,
+            .padding(layout.contentPadding),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (apple) {
-            Text(
-                text = reading.unitLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = textTertiary(),
-                maxLines = 1,
-            )
-        }
         Row(
-            modifier = if (apple) Modifier else Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(layout.clusterGap),
         ) {
@@ -1236,15 +1206,13 @@ private fun SpotlightHeroReadingContent(
                 reading = reading,
                 deltaText = null,
             )
-            if (!apple) {
-                Text(
-                    text = reading.unitLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = textTertiary(),
-                    maxLines = 1,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
+            Text(
+                text = reading.unitLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = textTertiary(),
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
             com.zkcarl.zhitang.ui.components.TrendIndicator(
                 trendResult = reading.trend,
                 modifier = Modifier
@@ -1252,40 +1220,30 @@ private fun SpotlightHeroReadingContent(
                     .size(layout.trendIconSize),
                 color = reading.arrowColor,
             )
-            if (!apple) {
-                Spacer(modifier = Modifier.weight(1f))
-                if (caption.isNotEmpty() || delta != null) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.padding(bottom = 3.dp),
-                    ) {
-                        if (caption.isNotEmpty()) {
-                            Text(
-                                text = caption,
-                                style = MaterialTheme.typography.trendCaption,
-                                color = textTertiary(),
-                                maxLines = 1,
-                            )
-                        }
-                        if (delta != null) {
-                            Text(
-                                text = delta,
-                                style = MaterialTheme.typography.trendCaption.copy(fontFeatureSettings = "tnum, lnum"),
-                                color = textTertiary(),
-                                maxLines = 1,
-                            )
-                        }
+            Spacer(modifier = Modifier.weight(1f))
+            if (caption.isNotEmpty() || delta != null) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                ) {
+                    if (caption.isNotEmpty()) {
+                        Text(
+                            text = caption,
+                            style = MaterialTheme.typography.trendCaption,
+                            color = textTertiary(),
+                            maxLines = 1,
+                        )
+                    }
+                    if (delta != null) {
+                        Text(
+                            text = delta,
+                            style = MaterialTheme.typography.trendCaption.copy(fontFeatureSettings = "tnum, lnum"),
+                            color = textTertiary(),
+                            maxLines = 1,
+                        )
                     }
                 }
             }
-        }
-        if (apple && (caption.isNotEmpty() || delta != null)) {
-            Text(
-                text = listOfNotNull(caption.takeIf { it.isNotEmpty() }, delta).joinToString("  "),
-                style = MaterialTheme.typography.bodyLarge,
-                color = textSecondary(),
-                maxLines = 1,
-            )
         }
         reading.rangeText?.let { range ->
             Text(

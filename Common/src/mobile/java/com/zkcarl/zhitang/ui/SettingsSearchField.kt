@@ -53,22 +53,15 @@ internal fun SettingsSearchField(
     val focusManager = LocalFocusManager.current
     val clearLabel = stringResource(R.string.settings_search_clear)
     val dark = isAppInDarkTheme()
-    val glassField = dark || com.zkcarl.zhitang.ui.theme.isAppStyleLiquid()
-    val shape = RoundedCornerShape(
-        if (com.zkcarl.zhitang.ui.theme.isAppStyleLiquid()) {
-            com.zkcarl.zhitang.ui.theme.ShapesLiquid.control
-        } else {
-            ShapesV3.control
-        },
-    )
+    val shape = RoundedCornerShape(ShapesV3.control)
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (glassField) Modifier.v3GlassChrome(shape) else Modifier.v3LightCardLift(shape)),
+            .then(if (dark) Modifier.v3GlassChrome(shape) else Modifier.v3LightCardLift(shape)),
         shape = shape,
-        color = if (glassField) Color.Transparent else scheme.surfaceContainerLow,
-        border = if (glassField) null else BorderStroke(0.5.dp, scheme.outline),
+        color = if (dark) Color.Transparent else scheme.surfaceContainerLow,
+        border = if (dark) null else BorderStroke(0.5.dp, scheme.outline),
     ) {
         SearchBarDefaults.InputField(
             query = query,

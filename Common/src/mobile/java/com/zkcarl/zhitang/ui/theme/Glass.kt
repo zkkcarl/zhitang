@@ -40,39 +40,7 @@ object GlassTokens {
     @Composable
     @ReadOnlyComposable
     fun recipe(dark: Boolean = isAppInDarkTheme()): Recipe =
-        if (isQuietLook()) {
-            Recipe(
-                fill = lookSurface(dark),
-                sheenTop = Color.Transparent,
-                sheenBottom = Color.Transparent,
-                rim = when {
-                    isAppStyleApple() && dark -> AppTokensApple.hairlineDark
-                    isAppStyleApple() -> AppTokensApple.hairlineLight
-                    dark -> AppTokensMd.hairlineDark
-                    else -> AppTokensMd.hairlineLight
-                },
-                blurRadiusPx = 0,
-                dimAmount = 0.40f,
-            )
-        } else if (isAppStyleLiquid() && dark) {
-            Recipe(
-                fill = AppTokensLiquid.overlayDark,
-                sheenTop = Color(0x88FFFFFF),
-                sheenBottom = Color(0x14FFFFFF),
-                rim = AppTokensLiquid.hairlineDark,
-                blurRadiusPx = 52,
-                dimAmount = 0.36f,
-            )
-        } else if (isAppStyleLiquid()) {
-            Recipe(
-                fill = AppTokensLiquid.overlayLight,
-                sheenTop = Color(0xCCFFFFFF),
-                sheenBottom = Color(0x33FFFFFF),
-                rim = AppTokensLiquid.hairlineLight,
-                blurRadiusPx = 56,
-                dimAmount = 0.22f,
-            )
-        } else if (dark) {
+        if (dark) {
             Recipe(
                 fill = AppTokensV3.surface2Dark.copy(alpha = 0.80f),
                 sheenTop = Color(0x66FFFFFF),
@@ -185,7 +153,7 @@ fun rememberDialogGlassBlur(enabled: Boolean = true) {
 fun rememberV3WindowBackdropBlur(enabled: Boolean = true) {
     val dark = isAppInDarkTheme()
     rememberWindowBackdropBlur(
-        enabled = enabled && !isQuietLook(),
+        enabled = enabled,
         blurRadiusPx = if (dark) 36 else 40,
         dimAmount = if (dark) 0.28f else 0.18f,
     )

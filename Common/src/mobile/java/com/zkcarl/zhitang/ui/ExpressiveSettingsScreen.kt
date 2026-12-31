@@ -106,8 +106,6 @@ fun ExpressiveSettingsScreen(
     navController: NavController,
     themeMode: ThemeMode,
     onThemeChanged: (ThemeMode) -> Unit,
-    appStyle: com.zkcarl.zhitang.ui.theme.AppStyle = com.zkcarl.zhitang.ui.theme.AppStyle.V3,
-    onAppStyleChanged: (com.zkcarl.zhitang.ui.theme.AppStyle) -> Unit = {},
     viewModel: DashboardViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -192,7 +190,6 @@ fun ExpressiveSettingsScreen(
     // Dialog states (infrequent backup / danger dialogs live on DataManagementSettingsScreen)
     var showUnitDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
-    var showAppStyleDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showSealGraceDialog by remember { mutableStateOf(false) }
 
@@ -278,14 +275,6 @@ fun ExpressiveSettingsScreen(
         ThemeMode.LIGHT -> stringResource(R.string.theme_light)
         ThemeMode.DARK -> stringResource(R.string.theme_dark)
     }
-    val appStyleLabel = stringResource(
-        when (appStyle) {
-            com.zkcarl.zhitang.ui.theme.AppStyle.MD -> R.string.app_style_md
-            com.zkcarl.zhitang.ui.theme.AppStyle.APPLE -> R.string.app_style_apple
-            com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID -> R.string.app_style_liquid
-            else -> R.string.app_style_v3
-        }
-    )
     val graphSmoothingLabel = if (chartSmoothingMinutes <= 0) {
         stringResource(R.string.settings_smoothing_off_desc)
     } else {
@@ -330,7 +319,6 @@ fun ExpressiveSettingsScreen(
                 SettingsSearchAction.THEME -> showThemeDialog = true
                 SettingsSearchAction.LANGUAGE -> showLanguageDialog = true
                 SettingsSearchAction.UNIT -> showUnitDialog = true
-                SettingsSearchAction.APP_STYLE -> showAppStyleDialog = true
                 SettingsSearchAction.KEEP_DISPLAYED_VALUES -> showSealGraceDialog = true
                 SettingsSearchAction.BACKUPS,
                 SettingsSearchAction.EXPORT,
@@ -409,10 +397,6 @@ fun ExpressiveSettingsScreen(
             subtitle = themeLabel,
             iconOverride = if (themeMode == ThemeMode.LIGHT) Symbols.LightMode else Symbols.DarkMode,
             onClick = { showThemeDialog = true }
-        ),
-        "app_style" to SettingsHomeBinding.Nav(
-            subtitle = appStyleLabel,
-            onClick = { showAppStyleDialog = true }
         ),
         "language" to SettingsHomeBinding.Nav(subtitle = currentLangName, onClick = { showLanguageDialog = true }),
         "alerts" to SettingsHomeBinding.NavSwitch(
@@ -566,13 +550,11 @@ fun ExpressiveSettingsScreen(
                     config = restrictedState.config,
                     themeIcon = if (themeMode == ThemeMode.LIGHT) Symbols.LightMode else Symbols.DarkMode,
                     themeLabel = themeLabel,
-                    appStyleLabel = appStyleLabel,
                     languageLabel = currentLangName,
                     alertsEnabled = alertsMasterEnabled,
                     floatingAllowed = floatingOverlayAllowed,
                     lockScreenEnabled = aodServiceEnabled,
                     onTheme = { showThemeDialog = true },
-                    onAppStyle = { showAppStyleDialog = true },
                     onLanguage = { showLanguageDialog = true },
                     onOpen = { route -> navController.navigate(route) },
                 )
@@ -674,11 +656,6 @@ fun ExpressiveSettingsScreen(
         context.findActivity()?.hardRestart() 
     }, { showUnitDialog = false })
     if (showThemeDialog) ThemePickerDialog(themeMode, { onThemeChanged(it); showThemeDialog = false }, { showThemeDialog = false })
-    if (showAppStyleDialog) AppStylePickerDialog(
-        current = appStyle,
-        onSelect = { onAppStyleChanged(it); showAppStyleDialog = false },
-        onDismiss = { showAppStyleDialog = false },
-    )
     if (showLanguageDialog) LanguagePickerDialog { showLanguageDialog = false }
 }
 
@@ -792,31 +769,6 @@ private fun UnitPickerDialog(isMmol: Boolean, onSelect: (Int) -> Unit, onDismiss
             stringResource(R.string.settings_unit_mmol_option) to 1,
         ),
         selected = if (isMmol) 1 else 2,
-        onSelect = onSelect,
-        onDismiss = onDismiss,
-    )
-}
-
-@Composable
-private fun AppStylePickerDialog(
-    current: com.zkcarl.zhitang.ui.theme.AppStyle,
-    onSelect: (com.zkcarl.zhitang.ui.theme.AppStyle) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    SingleChoiceDialog(
-        title = stringResource(R.string.choose_app_style),
-        options = listOf(
-            stringResource(R.string.app_style_v3) to com.zkcarl.zhitang.ui.theme.AppStyle.V3,
-            stringResource(R.string.app_style_liquid) to com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID,
-            stringResource(R.string.app_style_md) to com.zkcarl.zhitang.ui.theme.AppStyle.MD,
-            stringResource(R.string.app_style_apple) to com.zkcarl.zhitang.ui.theme.AppStyle.APPLE,
-        ),
-        selected = when (current) {
-            com.zkcarl.zhitang.ui.theme.AppStyle.MD -> com.zkcarl.zhitang.ui.theme.AppStyle.MD
-            com.zkcarl.zhitang.ui.theme.AppStyle.APPLE -> com.zkcarl.zhitang.ui.theme.AppStyle.APPLE
-            com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID -> com.zkcarl.zhitang.ui.theme.AppStyle.LIQUID
-            else -> com.zkcarl.zhitang.ui.theme.AppStyle.V3
-        },
         onSelect = onSelect,
         onDismiss = onDismiss,
     )

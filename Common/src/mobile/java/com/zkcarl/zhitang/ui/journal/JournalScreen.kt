@@ -244,9 +244,7 @@ fun JournalScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                com.zkcarl.zhitang.ui.theme.lookPageFill(MaterialTheme.colorScheme.background),
-            )
+            .background(MaterialTheme.colorScheme.background)
             .then(if (useStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
     ) {
         LazyColumn(

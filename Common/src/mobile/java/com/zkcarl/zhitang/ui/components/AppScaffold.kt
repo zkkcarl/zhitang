@@ -19,10 +19,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
 import com.zkcarl.zhitang.ui.theme.LocalAppScaffoldAppliedChromeBottom
 import com.zkcarl.zhitang.ui.theme.LocalMainChromeBottomInset
 import com.zkcarl.zhitang.ui.theme.LocalV3GlassElevated
@@ -93,11 +91,6 @@ fun AppScaffold(
             snackbarHost = snackbarHost,
             floatingActionButton = floatingActionButton,
             contentWindowInsets = resolvedInsets,
-            containerColor = if (com.zkcarl.zhitang.ui.theme.isAppStyleLiquid()) {
-                Color.Transparent
-            } else {
-                MaterialTheme.colorScheme.background
-            },
         ) { padding ->
             val layoutDir = LocalLayoutDirection.current
             val adjustedPadding = PaddingValues(

@@ -105,22 +105,6 @@
 
     <string name="theme_title">主题</string>
 
-    <string name="app_style_title">外观风格</string>
-
-    <string name="app_style_v2">经典（V2）</string>
-
-    <string name="app_style_v3">玻璃（V3）</string>
-
-    <string name="app_style_md">暖纸（MD）</string>
-
-    <string name="app_style_apple">Apple 羊皮纸</string>
-
-    <string name="app_style_liquid">液态玻璃</string>
-
-    <string name="app_style_desc">在玻璃、液态玻璃、暖纸与 Apple 羊皮纸之间切换。</string>
-
-    <string name="choose_app_style">选择外观</string>
-
     <string name="threshold">阈值</string>
 
     <string name="trend_falling">血糖趋势下降了 %1$s%%。</string>

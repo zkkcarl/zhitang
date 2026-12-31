@@ -11,12 +11,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.zkcarl.zhitang.ui.isAppInDarkTheme
+import com.zkcarl.zhitang.ui.theme.AppTokensV3
 
 @Composable
 fun CompactSheetDragHandle(
     modifier: Modifier = Modifier
 ) {
-    val color = com.zkcarl.zhitang.ui.theme.lookHairline().copy(alpha = 0.65f)
+    val dark = isAppInDarkTheme()
+    val color = (if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight)
+        .copy(alpha = 0.65f)
     Box(
         modifier = modifier
             .fillMaxWidth()

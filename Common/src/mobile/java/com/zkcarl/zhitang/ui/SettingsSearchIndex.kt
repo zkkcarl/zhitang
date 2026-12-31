@@ -14,7 +14,7 @@ import com.zkcarl.zhitang.ui.symbols.Symbols
 
 /** Something on the Settings tab itself that opens a dialog or sheet rather than a screen. */
 internal enum class SettingsSearchAction {
-    THEME, LANGUAGE, UNIT, APP_STYLE, KEEP_DISPLAYED_VALUES, BACKUPS, EXPORT, IMPORT,
+    THEME, LANGUAGE, UNIT, KEEP_DISPLAYED_VALUES, BACKUPS, EXPORT, IMPORT,
     RESTART, CLEAR_HISTORY, FACTORY_RESET,
 }
 
@@ -322,8 +322,6 @@ internal object SettingsSearchIndex {
             terms = listOf("mg/dL", "mmol/L")),
         SettingsSearchEntry(R.string.theme_title, GENERAL, Symbols.DarkMode, P, action(SettingsSearchAction.THEME),
             keywords = listOf(R.string.theme_light, R.string.theme_dark)),
-        SettingsSearchEntry(R.string.app_style_title, GENERAL, Symbols.Palette, P, action(SettingsSearchAction.APP_STYLE),
-            keywords = listOf(R.string.app_style_v3, R.string.app_style_liquid, R.string.app_style_md, R.string.app_style_apple, R.string.app_style_desc)),
         SettingsSearchEntry(R.string.languagename, GENERAL, Symbols.Language, P, action(SettingsSearchAction.LANGUAGE)),
         SettingsSearchEntry(R.string.settings_data_management_title, DATA_MGMT, Symbols.FolderOpen, N,
             route(SettingsRoutes.DATA_MANAGEMENT), keywords = listOf(R.string.settings_data_management_desc)),
