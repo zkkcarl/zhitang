@@ -51,7 +51,7 @@ object GlassTokens {
             )
         } else {
             Recipe(
-                fill = AppTokensV2.glassLight,
+                fill = Color(0xC2FFFFFF),
                 sheenTop = Color(0xB3FFFFFF),
                 sheenBottom = Color(0x22FFFFFF),
                 rim = Color(0xF2FFFFFF),

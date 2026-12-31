@@ -33,8 +33,8 @@ import com.zkcarl.zhitang.ui.settings.LAB_PHONE_BROADCAST_ADVANCED
 import com.zkcarl.zhitang.ui.settings.labFlag
 
 /**
- * Same-phone glucose broadcast formats. Health Connect and network destinations
- * (Nightscout, Mirror, …) each have their own screen on the Settings tab.
+ * Same-phone glucose broadcast formats. Health Connect stays on the Settings tab;
+ * Nightscout, Mirror, and the other network destinations live on Share and follow.
  */
 @Composable
 fun PhoneAppsSettingsScreen(

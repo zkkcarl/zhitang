@@ -123,21 +123,20 @@ fun Modifier.v3ChromeBlur(
     val dark = isAppInDarkTheme()
     val elevated = LocalV3GlassElevated.current
     val style = rememberV3ChromeBlurStyle(elevated = elevated)
-    // Under-blur wash so regular tint (~0.73/0.80) still hides busy scroll-under noise.
-    // Alpha ≈ 0.22 dark / 0.28 light; home chrome keeps a clear stack.
+    // Under-blur wash so busy scroll-under noise stays readable without turning the bar solid.
     val wash = when {
         elevated && dark -> AppTokensV3.surface1Dark.copy(alpha = 0.22f)
-        elevated -> AppTokensV3.surface1Light.copy(alpha = 0.72f)
+        elevated -> AppTokensV3.surface1Light.copy(alpha = 0.38f)
         dark -> null
-        else -> AppTokensV3.bgLight.copy(alpha = 0.58f)
+        else -> AppTokensV3.bgLight.copy(alpha = 0.22f)
     }
     val sheen = when {
         elevated && dark -> Color(0x55FFFFFF)
-        elevated -> Color(0x33FFFFFF)
+        elevated -> Color(0x4DFFFFFF)
         dark -> Color(0x48FFFFFF)
-        else -> Color(0x22FFFFFF)
+        else -> Color(0x3DFFFFFF)
     }
-    val rim = if (dark) AppTokensV3.hairlineDark else AppTokensV3.hairlineLight
+    val rim = if (dark) AppTokensV3.hairlineDark else Color(0x332E4058)
     this
         .then(if (wash != null) Modifier.background(wash, shape) else Modifier)
         .hazeBlur(

@@ -3,7 +3,6 @@ package com.zkcarl.zhitang.ui
 import com.zkcarl.zhitang.ui.theme.paperButtonShapes
 import com.zkcarl.zhitang.ui.theme.paperIconButtonShapes
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.zkcarl.zhitang.ui.theme.v3LightCardLift
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -33,11 +33,9 @@ import com.zkcarl.zhitang.ui.components.settingsRowGroupArrangement
 import com.zkcarl.zhitang.ui.components.IconButtonTooltip
 import com.zkcarl.zhitang.ui.components.SectionLabel
 import com.zkcarl.zhitang.ui.components.SettingsItem
-import com.zkcarl.zhitang.ui.isAppInDarkTheme
 import com.zkcarl.zhitang.ui.symbols.Symbols
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
-import com.zkcarl.zhitang.ui.theme.v3LightCardLift
 
 /**
  * The search field under the Settings title. It filters in place: the tab's groups give way
@@ -52,16 +50,14 @@ internal fun SettingsSearchField(
 ) {
     val focusManager = LocalFocusManager.current
     val clearLabel = stringResource(R.string.settings_search_clear)
-    val dark = isAppInDarkTheme()
     val shape = RoundedCornerShape(ShapesV3.control)
-    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (dark) Modifier.v3GlassChrome(shape) else Modifier.v3LightCardLift(shape)),
+            .v3GlassChrome(shape),
         shape = shape,
-        color = if (dark) Color.Transparent else scheme.surfaceContainerLow,
-        border = if (dark) null else BorderStroke(0.5.dp, scheme.outline),
+        color = Color.Transparent,
+        border = null,
     ) {
         SearchBarDefaults.InputField(
             query = query,

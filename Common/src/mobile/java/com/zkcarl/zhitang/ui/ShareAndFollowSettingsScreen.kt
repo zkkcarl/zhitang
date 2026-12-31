@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +36,7 @@ import com.zkcarl.zhitang.ui.components.AppScaffold
 import com.zkcarl.zhitang.ui.components.settingsRowGroupArrangement
 import com.zkcarl.zhitang.ui.components.AppTopBar
 import com.zkcarl.zhitang.ui.components.CardPosition
+import com.zkcarl.zhitang.ui.components.SectionLabel
 import com.zkcarl.zhitang.ui.components.SettingsItem
 import com.zkcarl.zhitang.ui.components.scrollsUnderTopBar
 import com.zkcarl.zhitang.ui.symbols.Symbols
@@ -78,7 +78,7 @@ fun ShareAndFollowSettingsScreen(
         ShareFollowHubVisibility.showClarity(context)
     }
 
-    val outboundEntries = remember(showDexcomShare, showMqAccount, showLibreView, showClarity) {
+    val cloudEntries = remember(showDexcomShare, showMqAccount, showLibreView, showClarity) {
         buildList {
             add(
                 HubNavEntry(
@@ -119,22 +119,6 @@ fun ShareAndFollowSettingsScreen(
                     )
                 )
             }
-            add(
-                HubNavEntry(
-                    R.string.outbound_api_title,
-                    R.string.outbound_api_desc,
-                    Symbols.WebhookFilled,
-                    ShareFollowRoutes.OUTBOUND_API,
-                )
-            )
-            add(
-                HubNavEntry(
-                    R.string.webserver,
-                    R.string.settings_webserver_desc,
-                    Symbols.Dns,
-                    ShareFollowRoutes.WEB_SERVER,
-                )
-            )
             if (showLibreView) {
                 add(
                     HubNavEntry(
@@ -146,6 +130,23 @@ fun ShareAndFollowSettingsScreen(
                 )
             }
         }
+    }
+
+    val localEntries = remember {
+        listOf(
+            HubNavEntry(
+                R.string.outbound_api_title,
+                R.string.outbound_api_desc,
+                Symbols.WebhookFilled,
+                ShareFollowRoutes.OUTBOUND_API,
+            ),
+            HubNavEntry(
+                R.string.webserver,
+                R.string.settings_webserver_desc,
+                Symbols.Dns,
+                ShareFollowRoutes.WEB_SERVER,
+            ),
+        )
     }
 
     val followEntries = remember {
@@ -178,8 +179,6 @@ fun ShareAndFollowSettingsScreen(
         )
     }
 
-    val entries = if (selectedTab == 0) outboundEntries else followEntries
-
     AppScaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
@@ -210,40 +209,86 @@ fun ShareAndFollowSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            verticalArrangement = settingsRowGroupArrangement(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // Phone apps sit above the outbound/follow tabs: same "who sees my glucose" hub.
-            item(key = "phone_apps") {
-                SettingsItem(
-                    title = stringResource(R.string.settings_phone_apps_title),
-                    subtitle = stringResource(R.string.settings_phone_apps_desc),
-                    icon = Symbols.PhoneAndroidFilled,
-                    iconTint = sharingColor,
-                    position = CardPosition.SINGLE,
-                    onClick = { navController.navigate(ShareFollowRoutes.PHONE_APPS) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                )
-            }
-            itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
-                val position = when {
-                    entries.size == 1 -> CardPosition.SINGLE
-                    index == 0 -> CardPosition.TOP
-                    index == entries.lastIndex -> CardPosition.BOTTOM
-                    else -> CardPosition.MIDDLE
+            if (selectedTab == 0) {
+                item(key = "on_phone_label") {
+                    SectionLabel(stringResource(R.string.share_and_follow_on_phone_section), topPadding = 8.dp)
                 }
-                SettingsItem(
-                    title = stringResource(entry.titleRes),
-                    subtitle = stringResource(entry.subtitleRes),
-                    icon = entry.icon,
-                    iconTint = sharingColor,
-                    position = position,
-                    onClick = { navController.navigate(entry.route) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                item(key = "on_phone") {
+                    val showHealthConnect = PhoneAppsSettings.healthConnectSupported
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = settingsRowGroupArrangement(),
+                    ) {
+                        SettingsItem(
+                            title = stringResource(R.string.settings_phone_apps_title),
+                            subtitle = stringResource(R.string.settings_phone_apps_desc),
+                            icon = Symbols.PhoneAndroidFilled,
+                            iconTint = sharingColor,
+                            position = if (showHealthConnect) CardPosition.TOP else CardPosition.SINGLE,
+                            onClick = { navController.navigate(ShareFollowRoutes.PHONE_APPS) },
+                        )
+                        if (showHealthConnect) {
+                            SettingsItem(
+                                title = stringResource(R.string.health_connect_title),
+                                subtitle = stringResource(R.string.settings_health_connect_desc),
+                                icon = Symbols.HealthAndSafetyFilled,
+                                iconTint = sharingColor,
+                                position = CardPosition.BOTTOM,
+                                onClick = { navController.navigate(ShareFollowRoutes.HEALTH_CONNECT) },
+                            )
+                        }
+                    }
+                }
+                item(key = "cloud_label") {
+                    SectionLabel(stringResource(R.string.share_and_follow_cloud_section))
+                }
+                item(key = "cloud") {
+                    HubNavGroup(cloudEntries, sharingColor, navController)
+                }
+                item(key = "local_label") {
+                    SectionLabel(stringResource(R.string.share_and_follow_local_section))
+                }
+                item(key = "local") {
+                    HubNavGroup(localEntries, sharingColor, navController)
+                }
+            } else {
+                item(key = "follow") {
+                    HubNavGroup(followEntries, sharingColor, navController)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun HubNavGroup(
+    entries: List<HubNavEntry>,
+    sharingColor: androidx.compose.ui.graphics.Color,
+    navController: NavController,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = settingsRowGroupArrangement(),
+    ) {
+        entries.forEachIndexed { index, entry ->
+            val position = when {
+                entries.size == 1 -> CardPosition.SINGLE
+                index == 0 -> CardPosition.TOP
+                index == entries.lastIndex -> CardPosition.BOTTOM
+                else -> CardPosition.MIDDLE
+            }
+            SettingsItem(
+                title = stringResource(entry.titleRes),
+                subtitle = stringResource(entry.subtitleRes),
+                icon = entry.icon,
+                iconTint = sharingColor,
+                position = position,
+                onClick = { navController.navigate(entry.route) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

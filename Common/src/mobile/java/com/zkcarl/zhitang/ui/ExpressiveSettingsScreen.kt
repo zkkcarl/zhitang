@@ -160,10 +160,7 @@ fun ExpressiveSettingsScreen(
         mutableStateOf(android.provider.Settings.canDrawOverlays(context))
     }
     var aodServiceEnabled by remember { mutableStateOf(isAodAccessibilityEnabled(context)) }
-    val insulinPensEnabled by com.zkcarl.zhitang.InsulinPenManager.enabled.collectAsStateWithLifecycle()
     val licenseStatus by com.zkcarl.zhitang.license.LicenseManager.status.collectAsStateWithLifecycle()
-    var nightscoutActive by remember { mutableStateOf(isNightscoutActive(context)) }
-    var webServerActive by remember { mutableStateOf(PhoneAppsSettings.webServerEnabled()) }
     var healthConnectEnabled by remember { mutableStateOf(PhoneAppsSettings.healthConnectEnabled()) }
     var otherTrendConsumer by remember { mutableStateOf(PhoneAppsSettings.hasOtherTrendConsumer()) }
 
@@ -176,8 +173,6 @@ fun ExpressiveSettingsScreen(
                 com.zkcarl.zhitang.license.LicenseManager.refresh(context)
                 floatingOverlayAllowed = android.provider.Settings.canDrawOverlays(context)
                 aodServiceEnabled = isAodAccessibilityEnabled(context)
-                nightscoutActive = isNightscoutActive(context)
-                webServerActive = PhoneAppsSettings.webServerEnabled()
                 healthConnectEnabled = PhoneAppsSettings.healthConnectEnabled()
                 otherTrendConsumer = PhoneAppsSettings.hasOtherTrendConsumer()
                 phoneBroadcastAdvanced = labFlag(context, LAB_PHONE_BROADCAST_ADVANCED)
@@ -368,24 +363,8 @@ fun ExpressiveSettingsScreen(
         if (healthConnectEnabled) R.string.settings_health_connect_on
         else R.string.settings_health_connect_desc
     )
-    val nightscoutLabel = stringResource(R.string.nightscout_desc)
-    val libreViewLabel = stringResource(R.string.libreview_desc)
-    val dexcomShareLabel = stringResource(R.string.dexcom_share_desc)
-    val clarityLabel = stringResource(R.string.clarity_desc)
-    val libre3Label = stringResource(R.string.libre3_managed_settings_desc)
-    val mqAccountLabel = stringResource(R.string.settings_mq_account_desc)
-    val mirrorLabel = stringResource(R.string.settings_mirror_desc)
-    val webServerLabel = stringResource(R.string.settings_webserver_desc)
-    val outboundApiLabel = stringResource(R.string.outbound_api_desc)
-    val mqFollowerLabel = stringResource(R.string.mq_follower_settings_subtitle)
-    val apiSourceLabel = stringResource(R.string.api_source_desc)
-    val watchSubtitle = stringResource(R.string.settings_watch_desc)
-    val xiaomiBandSubtitle = stringResource(R.string.xiaomi_band_page_desc)
-    val insulinPensSubtitle = stringResource(R.string.insulin_pens_desc)
-    val metersSubtitle = stringResource(R.string.glucose_meters_desc)
-    val ottaiSubtitle = stringResource(R.string.settings_ottai_desc)
-    val sensorConnectionSubtitle = stringResource(R.string.settings_sensor_connection_desc)
-    val readinessSubtitle = stringResource(R.string.cgm_readiness_settings_desc)
+    val shareFollowSubtitle = stringResource(R.string.share_and_follow_desc)
+    val devicesSubtitle = stringResource(R.string.settings_devices_hub_desc)
     val dataManagementSubtitle = stringResource(R.string.settings_data_management_desc)
     val alertsErrorTint = MaterialTheme.colorScheme.error
     val unitSubtitle = stringResource(
@@ -476,54 +455,12 @@ fun ExpressiveSettingsScreen(
         ),
         "phone_apps" to SettingsHomeBinding.Nav(subtitle = phoneAppsLabel, onClick = { navController.navigate(ShareFollowRoutes.PHONE_APPS) }),
         "health_connect" to SettingsHomeBinding.Nav(subtitle = healthConnectLabel, onClick = { navController.navigate(ShareFollowRoutes.HEALTH_CONNECT) }),
-        "nightscout" to SettingsHomeBinding.NavSwitch(
-            subtitle = nightscoutLabel,
-            checked = nightscoutActive,
-            onCheckedChange = {
-                setNightscoutActive(context, it)
-                nightscoutActive = it
-            },
-            onClick = { navController.navigate(ShareFollowRoutes.NIGHTSCOUT) },
-        ),
-        "libreview" to SettingsHomeBinding.Nav(subtitle = libreViewLabel, onClick = { navController.navigate(ShareFollowRoutes.LIBREVIEW) }),
-        "dexcom_share" to SettingsHomeBinding.Nav(subtitle = dexcomShareLabel, onClick = { navController.navigate(ShareFollowRoutes.DEXCOM_SHARE) }),
-        "clarity" to SettingsHomeBinding.Nav(subtitle = clarityLabel, onClick = { navController.navigate(ShareFollowRoutes.CLARITY) }),
-        "libre3" to SettingsHomeBinding.Nav(subtitle = libre3Label, onClick = { navController.navigate(ShareFollowRoutes.LIBRE3) }),
-        "mq_account" to SettingsHomeBinding.Nav(subtitle = mqAccountLabel, onClick = { navController.navigate(ShareFollowRoutes.MQ_ACCOUNT) }),
-        "mirror" to SettingsHomeBinding.Nav(subtitle = mirrorLabel, onClick = { navController.navigate(ShareFollowRoutes.MIRROR) }),
-        "webserver" to SettingsHomeBinding.NavSwitch(
-            subtitle = webServerLabel,
-            checked = webServerActive,
-            onCheckedChange = {
-                PhoneAppsSettings.setWebServerEnabled(it)
-                webServerActive = it
-            },
-            onClick = { navController.navigate(ShareFollowRoutes.WEB_SERVER) },
-        ),
-        "outbound_api" to SettingsHomeBinding.Nav(subtitle = outboundApiLabel, onClick = { navController.navigate(ShareFollowRoutes.OUTBOUND_API) }),
-        "mq_follower" to SettingsHomeBinding.Nav(subtitle = mqFollowerLabel, onClick = { navController.navigate(ShareFollowRoutes.MQ_FOLLOWER) }),
-        "api_source" to SettingsHomeBinding.Nav(subtitle = apiSourceLabel, onClick = { navController.navigate(ShareFollowRoutes.API_SOURCE) }),
-        "watch" to SettingsHomeBinding.Nav(subtitle = watchSubtitle, onClick = { navController.navigate(SettingsRoutes.WATCH) }),
-        "xiaomi_band" to SettingsHomeBinding.Nav(subtitle = xiaomiBandSubtitle, onClick = { navController.navigate(SettingsRoutes.XIAOMI_BAND) }),
-        "insulin_pens" to SettingsHomeBinding.NavSwitch(
-            subtitle = insulinPensSubtitle,
-            checked = insulinPensEnabled,
-            onCheckedChange = { com.zkcarl.zhitang.InsulinPenManager.setEnabled(it) },
-            onClick = { navController.navigate(SettingsRoutes.INSULIN_PENS) },
-        ),
-        "meters" to SettingsHomeBinding.Nav(subtitle = metersSubtitle, onClick = { navController.navigate(SettingsRoutes.GLUCOSE_METERS) }),
-        "ottai" to SettingsHomeBinding.Nav(subtitle = ottaiSubtitle, onClick = { navController.navigate(SettingsRoutes.OTTAI) }),
-        "sensor_connection" to SettingsHomeBinding.Nav(subtitle = sensorConnectionSubtitle, onClick = { navController.navigate(SettingsRoutes.SENSOR_CONNECTION) }),
-        "readiness" to SettingsHomeBinding.Nav(subtitle = readinessSubtitle, onClick = { navController.navigate(SettingsRoutes.CGM_READINESS) }),
+        "share_follow" to SettingsHomeBinding.Nav(subtitle = shareFollowSubtitle, onClick = { navController.navigate(ShareFollowRoutes.HUB) }),
+        "devices" to SettingsHomeBinding.Nav(subtitle = devicesSubtitle, onClick = { navController.navigate(SettingsRoutes.DEVICES) }),
         "data_management" to SettingsHomeBinding.Nav(subtitle = dataManagementSubtitle, onClick = { navController.navigate(SettingsRoutes.DATA_MANAGEMENT) }),
     ).filterKeys { id ->
         when (id) {
             "health_connect" -> PhoneAppsSettings.healthConnectSupported
-            "libreview" -> showLibreView
-            "dexcom_share" -> showDexcomShare
-            "clarity" -> showClarity
-            "libre3" -> showLibre3
-            "mq_account" -> showMqAccount
             else -> true
         }
     }

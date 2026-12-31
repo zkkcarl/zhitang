@@ -347,6 +347,22 @@
 
     <string name="settings_section_devices">Devices</string>
 
+    <string name="settings_devices_hub_title">Devices</string>
+
+    <string name="settings_devices_hub_desc">Watches, pens, meters, and sensor connection</string>
+
+    <string name="settings_devices_wear_section">Watches and bands</string>
+
+    <string name="settings_devices_care_section">Pens and meters</string>
+
+    <string name="settings_devices_sensor_section">Sensor</string>
+
+    <string name="share_and_follow_on_phone_section">On this phone</string>
+
+    <string name="share_and_follow_cloud_section">Cloud uploads</string>
+
+    <string name="share_and_follow_local_section">Local and API</string>
+
     <string name="settings_section_security">Security</string>
 
     <string name="settings_section_developer">Developer</string>

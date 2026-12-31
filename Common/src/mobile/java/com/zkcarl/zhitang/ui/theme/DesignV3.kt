@@ -367,9 +367,9 @@ fun Modifier.v3FloatingGlass(
     shape: Shape = RoundedCornerShape(ShapesV3.card),
 ): Modifier = composed {
     val dark = isAppInDarkTheme()
-    val fill = if (dark) AppTokensV3.surface2Dark.copy(alpha = 0.80f) else AppTokensV3.surface1Light
-    val sheen = if (dark) Color(0x66FFFFFF) else Color(0x33FFFFFF)
-    val rim = if (dark) Color(0x73FFFFFF) else AppTokensV3.hairlineLight
+    val fill = if (dark) AppTokensV3.surface2Dark.copy(alpha = 0.80f) else Color(0xD6FFFFFF)
+    val sheen = if (dark) Color(0x66FFFFFF) else Color(0x4DFFFFFF)
+    val rim = if (dark) Color(0x73FFFFFF) else Color(0x332E4058)
     this
         .v3LightCardLift(shape)
         .clip(shape)
@@ -411,20 +411,20 @@ fun Modifier.v3GlassChrome(
         dark -> AppTokensV3.bgDark.copy(alpha = 0.19f)
         else -> Color(0x14FFFFFF)
     }
-    // Light cards sit opaque white with a soft lift; dark cards keep frost.
+    // Light and dark cards both keep frost; elevated fill stays denser so busy lists stay readable.
     val fillSolid = when {
         elevated && dark -> AppTokensV3.surface1Dark.copy(alpha = 0.88f)
-        elevated -> AppTokensV3.surface1Light
+        elevated -> Color(0xE0FFFFFF)
         dark -> AppTokensV3.surface1Dark.copy(alpha = 0.72f)
-        else -> AppTokensV3.surface1Light
+        else -> Color(0xC2FFFFFF)
     }
     val sheen = when {
         elevated && dark -> Color(0x55FFFFFF)
-        elevated -> Color(0x28FFFFFF)
+        elevated -> Color(0x4DFFFFFF)
         dark -> Color(0x66FFFFFF)
-        else -> Color(0x22FFFFFF)
+        else -> Color(0x3DFFFFFF)
     }
-    val rim = if (dark) Color(0x55FFFFFF) else AppTokensV3.hairlineLight
+    val rim = if (dark) Color(0x55FFFFFF) else Color(0x332E4058)
     val sheenBrush = Brush.verticalGradient(
         colorStops = arrayOf(
             0f to sheen,
@@ -467,7 +467,7 @@ fun textTertiary(): Color = if (isAppInDarkTheme()) AppTokensV3.textTertiaryDark
 @Composable
 @ReadOnlyComposable
 fun v3GroupedCellColor(): Color =
-    if (isAppInDarkTheme()) AppTokensV3.surface1Dark else AppTokensV3.surface1Light
+    if (isAppInDarkTheme()) AppTokensV3.surface1Dark.copy(alpha = 0.78f) else Color(0xC7FFFFFF)
 
 /**
  * Modal sheet / dialog fill. When window backdrop blur is available (API 31+),

@@ -244,6 +244,17 @@ internal object SettingsHomeCatalog {
             searchable = false,
         ),
         SettingsHomeRowSpec(
+            id = "share_follow",
+            section = SettingsHomeSection.SHARING,
+            title = R.string.share_and_follow_title,
+            staticSubtitle = R.string.share_and_follow_desc,
+            icon = Symbols.Share,
+            tone = T,
+            route = ShareFollowRoutes.HUB,
+            searchKeywords = listOf(R.string.share_and_follow_desc),
+            searchTerms = listOf("Nightscout", "LibreView", "Dexcom", "Clarity", "follower", "webhook"),
+        ),
+        SettingsHomeRowSpec(
             id = "nightscout",
             section = SettingsHomeSection.SHARING,
             title = R.string.nightscout_settings_title,
@@ -252,6 +263,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.NIGHTSCOUT,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "libreview",
@@ -262,6 +274,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.LIBREVIEW,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "dexcom_share",
@@ -272,6 +285,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.DEXCOM_SHARE,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "clarity",
@@ -282,6 +296,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.CLARITY,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "mq_account",
@@ -292,6 +307,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.MQ_ACCOUNT,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "mirror",
@@ -302,6 +318,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.MIRROR,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "webserver",
@@ -312,6 +329,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.WEB_SERVER,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "outbound_api",
@@ -322,6 +340,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.OUTBOUND_API,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "mq_follower",
@@ -332,6 +351,7 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.MQ_FOLLOWER,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "api_source",
@@ -342,9 +362,21 @@ internal object SettingsHomeCatalog {
             tone = T,
             route = ShareFollowRoutes.API_SOURCE,
             searchable = false,
+            onHome = false,
         ),
 
         // Devices
+        SettingsHomeRowSpec(
+            id = "devices",
+            section = SettingsHomeSection.DEVICES,
+            title = R.string.settings_devices_hub_title,
+            staticSubtitle = R.string.settings_devices_hub_desc,
+            icon = Symbols.DevicesFilled,
+            tone = P,
+            route = SettingsRoutes.DEVICES,
+            searchKeywords = listOf(R.string.settings_devices_hub_desc),
+            searchTerms = listOf("watch", "Wear OS", "Garmin", "Xiaomi", "pen", "meter", "Libre 3"),
+        ),
         SettingsHomeRowSpec(
             id = "watch",
             section = SettingsHomeSection.DEVICES,
@@ -354,6 +386,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             route = SettingsRoutes.WATCH,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "xiaomi_band",
@@ -364,6 +397,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             route = SettingsRoutes.XIAOMI_BAND,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "insulin_pens",
@@ -374,6 +408,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             route = SettingsRoutes.INSULIN_PENS,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "meters",
@@ -384,6 +419,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             route = SettingsRoutes.GLUCOSE_METERS,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "libre3",
@@ -394,6 +430,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             route = ShareFollowRoutes.LIBRE3,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "ottai",
@@ -404,6 +441,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             route = SettingsRoutes.OTTAI,
             searchable = false,
+            onHome = false,
             needsOttai = true,
         ),
         SettingsHomeRowSpec(
@@ -415,6 +453,7 @@ internal object SettingsHomeCatalog {
             tone = P,
             route = SettingsRoutes.SENSOR_CONNECTION,
             searchable = false,
+            onHome = false,
         ),
         SettingsHomeRowSpec(
             id = "readiness",
@@ -426,6 +465,7 @@ internal object SettingsHomeCatalog {
             route = SettingsRoutes.CGM_READINESS,
             restrictedGate = SettingsRestrictedGate.READINESS,
             searchable = false,
+            onHome = false,
         ),
 
         // More

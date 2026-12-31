@@ -44,6 +44,7 @@ internal object SettingsRoutes {
     const val FLOATING_DISPLAY = "settings/floating-display"
     const val AOD_DISPLAY = "settings/aod-display"
 
+    const val DEVICES = "settings/devices"
     const val WATCH = "settings/watch"
     const val XIAOMI_BAND = "settings/watch/band"
     /** Legacy alias of [WATCH]; keep for old deep links. */

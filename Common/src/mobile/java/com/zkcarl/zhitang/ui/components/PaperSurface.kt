@@ -14,11 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.zkcarl.zhitang.ui.isAppInDarkTheme
+import androidx.compose.ui.graphics.Color
 import com.zkcarl.zhitang.ui.theme.AppSpace
 import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.SpaceV3
-import com.zkcarl.zhitang.ui.theme.v3GroupedCellColor
+import com.zkcarl.zhitang.ui.theme.v3GlassChrome
 
 /** Quiet hairline — separates modules from the page without a hard Material outline. */
 @Composable
@@ -41,9 +41,8 @@ enum class PaperWeight {
 }
 
 /**
- * Paper module: grouped cell fill, [ShapesV3.card].
- * Light theme lifts cards with a soft shadow; dark theme stays flat.
- * Hero/Trend/Metric/Log share the same glass-ready tray; weight only nudges padding.
+ * Paper module: V3 glass tray, [ShapesV3.card].
+ * Hero/Trend/Metric/Log share the same frost; weight only nudges padding.
  */
 @Composable
 fun PaperSurface(
@@ -55,14 +54,15 @@ fun PaperSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val resolvedShape = shape ?: RoundedCornerShape(ShapesV3.card)
-    val resolvedElevation = elevation ?: if (isAppInDarkTheme()) 0.dp else 6.dp
     val resolvedPad = contentPadding ?: SpaceV3.cardPad
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .v3GlassChrome(resolvedShape),
         shape = resolvedShape,
-        colors = CardDefaults.cardColors(containerColor = v3GroupedCellColor()),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         border = null,
-        elevation = CardDefaults.cardElevation(defaultElevation = resolvedElevation),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(resolvedPad), content = content)
     }

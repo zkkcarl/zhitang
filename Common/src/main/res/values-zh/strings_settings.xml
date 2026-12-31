@@ -11,6 +11,22 @@
 
     <string name="settings_section_devices">设备</string>
 
+    <string name="settings_devices_hub_title">设备</string>
+
+    <string name="settings_devices_hub_desc">手表、胰岛素笔、血糖仪与传感器连接</string>
+
+    <string name="settings_devices_wear_section">手表与手环</string>
+
+    <string name="settings_devices_care_section">胰岛素笔与血糖仪</string>
+
+    <string name="settings_devices_sensor_section">传感器</string>
+
+    <string name="share_and_follow_on_phone_section">本机</string>
+
+    <string name="share_and_follow_cloud_section">云端上传</string>
+
+    <string name="share_and_follow_local_section">本机与接口</string>
+
     <string name="settings_section_security">安全</string>
 
     <string name="settings_section_developer">开发者</string>

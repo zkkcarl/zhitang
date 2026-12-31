@@ -40,7 +40,6 @@ import com.zkcarl.zhitang.ui.theme.ShapesV3
 import com.zkcarl.zhitang.ui.theme.SpaceV3
 import com.zkcarl.zhitang.ui.theme.v3GlassChrome
 import com.zkcarl.zhitang.ui.theme.v3GroupedCellColor
-import com.zkcarl.zhitang.ui.theme.v3LightCardLift
 import com.zkcarl.zhitang.ui.util.prefersReducedMotion
 import com.zkcarl.zhitang.ui.util.softPress
 
@@ -392,13 +391,13 @@ fun SettingsItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (position == CardPosition.SINGLE) Modifier.v3LightCardLift(shape)
+                    if (position == CardPosition.SINGLE) Modifier.v3GlassChrome(shape)
                     else Modifier
                 )
                 .then(pressMod)
                 .settingsSearchAnchor(searchAnchor, shape),
             shape = shape,
-            color = cellColor,
+            color = if (position == CardPosition.SINGLE) Color.Transparent else cellColor,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             interactionSource = interactionSource,
